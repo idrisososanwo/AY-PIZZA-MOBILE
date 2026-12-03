@@ -34,14 +34,15 @@ import { CustomizerModal } from './src/components/CustomizerModal';
 import { CartView } from './src/components/CartView';
 import { CheckoutModal } from './src/components/CheckoutModal';
 import { PaystackPaymentModal } from './src/components/PaystackPaymentModal';
-import { OrderReceiptModal } from './src/components/OrderReceiptModal';
-import { CancelOrderConfirmationModal } from './src/components/CancelOrderConfirmationModal';
 import { orderService } from './src/domains/order/order-service';
+import { isPaidOrderStatus } from './src/domains/order/order-status';
 import { Order, OrderStatus } from './src/types/order';
 import { KitchenDisplaySystem } from './src/components/KitchenDisplaySystem';
 import { OrderTrackingModal } from './src/components/OrderTrackingModal';
 import { BottomTabBar, CustomerTab } from './src/components/BottomTabBar';
 import { HomeScreen } from './src/components/HomeScreen';
+import { DEFAULT_PROMOTIONAL_BENEFITS } from './src/components/PromotionalCarousel';
+import { MenuScreen } from './src/components/MenuScreen';
 import { AccountScreen } from './src/components/AccountScreen';
 import { OrdersScreen } from './src/components/OrdersScreen';
 import { LandmarkPickerModal } from './src/components/LandmarkPickerModal';
@@ -51,6 +52,9 @@ import { SavedAddressesModal } from './src/components/SavedAddressesModal';
 import { SupportModal } from './src/components/SupportModal';
 import { PromotionsModal } from './src/components/PromotionsModal';
 import { BrandedLaunchScreen } from './src/components/BrandedLaunchScreen';
+import { Palette, Radius, Shadows, Spacing } from './src/theme';
+import { isProductDirectAddEligible } from './src/domains/catalog/catalog-repository';
+import { initializeCustomizerState, toCartItem } from './src/domains/customizer/customizer-engine';
 import { GuestReceiptStore, GuestReceiptRecord } from './src/domains/order/guest-receipt-store';
 import {
   fetchAuthenticatedRole,
@@ -64,8 +68,13 @@ import { UserRole } from './src/types/auth';
 import { DeliveryLandmark } from './src/types/delivery';
 import { deliveryPricingEngine } from './src/domains/delivery/delivery-pricing-engine';
 import { notificationService } from './src/domains/notifications/notification-service';
+import { isOperationsApp } from './src/config/app-variant';
+import { OperationsApp } from './src/components/ops/OperationsApp';
+import { filterProducts } from './src/utils/productSearch';
 
-export default function App() {
+const BrandLogo = require('./assets/brand-logo.png');
+
+export function CustomerApp() {
   const [activeTab, setActiveTab] = useState<CustomerTab>('home');
   const [isCartOpen, setIsCartOpen] = useState<boolean>(false);
   const [isKitchenMode, setIsKitchenMode] = useState<boolean>(
@@ -83,6 +92,7 @@ export default function App() {
   const [selectedCategorySlug, setSelectedCategorySlug] = useState('all');
   const [landmarkPickerVisible, setLandmarkPickerVisible] = useState(false);
   const [homePromoSlideIndex, setHomePromoSlideIndex] = useState<number>(0);
+  const [homePromoBenefitIndex, setHomePromoBenefitIndex] = useState<number>(0);
   const [isDrawerOpen, setIsDrawerOpen] = useState<boolean>(false);
   const [savedAddressesVisible, setSavedAddressesVisible] = useState<boolean>(false);
   const [supportModalVisible, setSupportModalVisible] = useState<boolean>(false);
@@ -91,14 +101,23 @@ export default function App() {
   const [authModalMode, setAuthModalMode] = useState<'signin' | 'signup'>('signin');
   const menuScrollViewRef = useRef<any>(null);
 
-  // Auto-advance homepage promotional carousel every 5 seconds when active on Home tab
+  // Auto-advance homepage promotional hero banner (Carousel A) every 5 seconds when active on Home tab
   useEffect(() => {
     if (activeTab !== 'home' || isCartOpen || !isAppReady) return;
     const interval = setInterval(() => {
       setHomePromoSlideIndex((prev) => (prev + 1) % 3);
     }, 5000);
     return () => clearInterval(interval);
-  }, [activeTab, isCartOpen, isAppReady]);
+  }, [activeTab, isCartOpen, isAppReady, homePromoSlideIndex]);
+
+  // Auto-advance homepage promotional offers carousel (Carousel B) every 6 seconds when active on Home tab
+  useEffect(() => {
+    if (activeTab !== 'home' || isCartOpen || !isAppReady) return;
+    const interval = setInterval(() => {
+      setHomePromoBenefitIndex((prev) => (prev + 1) % DEFAULT_PROMOTIONAL_BENEFITS.length);
+    }, 6000);
+    return () => clearInterval(interval);
+  }, [activeTab, isCartOpen, isAppReady, homePromoBenefitIndex]);
 
   // Modals state
   const [selectedProductForDetail, setSelectedProductForDetail] = useState<Product | null>(null);
@@ -115,40 +134,12 @@ export default function App() {
     customerName: string;
     customerPhone: string;
   } | null>(null);
-  const [receiptData, setReceiptData] = useState<{
-    orderId: string;
-    orderNumber: string;
-    paymentReference: string;
-    receiptToken: string;
-    customerName: string;
-    fulfillmentType: 'pickup' | 'delivery';
-    landmarkName?: string;
-    deliveryAddress?: string;
-    items: CartItem[] | any[];
-    subtotal: number;
-    deliveryFee: number;
-    discountAmount?: number;
-    total: number;
-    orderStatus?: OrderStatus;
-    refundStatus?: string;
-    orderDate?: string;
-    acceptedAt?: string | null;
-    preparedAt?: string | null;
-    readyAt?: string | null;
-    inTransitAt?: string | null;
-    completedAt?: string | null;
-  } | null>(null);
   const [selectedOrderForTracking, setSelectedOrderForTracking] = useState<{
     orderId: string;
     receiptToken: string;
   } | null>(null);
-  const [cancellingReceiptOrder, setCancellingReceiptOrder] = useState<{
-    orderId: string;
-    orderNumber: string;
-    orderTotal: number;
-    receiptToken: string;
-  } | null>(null);
-  const [isCancellingReceiptOrder, setIsCancellingReceiptOrder] = useState(false);
+  const trackingTransitioningOrderIdRef = useRef<string | null>(null);
+  const completedTrackingOrderIdsRef = useRef<Set<string>>(new Set());
 
   // Cart subscription state
   const [cartState, setCartState] = useState<CartState>(INITIAL_CART_STATE);
@@ -258,28 +249,14 @@ export default function App() {
     };
   }, [refreshCustomer]);
 
-  // Filter products by selected category and search term
+  // Filter products by selected category and search term with expanded multi-token discovery
   const filteredProducts = useMemo(() => {
-    let result = products;
-
-    if (normalizeCategorySlug(selectedCategorySlug) !== 'all') {
-      result = result.filter((p) => isProductInCategory(p.categorySlug, selectedCategorySlug));
-    }
-
-    if (searchQuery.trim().length > 0) {
-      const q = searchQuery.trim().toLowerCase();
-      result = result.filter(
-        (p) => p.name.toLowerCase().includes(q) || p.description.toLowerCase().includes(q)
-      );
-    }
-
-    return result;
+    return filterProducts(products, selectedCategorySlug, searchQuery);
   }, [products, selectedCategorySlug, searchQuery]);
 
-  // Robust category selection that clears stale search queries and scrolls to top
+  // Category selection that preserves active search query and scrolls catalog to top
   const handleSelectCategory = useCallback((slug: string) => {
     setSelectedCategorySlug(slug);
-    setSearchQuery('');
     menuScrollViewRef.current?.scrollTo({ y: 0, animated: false });
   }, []);
 
@@ -299,6 +276,29 @@ export default function App() {
   const handleOpenCustomize = (product: Product, existingItem?: CartItem) => {
     setEditingCartItem(existingItem);
     setCustomizerProduct(product);
+  };
+
+  const handleQuickAdd = async (product: Product) => {
+    if (!product.isAvailable) {
+      showToast(`"${product.name}" is currently out of stock.`);
+      return;
+    }
+    const state = initializeCustomizerState(product);
+    const cartItem = toCartItem(state);
+    await cartStore.addItem(cartItem);
+    showToast(`Added 1x "${product.name}" to cart! 🛒`);
+  };
+
+  const handleActionOnProduct = async (product: Product) => {
+    if (isProductDirectAddEligible(product)) {
+      await handleQuickAdd(product);
+    } else {
+      handleOpenCustomize(product);
+    }
+  };
+
+  const handleOpenProductSheet = (product: Product) => {
+    handleOpenCustomize(product);
   };
 
   const handleSaveCustomization = async (item: CartItem) => {
@@ -340,114 +340,80 @@ export default function App() {
     orderId: string;
     orderNumber: string;
     paymentReference: string;
-  }) => {
-    let activeReceiptToken = paystackParams?.receiptToken || '';
-    if (!activeReceiptToken) {
-      const stored = await GuestReceiptStore.getReceipt(result.orderId);
-      if (stored?.receiptToken) {
-        activeReceiptToken = stored.receiptToken;
-      }
-    }
-    const customerName =
-      paystackParams?.customerName ||
-      customerProfile?.fullName ||
-      'Valued Customer';
-
-    // Persist confirmed guest receipt in hardware-backed SecureStore immediately
-    if (activeReceiptToken) {
-      await GuestReceiptStore.saveReceipt(
-        result.orderId,
-        result.orderNumber,
-        activeReceiptToken
-      );
+    receiptToken?: string;
+  }): Promise<boolean> => {
+    // 1. Guard against missing or invalid order identifiers
+    if (!result || !result.orderId || typeof result.orderId !== 'string' || result.orderId.trim() === '') {
+      console.warn('[handlePaymentSuccess] Rejected payment success: missing or invalid orderId', result);
+      return false;
     }
 
-    // Authoritative Order Hydration: Retrieve genuine database order
-    let authOrder: Order | null = null;
+    // 2. Synchronous deduplication: prevent concurrent or duplicate tracking launches per order
+    if (
+      selectedOrderForTracking?.orderId === result.orderId ||
+      trackingTransitioningOrderIdRef.current === result.orderId ||
+      completedTrackingOrderIdsRef.current.has(result.orderId)
+    ) {
+      return true;
+    }
+
+    trackingTransitioningOrderIdRef.current = result.orderId;
+
     try {
-      const authRes = await orderService.getOrderReceipt(result.orderId, activeReceiptToken);
-      if (authRes.success && authRes.order) {
-        authOrder = authRes.order;
+      // 3. Resolve active receipt token
+      let activeReceiptToken = result.receiptToken || paystackParams?.receiptToken || '';
+      if (!activeReceiptToken) {
+        const stored = await GuestReceiptStore.getReceipt(result.orderId);
+        if (stored?.receiptToken) {
+          activeReceiptToken = stored.receiptToken;
+        }
       }
-    } catch {
-      // Offline fallback
-    }
 
-    const receiptSnapshot = {
-      orderId: result.orderId,
-      orderNumber: authOrder?.orderNumber || result.orderNumber,
-      paymentReference: authOrder?.paymentReference || result.paymentReference,
-      receiptToken: activeReceiptToken,
-      customerName: authOrder?.guestName || customerName,
-      fulfillmentType: authOrder?.fulfillmentType || cartState.fulfillmentType,
-      landmarkName: authOrder?.landmarkName || cartState.selectedLandmark?.name,
-      deliveryAddress: authOrder?.deliveryAddress || cartState.deliveryAddress,
-      items: authOrder?.items && authOrder.items.length > 0 ? authOrder.items : [...cartState.items],
-      subtotal: authOrder ? authOrder.subtotal : cartState.subtotal,
-      deliveryFee: authOrder ? authOrder.deliveryFee : cartState.deliveryFee,
-      discountAmount: authOrder?.discountAmount ?? 0,
-      total: authOrder ? authOrder.total : cartState.estimatedTotal,
-      orderStatus: authOrder?.status ?? 'CONFIRMED',
-      refundStatus: authOrder?.refundStatus ?? 'NONE',
-      orderDate: authOrder?.createdAt,
-      acceptedAt: authOrder?.acceptedAt,
-      preparedAt: authOrder?.preparedAt,
-      readyAt: authOrder?.readyAt,
-      inTransitAt: authOrder?.inTransitAt,
-      completedAt: authOrder?.completedAt,
-    };
+      // 4. Persist confirmed guest receipt in hardware-backed SecureStore immediately
+      if (activeReceiptToken) {
+        await GuestReceiptStore.saveReceipt(
+          result.orderId,
+          result.orderNumber,
+          activeReceiptToken
+        );
+      }
 
-    setPaystackParams(null);
-    setReceiptData(receiptSnapshot);
-
-    await cartStore.clearCart();
-    setIsCartOpen(false);
-    showToast(`Payment verified! Order #${result.orderNumber} confirmed! 🍕`);
-    GuestReceiptStore.getAllReceipts().then(setGuestOrders);
-  };
-
-  const handleReceiptDone = () => {
-    setReceiptData(null);
-    setActiveTab('orders');
-    GuestReceiptStore.getAllReceipts().then(setGuestOrders);
-  };
-
-  // Real-time synchronization for immediate post-checkout receipt
-  useEffect(() => {
-    if (!receiptData?.orderId) return;
-
-    let isMounted = true;
-    const interval = setInterval(async () => {
+      // 5. Authoritative Order Validation: Confirm genuine paid status before clearing cart or tracking
       try {
-        const res = await orderService.getOrderReceipt(receiptData.orderId, receiptData.receiptToken);
-        if (isMounted && res.success && res.order) {
-          setReceiptData((prev) => {
-            if (!prev || prev.orderId !== res.order!.id) return prev;
-            if (prev.orderStatus !== res.order!.status || prev.refundStatus !== res.order!.refundStatus) {
-              return {
-                ...prev,
-                orderStatus: res.order!.status,
-                refundStatus: res.order!.refundStatus,
-                acceptedAt: res.order!.acceptedAt,
-                preparedAt: res.order!.preparedAt,
-                readyAt: res.order!.readyAt,
-                inTransitAt: res.order!.inTransitAt,
-                completedAt: res.order!.completedAt,
-              };
-            }
-            return prev;
-          });
+        const authRes = await orderService.getOrderReceipt(result.orderId, activeReceiptToken);
+        if (authRes.success && authRes.order) {
+          if (!isPaidOrderStatus(authRes.order.status)) {
+            console.warn('[handlePaymentSuccess] Order in database is not yet paid:', authRes.order.status);
+            showToast('Payment processing... Please wait a moment.');
+            return false;
+          }
         }
       } catch {
-        // Ignored during background polling
+        // Offline fallback: allow proceeding if authoritative edge verification already succeeded
       }
-    }, 4000);
 
-    return () => {
-      isMounted = false;
-      clearInterval(interval);
-    };
-  }, [receiptData?.orderId, receiptData?.receiptToken]);
+      // 6. Close checkout/payment overlays & clear cart before opening tracking
+      setPaystackParams(null);
+      setCheckoutVisible(false);
+      await cartStore.clearCart();
+      setIsCartOpen(false);
+
+      // 7. Direct Post-Payment Tracking Hand-off (once per order)
+      completedTrackingOrderIdsRef.current.add(result.orderId);
+      setSelectedOrderForTracking({
+        orderId: result.orderId,
+        receiptToken: activeReceiptToken,
+      });
+
+      showToast(`Payment verified! Order #${result.orderNumber} confirmed! 🍕`);
+      GuestReceiptStore.getAllReceipts().then(setGuestOrders);
+      return true;
+    } finally {
+      if (trackingTransitioningOrderIdRef.current === result.orderId) {
+        trackingTransitioningOrderIdRef.current = null;
+      }
+    }
+  };
 
   const handleDrawerSignOut = useCallback(() => {
     Alert.alert(
@@ -532,30 +498,21 @@ export default function App() {
         {/* 1. TOP BRAND HEADER */}
         <View style={styles.topHeader}>
           <View style={styles.brandRow}>
-            {isCartOpen ? (
-              <TouchableOpacity
-                style={styles.backBtnRow}
-                onPress={() => setIsCartOpen(false)}
-                activeOpacity={0.8}
-                testID="cart-back-btn"
-              >
-                <Text style={styles.backArrow}>←</Text>
-                <Text style={styles.backLabel}>Back to Menu</Text>
-              </TouchableOpacity>
-            ) : (
-              <View style={styles.brandHeaderLeft}>
-                {/* 1. Proper Hamburger Menu on top-left */}
+            <View style={styles.brandHeaderLeft}>
+                {/* 1. Accessible Hamburger Menu on top-left (>= 44dp touch target) */}
                 <TouchableOpacity
                   style={styles.hamburgerBtn}
                   onPress={() => setIsDrawerOpen(true)}
                   activeOpacity={0.75}
+                  accessibilityRole="button"
                   accessibilityLabel="Open navigation menu"
+                  hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
                   testID="hamburger-menu-btn"
                 >
                   <Text style={styles.hamburgerIcon}>☰</Text>
                 </TouchableOpacity>
 
-                {/* 2. Brand Identity */}
+                {/* 2. Official Brand Identity with Brand Logo */}
                 <TouchableOpacity
                   style={styles.brandLogoRow}
                   onPress={() => {
@@ -563,16 +520,21 @@ export default function App() {
                     setActiveTab('home');
                   }}
                   activeOpacity={0.9}
+                  accessibilityRole="button"
+                  accessibilityLabel="AY Pizza Home"
                   testID="brand-home-btn"
                 >
-                  <Text style={styles.pizzaEmoji}>🍕</Text>
-                  <Text style={styles.brandTitle}>{Brand.shortName}</Text>
-                  <View style={styles.brandBadgeUnilag}>
-                    <Text style={styles.brandBadgeUnilagText}>UNILAG</Text>
+                  <Image source={BrandLogo} style={styles.brandHeaderLogo} resizeMode="contain" />
+                  <View style={styles.brandTitleColumn}>
+                    <View style={styles.brandTitleRow}>
+                      <Text style={styles.brandTitle}>{Brand.shortName}</Text>
+                      <View style={styles.brandBadgeUnilag}>
+                        <Text style={styles.brandBadgeUnilagText}>UNILAG</Text>
+                      </View>
+                    </View>
                   </View>
                 </TouchableOpacity>
               </View>
-            )}
 
             <View style={styles.headerRightActions}>
               {/* Staff Portal Badge (Strictly visible only if authenticated user is staff) */}
@@ -586,6 +548,8 @@ export default function App() {
                     }
                   }}
                   activeOpacity={0.8}
+                  accessibilityRole="button"
+                  accessibilityLabel="Kitchen Display System Staff Portal"
                 >
                   <Text style={styles.staffHeaderBadgeText}>
                     👨‍🍳 Staff KDS
@@ -593,14 +557,19 @@ export default function App() {
                 </TouchableOpacity>
               )}
 
-              {/* Prominent Cart Button with Count Badge on Right */}
+              {/* Prominent Cart Button with Count Badge on Right (>= 44dp touch target) */}
               <TouchableOpacity
                 style={[styles.cartBadgeBtn, isCartOpen && styles.cartBadgeBtnActive]}
                 onPress={() => setIsCartOpen(!isCartOpen)}
                 activeOpacity={0.85}
+                accessibilityRole="button"
+                accessibilityLabel={isCartOpen ? 'Close cart' : `Shopping cart with ${cartState.itemCount} items`}
+                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
                 testID="cart-header-btn"
               >
-                <Text style={styles.cartIcon}>{isCartOpen ? '✕' : '🛒'}</Text>
+                <Text style={[styles.cartIcon, isCartOpen && styles.cartIconActive]}>
+                  {isCartOpen ? '✕' : '🛒'}
+                </Text>
                 {!isCartOpen && cartState.itemCount > 0 && (
                   <View style={styles.cartCountCircle}>
                     <Text style={styles.cartCountText}>{cartState.itemCount}</Text>
@@ -625,6 +594,7 @@ export default function App() {
             <CartView
               cartState={cartState}
               userId={customerProfile?.id}
+              onClose={() => setIsCartOpen(false)}
               onExploreMenu={() => {
                 setIsCartOpen(false);
                 setActiveTab('menu');
@@ -653,8 +623,8 @@ export default function App() {
                 setActiveTab('menu');
               }}
               onOpenSearch={() => setActiveTab('menu')}
-              onOpenProductDetail={(prod) => setSelectedProductForDetail(prod)}
-              onOpenCustomizer={(prod) => handleOpenCustomize(prod)}
+              onOpenProductDetail={handleOpenProductSheet}
+              onOpenCustomizer={handleActionOnProduct}
               onTrackOrder={(orderId, receiptToken) =>
                 setSelectedOrderForTracking({ orderId, receiptToken })
               }
@@ -668,90 +638,43 @@ export default function App() {
               }}
               activeSlideIndex={homePromoSlideIndex}
               onSelectSlide={(idx) => setHomePromoSlideIndex(idx)}
+              activePromoOfferIndex={homePromoBenefitIndex}
+              onSelectPromoOfferIndex={(idx) => setHomePromoBenefitIndex(idx)}
+              cartItemCount={cartState.itemCount}
+              promotionalOffers={DEFAULT_PROMOTIONAL_BENEFITS}
+              onSelectPromotionalOffer={(offer) => {
+                if (offer.actionType === 'delivery') {
+                  cartStore.setFulfillmentType('delivery');
+                  if (!cartState.selectedLandmark) {
+                    setLandmarkPickerVisible(true);
+                  }
+                } else if (offer.actionType === 'pickup') {
+                  cartStore.setFulfillmentType('pickup');
+                } else if (offer.actionType === 'category') {
+                  handleSelectCategory(offer.categorySlug || 'pizza');
+                  setActiveTab('menu');
+                } else if (offer.actionType === 'menu') {
+                  setActiveTab('menu');
+                }
+              }}
             />
           ) : activeTab === 'menu' ? (
             /* TAB 2: MENU CATALOG SCREEN */
-            <View style={styles.tabContent}>
-              {/* Search Box */}
-              <View style={styles.searchSection}>
-                <View style={styles.searchBox}>
-                  <Text style={styles.searchIcon}>🔍</Text>
-                  <TextInput
-                    style={styles.searchInput}
-                    placeholder="Search pizzas, shakes, toppings, burgers..."
-                    placeholderTextColor={Colors.textMuted}
-                    selectionColor={Colors.primaryRed}
-                    value={searchQuery}
-                    onChangeText={setSearchQuery}
-                  />
-                  {searchQuery.length > 0 && (
-                    <TouchableOpacity
-                      onPress={() => setSearchQuery('')}
-                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                    >
-                      <Text style={styles.clearSearchText}>✕</Text>
-                    </TouchableOpacity>
-                  )}
-                </View>
-              </View>
-
-              {/* Category Bar */}
-              <CategoryBar
-                categories={categories}
-                selectedCategorySlug={selectedCategorySlug}
-                onSelectCategory={handleSelectCategory}
-              />
-
-              {/* Product Listing */}
-              {loading ? (
-                <View style={styles.loadingContainer}>
-                  <ActivityIndicator size="large" color={Colors.primaryRed} />
-                  <Text style={styles.loadingText}>Loading AY Pizza catalog...</Text>
-                </View>
-              ) : filteredProducts.length === 0 ? (
-                <View style={styles.emptySearchContainer}>
-                  <Text style={styles.emptySearchEmoji}>{searchQuery.length > 0 ? '🔍' : '🍽️'}</Text>
-                  <Text style={styles.emptySearchTitle}>
-                    {searchQuery.length > 0 ? 'No matching products' : 'No items in this category'}
-                  </Text>
-                  <Text style={styles.emptySearchSubtitle}>
-                    {searchQuery.length > 0
-                      ? `No items found for "${searchQuery}". Try a different keyword or category.`
-                      : 'There are currently no items listed in this section. Browse our full menu below.'}
-                  </Text>
-                  <TouchableOpacity
-                    style={styles.resetSearchBtn}
-                    onPress={() => {
-                      setSearchQuery('');
-                      setSelectedCategorySlug('all');
-                      menuScrollViewRef.current?.scrollTo({ y: 0, animated: false });
-                    }}
-                  >
-                    <Text style={styles.resetSearchBtnText}>View All Menu</Text>
-                  </TouchableOpacity>
-                </View>
-              ) : (
-                <View style={{ flex: 1 }}>
-                  <ScrollView
-                    ref={menuScrollViewRef}
-                    contentContainerStyle={[
-                      styles.productListContent,
-                      cartState.itemCount > 0 && { paddingBottom: 100 },
-                    ]}
-                    showsVerticalScrollIndicator={false}
-                  >
-                    {filteredProducts.map((prod) => (
-                      <ProductCard
-                        key={prod.id}
-                        product={prod}
-                        onPress={(p) => setSelectedProductForDetail(p)}
-                        onPressCustomize={(p) => handleOpenCustomize(p)}
-                      />
-                    ))}
-                  </ScrollView>
-                </View>
-              )}
-            </View>
+            <MenuScreen
+              categories={categories}
+              products={products}
+              filteredProducts={filteredProducts}
+              selectedCategorySlug={selectedCategorySlug}
+              searchQuery={searchQuery}
+              loading={loading}
+              cartItemCount={cartState.itemCount}
+              onSelectCategory={handleSelectCategory}
+              onChangeSearchQuery={setSearchQuery}
+              onClearSearch={() => setSearchQuery('')}
+              onOpenProductDetail={handleOpenProductSheet}
+              onOpenCustomizer={handleActionOnProduct}
+              scrollViewRef={menuScrollViewRef}
+            />
           ) : activeTab === 'orders' ? (
             /* TAB 3: CUSTOMER ORDERS SCREEN */
             <OrdersScreen
@@ -772,13 +695,15 @@ export default function App() {
           )}
         </View>
 
-        {/* CHOWDECK SIGNATURE FLOATING CART BAR (Docked above BottomTabBar) */}
+        {/* CHOWDECK-INSPIRED STREAMLINED FLOATING CART BAR (Docked above BottomTabBar) */}
         {!isCartOpen && cartState.itemCount > 0 && (
           <View style={styles.floatingCartBarContainer} pointerEvents="box-none">
             <TouchableOpacity
               style={styles.floatingCartBar}
               onPress={() => setIsCartOpen(true)}
               activeOpacity={0.9}
+              accessibilityRole="button"
+              accessibilityLabel={`View cart with ${cartState.itemCount} items, total ₦${cartState.estimatedTotal.toLocaleString()}`}
               testID="floating-cart-bar"
             >
               <View style={styles.floatingCartLeft}>
@@ -787,17 +712,13 @@ export default function App() {
                     {cartState.itemCount}
                   </Text>
                 </View>
-                <View>
-                  <Text style={styles.floatingCartItemsLabel}>
-                    {cartState.itemCount === 1 ? '1 Item' : `${cartState.itemCount} Items`}
-                  </Text>
-                  <Text style={styles.floatingCartTotal}>
-                    ₦{cartState.estimatedTotal.toLocaleString()}
-                  </Text>
-                </View>
+                <Text style={styles.floatingCartLabel}>View Cart</Text>
               </View>
-              <View style={styles.floatingCartActionWrap}>
-                <Text style={styles.floatingCartAction}>View Cart →</Text>
+              <View style={styles.floatingCartRight}>
+                <Text style={styles.floatingCartTotal}>
+                  ₦{cartState.estimatedTotal.toLocaleString()}
+                </Text>
+                <Text style={styles.floatingCartArrow}>→</Text>
               </View>
             </TouchableOpacity>
           </View>
@@ -820,9 +741,9 @@ export default function App() {
           product={selectedProductForDetail}
           visible={Boolean(selectedProductForDetail)}
           onClose={() => setSelectedProductForDetail(null)}
-          onCustomize={(prod) => {
+          onCustomize={async (prod) => {
             setSelectedProductForDetail(null);
-            handleOpenCustomize(prod);
+            await handleActionOnProduct(prod);
           }}
         />
 
@@ -856,103 +777,6 @@ export default function App() {
           onClose={() => setPaystackParams(null)}
           onPaymentSuccess={handlePaymentSuccess}
         />
-
-        {/* ORDER RECEIPT MODAL */}
-        {receiptData && (
-          <OrderReceiptModal
-            visible={Boolean(receiptData)}
-            orderNumber={receiptData.orderNumber}
-            paymentReference={receiptData.paymentReference}
-            receiptToken={receiptData.receiptToken}
-            customerName={receiptData.customerName}
-            fulfillmentType={receiptData.fulfillmentType}
-            landmarkName={receiptData.landmarkName}
-            deliveryAddress={receiptData.deliveryAddress}
-            items={receiptData.items}
-            subtotal={receiptData.subtotal}
-            deliveryFee={receiptData.deliveryFee}
-            discountAmount={receiptData.discountAmount}
-            total={receiptData.total}
-            orderDate={receiptData.orderDate}
-            orderStatus={receiptData.orderStatus}
-            refundStatus={receiptData.refundStatus}
-            acceptedAt={receiptData.acceptedAt}
-            preparedAt={receiptData.preparedAt}
-            readyAt={receiptData.readyAt}
-            inTransitAt={receiptData.inTransitAt}
-            completedAt={receiptData.completedAt}
-            onDone={handleReceiptDone}
-            onTrackOrder={() => {
-              const target = {
-                orderId: receiptData.orderId,
-                receiptToken: receiptData.receiptToken,
-              };
-              setReceiptData(null);
-              setSelectedOrderForTracking(target);
-              GuestReceiptStore.getAllReceipts().then(setGuestOrders);
-            }}
-            onCancelOrder={
-              receiptData.orderStatus === 'CONFIRMED'
-                ? () => {
-                    setCancellingReceiptOrder({
-                      orderId: receiptData.orderId,
-                      orderNumber: receiptData.orderNumber,
-                      orderTotal: receiptData.total,
-                      receiptToken: receiptData.receiptToken,
-                    });
-                  }
-                : undefined
-            }
-          />
-        )}
-
-        {/* CANCEL ORDER CONFIRMATION MODAL (Post-Checkout Receipt) */}
-        {cancellingReceiptOrder && (
-          <CancelOrderConfirmationModal
-            visible={Boolean(cancellingReceiptOrder)}
-            orderNumber={cancellingReceiptOrder.orderNumber}
-            orderTotal={cancellingReceiptOrder.orderTotal}
-            isCancelling={isCancellingReceiptOrder}
-            onClose={() => setCancellingReceiptOrder(null)}
-            onConfirm={async (reason) => {
-              try {
-                setIsCancellingReceiptOrder(true);
-                const res = await orderService.cancelOrderByCustomer(
-                  cancellingReceiptOrder.orderId,
-                  cancellingReceiptOrder.receiptToken,
-                  reason
-                );
-                if (res.success) {
-                  setCancellingReceiptOrder(null);
-                  setReceiptData(null);
-                  await GuestReceiptStore.getAllReceipts().then(setGuestOrders);
-                  Alert.alert(
-                    'Order Cancelled 🚫',
-                    'Your order has been cancelled successfully. If payment was completed, a refund has been flagged for manager review.'
-                  );
-                  setActiveTab('orders');
-                } else {
-                  Alert.alert(
-                    'Cannot Cancel Order',
-                    res.error || 'The kitchen may have already accepted your order.'
-                  );
-                  // Refresh order status from server to remove button if transitioned
-                  if (receiptData?.orderId) {
-                    orderService.getOrderReceipt(receiptData.orderId, receiptData.receiptToken).then((freshRes) => {
-                      if (freshRes.success && freshRes.order) {
-                        setReceiptData((prev) => prev ? { ...prev, orderStatus: freshRes.order!.status } : null);
-                      }
-                    });
-                  }
-                }
-              } catch (err: any) {
-                Alert.alert('Error', err?.message || 'Failed to cancel order.');
-              } finally {
-                setIsCancellingReceiptOrder(false);
-              }
-            }}
-          />
-        )}
 
         {/* CUSTOMER ORDER TRACKING MODAL */}
         <OrderTrackingModal
@@ -1080,139 +904,141 @@ export default function App() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: Colors.warmCream,
+    backgroundColor: Palette.canvasCream,
   },
   topHeader: {
-    backgroundColor: '#FFFFFF',
-    paddingHorizontal: 16,
-    paddingTop: 10,
-    paddingBottom: 10,
+    backgroundColor: Palette.cardWhite,
+    paddingHorizontal: Spacing.lg,
+    paddingTop: Platform.select({ ios: Spacing.sm, android: Spacing.sm + 2, default: Spacing.sm }),
+    paddingBottom: Spacing.sm + 2,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(39, 33, 31, 0.08)',
-    shadowColor: '#27211F',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 4,
-    elevation: 2,
+    borderBottomColor: Palette.borderSubtle,
+    ...Shadows.subtle,
   },
   brandRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    minHeight: 44,
   },
   brandHeaderLeft: {
     flexDirection: 'row',
     alignItems: 'center',
+    flex: 1,
   },
   hamburgerBtn: {
     width: 44,
     height: 44,
-    borderRadius: 12,
-    backgroundColor: Colors.warmCream,
+    borderRadius: Radius.md,
+    backgroundColor: Palette.surfaceCream,
     justifyContent: 'center',
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: 'rgba(39, 33, 31, 0.08)',
-    marginRight: 10,
+    borderColor: Palette.borderGold,
+    marginRight: Spacing.sm,
   },
   hamburgerIcon: {
-    fontSize: 22,
+    fontSize: 20,
     fontWeight: '800',
-    color: Colors.chocolateBrown,
+    color: Palette.chocolateBrown,
   },
   brandLogoRow: {
     flexDirection: 'row',
     alignItems: 'center',
   },
-  backBtnRow: {
+  brandHeaderLogo: {
+    width: 34,
+    height: 34,
+    borderRadius: Radius.xs + 2,
+    marginRight: Spacing.xs + 2,
+  },
+  brandTitleColumn: {
+    justifyContent: 'center',
+  },
+  brandTitleRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 6,
-  },
-  backArrow: {
-    fontSize: 20,
-    color: Colors.charcoal,
-    fontWeight: '800',
-    marginRight: 6,
-  },
-  backLabel: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: Colors.charcoal,
   },
   pizzaEmoji: {
-    fontSize: 24,
+    fontSize: 22,
     marginRight: 6,
   },
   brandTitle: {
-    fontSize: 22,
+    fontSize: 19,
     fontWeight: '900',
-    color: Colors.primaryRed,
-    letterSpacing: 0.6,
+    color: Palette.primaryRed,
+    letterSpacing: 0.5,
   },
   brandBadgeUnilag: {
-    backgroundColor: Colors.goldenYellow,
-    paddingHorizontal: 7,
+    backgroundColor: Palette.goldenOrange,
+    paddingHorizontal: 6,
     paddingVertical: 2,
-    borderRadius: 6,
+    borderRadius: Radius.xs,
     marginLeft: 6,
   },
   brandBadgeUnilagText: {
-    fontSize: 10,
+    fontSize: 9,
     fontWeight: '900',
-    color: '#27211F',
+    color: Palette.brandCharcoal,
     letterSpacing: 0.5,
   },
   headerRightActions: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: Spacing.xs + 2,
   },
   accountHeaderBtn: {
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: Colors.warmCream,
+    backgroundColor: Palette.surfaceCream,
     justifyContent: 'center',
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: Colors.borderLight,
+    borderColor: Palette.borderSubtle,
     marginRight: 8,
   },
   accountHeaderIcon: {
     fontSize: 16,
   },
   cartBadgeBtn: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    backgroundColor: Colors.warmCream,
+    width: 44,
+    height: 44,
+    borderRadius: Radius.pill,
+    backgroundColor: Palette.surfaceCream,
     justifyContent: 'center',
     alignItems: 'center',
     borderWidth: 1.5,
-    borderColor: 'rgba(39, 33, 31, 0.1)',
+    borderColor: Palette.borderGold,
     position: 'relative',
   },
   cartBadgeBtnActive: {
-    backgroundColor: Colors.primaryRed,
-    borderColor: Colors.primaryRed,
+    backgroundColor: 'rgba(62, 39, 35, 0.08)',
+    borderColor: 'rgba(62, 39, 35, 0.15)',
   },
   cartIcon: {
-    fontSize: 18,
-    color: Colors.charcoal,
+    fontSize: 19,
+    color: Palette.chocolateBrown,
+  },
+  cartIconActive: {
+    color: Palette.chocolateBrown,
+    fontSize: 16,
+    fontWeight: '700',
+    textAlign: 'center',
   },
   cartCountCircle: {
     position: 'absolute',
-    top: -4,
-    right: -4,
-    backgroundColor: Colors.primaryRed,
-    borderRadius: 10,
-    minWidth: 19,
-    height: 19,
+    top: -3,
+    right: -3,
+    backgroundColor: Palette.primaryRed,
+    borderRadius: Radius.pill,
+    minWidth: 20,
+    height: 20,
     justifyContent: 'center',
     alignItems: 'center',
-    paddingHorizontal: 3,
+    paddingHorizontal: 4,
     borderWidth: 2,
-    borderColor: '#FFFFFF',
+    borderColor: Palette.cardWhite,
   },
   cartCountText: {
     fontSize: 10,
@@ -1220,31 +1046,27 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
   },
   staffHeaderBadge: {
-    backgroundColor: 'rgba(40, 122, 75, 0.12)',
+    backgroundColor: Palette.statusSuccessBg,
     borderWidth: 1,
-    borderColor: Colors.freshGreen,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 8,
-    marginRight: 10,
+    borderColor: Palette.statusSuccess,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: Radius.sm,
+    marginRight: 4,
   },
   staffHeaderBadgeText: {
-    color: Colors.freshGreen,
+    color: Palette.statusSuccess,
     fontSize: 11,
     fontWeight: '800',
   },
   toastContainer: {
-    backgroundColor: Colors.primaryRed,
-    paddingVertical: 8,
-    paddingHorizontal: 14,
-    borderRadius: 10,
-    marginTop: 8,
+    backgroundColor: Palette.brandCharcoal,
+    paddingVertical: Spacing.sm,
+    paddingHorizontal: Spacing.lg,
+    borderRadius: Radius.md,
+    marginTop: Spacing.sm,
     alignItems: 'center',
-    shadowColor: Colors.primaryRed,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.3,
-    shadowRadius: 4,
-    elevation: 3,
+    ...Shadows.elevated,
   },
   toastText: {
     color: '#FFFFFF',
@@ -1345,63 +1167,65 @@ const styles = StyleSheet.create({
   },
   floatingCartBarContainer: {
     position: 'absolute',
-    bottom: 74,
+    bottom: 68,
     left: 14,
     right: 14,
     zIndex: 99,
   },
   floatingCartBar: {
-    backgroundColor: Colors.primaryRed,
-    borderRadius: 18,
-    paddingVertical: 12,
+    backgroundColor: Palette.primaryRed,
+    borderRadius: Radius.pill,
+    minHeight: 48,
+    paddingVertical: 10,
     paddingHorizontal: 16,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    shadowColor: Colors.primaryRed,
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.38,
-    shadowRadius: 10,
-    elevation: 8,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.14,
+    shadowRadius: 6,
+    elevation: 4,
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.2)',
   },
   floatingCartLeft: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 8,
   },
   floatingCartBadge: {
-    backgroundColor: '#FFFFFF',
+    width: 24,
+    height: 24,
     borderRadius: 12,
-    paddingHorizontal: 9,
-    paddingVertical: 3,
+    backgroundColor: '#FFFFFF',
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   floatingCartBadgeText: {
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '900',
-    color: Colors.primaryRed,
+    color: Palette.primaryRed,
+    includeFontPadding: false,
   },
-  floatingCartItemsLabel: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: 'rgba(255, 255, 255, 0.85)',
-    textTransform: 'uppercase',
+  floatingCartLabel: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '800',
+  },
+  floatingCartRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
   floatingCartTotal: {
     color: '#FFFFFF',
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '900',
   },
-  floatingCartActionWrap: {
-    backgroundColor: 'rgba(255, 255, 255, 0.18)',
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 12,
-  },
-  floatingCartAction: {
+  floatingCartArrow: {
     color: '#FFFFFF',
-    fontSize: 13,
+    fontSize: 16,
     fontWeight: '800',
   },
   accessDeniedContainer: {
@@ -1464,3 +1288,10 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
 });
+
+export default function App() {
+  if (isOperationsApp()) {
+    return <OperationsApp />;
+  }
+  return <CustomerApp />;
+}
