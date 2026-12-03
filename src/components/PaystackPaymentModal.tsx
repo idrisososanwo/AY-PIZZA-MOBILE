@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   Modal,
   View,
@@ -16,6 +16,9 @@ import { Brand } from '../constants/brand';
 import { Config } from '../config/env';
 import { paymentService } from '../domains/payment/payment-service';
 import { orderService } from '../domains/order/order-service';
+import { isPaidOrderStatus } from '../domains/order/order-status';
+import { getNextSettlementPollDelayMs } from '../domains/payment/payment-monitoring';
+import { PaystackWebViewModal } from './PaystackWebViewModal';
 
 interface PaystackPaymentModalProps {
   visible: boolean;
@@ -47,6 +50,7 @@ export const PaystackPaymentModal: React.FC<PaystackPaymentModalProps> = ({
   const [loading, setLoading] = useState(true);
   const [reference, setReference] = useState('');
   const [authorizationUrl, setAuthorizationUrl] = useState('');
+  const [isWebViewVisible, setIsWebViewVisible] = useState(false);
   const [isPaystackLaunched, setIsPaystackLaunched] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [simulatingStaging, setSimulatingStaging] = useState(false);
@@ -62,6 +66,7 @@ export const PaystackPaymentModal: React.FC<PaystackPaymentModalProps> = ({
         setLoading(true);
         setErrorMessage(null);
         setAmbiguousOutcomeNotice(null);
+        setIsWebViewVisible(false);
         setIsPaystackLaunched(false);
 
         const initResult = await paymentService.initializePayment({
@@ -101,45 +106,54 @@ export const PaystackPaymentModal: React.FC<PaystackPaymentModalProps> = ({
     };
   }, [params, visible]);
 
-  // Background polling while modal is open to catch webhook confirmation
+  // Tiered background polling while modal is open to catch webhook confirmation
   useEffect(() => {
     if (!visible || !params) return;
 
     let isMounted = true;
-    let pollCount = 0;
-    const maxPolls = 30; // 30 * 4s = 2 minutes
+    let pollTimerId: ReturnType<typeof setTimeout> | null = null;
+    const startedAt = Date.now();
 
-    const intervalId = setInterval(async () => {
-      pollCount++;
-      if (pollCount > maxPolls) {
-        clearInterval(intervalId);
-        return;
-      }
-
+    const runPoll = async () => {
+      if (!isMounted) return;
       try {
         const orderRes = await orderService.getOrderReceipt(params.orderId, params.receiptToken);
-        if (isMounted && orderRes.success && orderRes.order?.status === 'CONFIRMED') {
-          clearInterval(intervalId);
+        if (isMounted && orderRes.success && orderRes.order && isPaidOrderStatus(orderRes.order.status)) {
+          setIsWebViewVisible(false);
           onPaymentSuccess({
             orderId: params.orderId,
             orderNumber: params.orderNumber,
             paymentReference: orderRes.order.paymentReference || reference,
           });
           onClose();
+          return;
         }
       } catch {
         // Non-fatal polling error
       }
-    }, 4000);
+
+      if (!isMounted) return;
+      const nextDelay = getNextSettlementPollDelayMs(Date.now() - startedAt);
+      if (nextDelay !== null) {
+        pollTimerId = setTimeout(runPoll, nextDelay);
+      }
+    };
+
+    const initialDelay = getNextSettlementPollDelayMs(0);
+    if (initialDelay !== null) {
+      pollTimerId = setTimeout(runPoll, initialDelay);
+    }
 
     return () => {
       isMounted = false;
-      clearInterval(intervalId);
+      if (pollTimerId) {
+        clearTimeout(pollTimerId);
+      }
     };
   }, [visible, params, onPaymentSuccess, onClose, reference]);
 
-  // Launch Paystack hosted checkout in external browser
-  const handleLaunchPaystackCheckout = async () => {
+  // Launch Paystack hosted checkout inside dedicated in-app WebView modal
+  const handleLaunchPaystackCheckout = () => {
     if (!authorizationUrl || !/^https:\/\/checkout\.paystack\.com\//i.test(authorizationUrl)) {
       Alert.alert(
         'Invalid Checkout URL',
@@ -148,8 +162,24 @@ export const PaystackPaymentModal: React.FC<PaystackPaymentModalProps> = ({
       return;
     }
 
+    setAmbiguousOutcomeNotice(null);
+    setIsWebViewVisible(true);
+  };
+
+  // Explicit external browser fallback requested from WebView modal
+  const handleOpenInBrowserFallback = useCallback(async (targetUrl?: string) => {
+    const urlToOpen = targetUrl || authorizationUrl;
+    if (!urlToOpen || !/^https:\/\/checkout\.paystack\.com\//i.test(urlToOpen)) {
+      Alert.alert(
+        'Invalid Checkout URL',
+        'Paystack checkout session is invalid or not yet ready. Please wait a moment.'
+      );
+      return;
+    }
+
     try {
-      await Linking.openURL(authorizationUrl);
+      setIsWebViewVisible(false);
+      await Linking.openURL(urlToOpen);
       setIsPaystackLaunched(true);
     } catch (err: any) {
       Alert.alert(
@@ -157,10 +187,10 @@ export const PaystackPaymentModal: React.FC<PaystackPaymentModalProps> = ({
         err.message || 'Could not open Paystack checkout. Please check device internet access.'
       );
     }
-  };
+  }, [authorizationUrl]);
 
   // Check genuine Paystack transaction status via backend verification
-  const handleCheckPaymentStatus = async () => {
+  const handleCheckPaymentStatus = useCallback(async () => {
     if (!reference) return;
 
     try {
@@ -174,36 +204,41 @@ export const PaystackPaymentModal: React.FC<PaystackPaymentModalProps> = ({
       );
 
       if (verifyResult.success) {
+        setIsWebViewVisible(false);
         onPaymentSuccess({
           orderId: params?.orderId || '',
           orderNumber: params?.orderNumber || '',
           paymentReference: reference,
         });
         onClose();
-      } else if (verifyResult.outcome === 'PENDING') {
-        setAmbiguousOutcomeNotice(
-          verifyResult.error ||
-            'Payment is currently pending or processing with Paystack / bank. Tap Check Status again shortly.'
-        );
-      } else if (verifyResult.outcome === 'FAILED') {
-        setAmbiguousOutcomeNotice(
-          verifyResult.error ||
-            'Payment was cancelled or declined by processor. You can try again when ready.'
-        );
       } else {
-        setAmbiguousOutcomeNotice(
-          verifyResult.error ||
-            'Payment verification response was ambiguous. If your account was debited, your order will confirm automatically upon webhook arrival.'
-        );
+        setIsWebViewVisible(false);
+        if (verifyResult.outcome === 'PENDING') {
+          setAmbiguousOutcomeNotice(
+            verifyResult.error ||
+              'Payment is currently pending or processing with Paystack / bank. Tap Check Status again shortly.'
+          );
+        } else if (verifyResult.outcome === 'FAILED') {
+          setAmbiguousOutcomeNotice(
+            verifyResult.error ||
+              'Payment was cancelled or declined by processor. You can try again when ready.'
+          );
+        } else {
+          setAmbiguousOutcomeNotice(
+            verifyResult.error ||
+              'Payment verification response was ambiguous. If your account was debited, your order will confirm automatically upon webhook arrival.'
+          );
+        }
       }
     } catch {
+      setIsWebViewVisible(false);
       setAmbiguousOutcomeNotice(
         'Network error during verification. Your order is safely preserved in our system. Tap "Check Status" below.'
       );
     } finally {
       setVerifying(false);
     }
-  };
+  }, [reference, params, onPaymentSuccess, onClose]);
 
   // Internal Staging QA Simulation Pathway (Strictly non-production)
   const handleSimulateStagingPayment = async () => {
@@ -402,6 +437,17 @@ export const PaystackPaymentModal: React.FC<PaystackPaymentModalProps> = ({
           </ScrollView>
         </View>
       </View>
+
+      <PaystackWebViewModal
+        visible={isWebViewVisible}
+        authorizationUrl={authorizationUrl}
+        orderNumber={params.orderNumber}
+        amount={params.amount}
+        isVerifying={verifying}
+        onCallbackDetected={handleCheckPaymentStatus}
+        onOpenInBrowserFallback={handleOpenInBrowserFallback}
+        onClose={() => setIsWebViewVisible(false)}
+      />
     </Modal>
   );
 };

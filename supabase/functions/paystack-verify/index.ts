@@ -140,7 +140,7 @@ serve(async (req) => {
           status: transactionData.status,
           message: transactionData.gateway_response || 'Payment was not successful.',
         }),
-        { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       );
     }
 

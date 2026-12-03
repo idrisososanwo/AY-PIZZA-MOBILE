@@ -86,7 +86,7 @@ describe('Paystack Verify Edge Function Authorization & Consistency Defenses', (
     // Paystack verification
     const tx = { ...mockPaystackTx, ...gatewayTxOverride };
     if (tx.status !== 'success') {
-      return { status: 400, error: 'Payment was not successful.' };
+      return { status: 200, success: false, txStatus: tx.status, error: 'Payment was not successful.' };
     }
     if (tx.reference !== reference) {
       return { status: 400, error: 'Transaction reference mismatch between request and gateway record.' };

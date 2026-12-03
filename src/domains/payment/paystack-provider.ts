@@ -133,8 +133,8 @@ export class PaystackProvider implements PaymentProvider {
         };
       }
 
-      // 2. Explicit Non-Success Response from Backend
-      if (data) {
+      // 2. Explicit Structured Response from Backend (HTTP 200 with success: false)
+      if (data && (data.success === false || data.status)) {
         const rawStatus = (data.status || '').toLowerCase();
         if (rawStatus === 'pending' || rawStatus === 'ongoing' || rawStatus === 'processing') {
           return {
@@ -145,7 +145,21 @@ export class PaystackProvider implements PaymentProvider {
           };
         }
 
-        if (rawStatus === 'abandoned' || rawStatus === 'failed' || data.success === false) {
+        if (rawStatus === 'abandoned') {
+          return {
+            success: false,
+            outcome: 'FAILED',
+            paymentReference: reference,
+            error: data.message || 'Payment was not completed. You can retry with Paystack or choose another option.',
+          };
+        }
+
+        if (
+          rawStatus === 'failed' ||
+          rawStatus === 'declined' ||
+          rawStatus === 'reversed' ||
+          data.success === false
+        ) {
           return {
             success: false,
             outcome: 'FAILED',
@@ -155,12 +169,43 @@ export class PaystackProvider implements PaymentProvider {
         }
       }
 
-      // 3. Error from Supabase Edge Function Call
+      // 3. Error from Supabase Edge Function Call (Genuine HTTP / Server Errors)
       if (error) {
-        const errorMsg = error.message || 'Payment verification failed on server.';
-        const lower = errorMsg.toLowerCase();
+        let errorMsg = error.message || 'Payment verification failed on server.';
         let outcome: PaymentVerificationOutcome = 'UNKNOWN';
 
+        // Defensive extraction if FunctionsHttpError contains a readable Response context
+        if (error.context && typeof error.context.json === 'function') {
+          try {
+            const errBody = await error.context.json();
+            if (errBody && errBody.status) {
+              const rawStatus = String(errBody.status).toLowerCase();
+              if (rawStatus === 'pending' || rawStatus === 'ongoing' || rawStatus === 'processing') {
+                return {
+                  success: false,
+                  outcome: 'PENDING',
+                  paymentReference: reference,
+                  error: errBody.message || 'Payment is still processing with your bank or Paystack.',
+                };
+              }
+              if (rawStatus === 'abandoned' || rawStatus === 'failed') {
+                return {
+                  success: false,
+                  outcome: 'FAILED',
+                  paymentReference: reference,
+                  error: errBody.message || 'Payment was not completed. You can retry with Paystack.',
+                };
+              }
+            }
+            if (errBody && errBody.error) {
+              errorMsg = errBody.error;
+            }
+          } catch {
+            // Context stream not readable or not JSON; keep standard errorMsg
+          }
+        }
+
+        const lower = errorMsg.toLowerCase();
         if (lower.includes('pending') || lower.includes('ongoing') || lower.includes('processing')) {
           outcome = 'PENDING';
         } else if (
@@ -169,7 +214,8 @@ export class PaystackProvider implements PaymentProvider {
           lower.includes('payment failed') ||
           lower.includes('not found') ||
           lower.includes('cancelled') ||
-          lower.includes('rejected')
+          lower.includes('rejected') ||
+          lower.includes('abandoned')
         ) {
           outcome = 'FAILED';
         }
