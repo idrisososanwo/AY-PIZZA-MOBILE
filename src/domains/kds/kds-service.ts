@@ -15,6 +15,21 @@ export type KdsSubscriber = (orders: KdsOrder[]) => void;
 export type KdsConnectionSubscriber = (status: KdsConnectionState) => void;
 export type KdsNewOrderSubscriber = (order: KdsOrder) => void;
 
+export interface VerifyPickupCodeResult {
+  success: boolean;
+  orderId?: string;
+  orderNumber?: string;
+  previousStatus?: string;
+  newStatus?: string;
+  version?: number;
+  verifiedAt?: string;
+  remainingAttempts?: number;
+  lockedUntil?: string | null;
+  alreadyCollected?: boolean;
+  code?: string;
+  message?: string;
+}
+
 class KdsService {
   private orders: Map<string, KdsOrder> = new Map();
   private subscribers: Set<KdsSubscriber> = new Set();
@@ -32,18 +47,30 @@ class KdsService {
     this.isSyncing = true;
     try {
       // 1. Try server-side get_kds_orders RPC
-      const { data: rpcData, error: rpcError } = await (supabase.rpc as any)('get_kds_orders', {
+      const rpcResponse = await (supabase.rpc as any)('get_kds_orders', {
         p_statuses: statuses,
       });
+      const rpcData = rpcResponse?.data;
+      const rpcError = rpcResponse?.error;
 
-      if (!rpcError && Array.isArray(rpcData)) {
-        this.updateLocalStore(rpcData);
+      const ordersList = Array.isArray(rpcData)
+        ? rpcData
+        : Array.isArray(rpcData?.orders)
+        ? rpcData.orders
+        : null;
+
+      if (!rpcError && ordersList) {
+        this.updateLocalStore(ordersList);
         return this.getSortedOrders();
       }
 
       // 2. Fallback direct table query if RPC not present in environment
-      const { data: tableData, error: tableError } = await (supabase as any)
-        .from('orders')
+      const fromQuery = (supabase as any)?.from?.('orders');
+      if (!fromQuery?.select) {
+        return this.getSortedOrders();
+      }
+
+      const { data: tableData, error: tableError } = await fromQuery
         .select(`
           id,
           order_number,
@@ -443,6 +470,112 @@ class KdsService {
   }
 
   /**
+   * Validates the customer's 4-digit pickup verification code server-side via the atomic
+   * `verify_pickup_code` RPC and transitions the pickup order from READY_FOR_PICKUP to DELIVERED.
+   */
+  async verifyPickupCode(params: {
+    orderId: string;
+    code: string;
+    expectedCurrentStatus?: OrderStatus;
+  }): Promise<VerifyPickupCodeResult> {
+    const { orderId, code, expectedCurrentStatus = 'READY_FOR_PICKUP' } = params;
+
+    if (!orderId || orderId.trim() === '') {
+      return {
+        success: false,
+        code: 'INVALID_ORDER_ID',
+        message: 'Valid pickup order ID is required.',
+      };
+    }
+
+    const sanitizedCode = (code || '').replace(/\s+/g, '');
+    if (!/^\d{4}$/.test(sanitizedCode)) {
+      return {
+        success: false,
+        code: 'INVALID_CODE_FORMAT',
+        message: "Enter the customer's 4-digit numeric pickup verification code.",
+      };
+    }
+
+    const local = this.orders.get(orderId);
+    if (local && local.fulfillmentType !== 'pickup') {
+      return {
+        success: false,
+        code: 'INVALID_FULFILLMENT',
+        message: 'Pickup verification codes apply only to counter pickup orders.',
+      };
+    }
+
+    if (expectedCurrentStatus && local && local.status !== expectedCurrentStatus) {
+      return {
+        success: false,
+        code: 'CONCURRENT_MODIFICATION',
+        message: `Order status was already changed to ${local.status}`,
+      };
+    }
+
+    try {
+      const { data, error } = await (supabase.rpc as any)('verify_pickup_code', {
+        p_order_id: orderId,
+        p_code: sanitizedCode,
+        p_expected_current_status: expectedCurrentStatus,
+      });
+
+      if (error) {
+        const isMissingRpc =
+          error.code === 'PGRST202' ||
+          error.message?.includes('could not find the function') ||
+          error.message?.includes('function public.verify_pickup_code');
+
+        return {
+          success: false,
+          code: isMissingRpc ? 'MIGRATION_PENDING' : error.code || 'RPC_ERROR',
+          message: isMissingRpc
+            ? 'Pickup code verification requires deploying the latest backend migration.'
+            : error.message || 'Failed to validate pickup verification code.',
+        };
+      }
+
+      if (!data || data.success === false) {
+        return {
+          success: false,
+          code: data?.code || 'VERIFICATION_FAILED',
+          message: data?.message || 'Pickup code verification failed.',
+          remainingAttempts:
+            typeof data?.remaining_attempts === 'number' ? data.remaining_attempts : undefined,
+          lockedUntil: data?.locked_until ?? null,
+          alreadyCollected: Boolean(data?.already_collected),
+        };
+      }
+
+      if (local) {
+        const verifiedAt = data.verified_at ?? new Date().toISOString();
+        local.status = 'DELIVERED';
+        local.version = data.version ?? local.version + 1;
+        local.completedAt = verifiedAt;
+        local.updatedAt = verifiedAt;
+        this.notifySubscribers();
+      }
+
+      return {
+        success: true,
+        orderId: data.order_id ?? data.orderId ?? orderId,
+        orderNumber: data.order_number ?? data.orderNumber,
+        previousStatus: data.previous_status ?? data.previousStatus ?? 'READY_FOR_PICKUP',
+        newStatus: data.new_status ?? data.newStatus ?? 'DELIVERED',
+        version: data.version,
+        verifiedAt: data.verified_at ?? data.verifiedAt,
+      };
+    } catch (err: any) {
+      return {
+        success: false,
+        code: 'NETWORK_ERROR',
+        message: `Pickup was not marked collected (${err?.message || 'network error'}). Please check your connection and retry.`,
+      };
+    }
+  }
+
+  /**
    * Assigns a delivery rider to an order
    */
   async assignOrderRider(params: {
@@ -485,9 +618,14 @@ class KdsService {
 
   // --- Store & Subscription Helpers ---
 
-  private updateLocalStore(ordersList: KdsOrder[]) {
+  private updateLocalStore(ordersList: any[]) {
     this.orders.clear();
-    for (const order of ordersList) {
+    for (const rawOrder of ordersList) {
+      if (!rawOrder) continue;
+      const order: KdsOrder = {
+        ...rawOrder,
+        items: Array.isArray(rawOrder.items) ? rawOrder.items : [],
+      };
       this.orders.set(order.id, order);
       this.lastProcessedUpdate.set(order.id, order.updatedAt);
     }

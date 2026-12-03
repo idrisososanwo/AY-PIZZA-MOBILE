@@ -19,11 +19,25 @@ import {
   Vibration,
 } from 'react-native';
 import { Colors } from '../constants/colors';
+import { Palette, Spacing, Radius } from '../theme/tokens';
 import { OrderStatus } from '../types/order';
 import { UserRole } from '../types/auth';
 import { KdsOrder, KdsLane } from '../domains/kds/kds-types';
-import { kdsService, KdsConnectionState } from '../domains/kds/kds-service';
+import {
+  kdsService,
+  KdsConnectionState,
+  VerifyPickupCodeResult,
+} from '../domains/kds/kds-service';
 import { hasPermission } from '../domains/auth/auth-service';
+import { maskPhoneNumber } from '../utils/privacy';
+import { PickupVerificationModal } from './ops/PickupVerificationModal';
+
+// UUID format validator (36-character hexadecimal standard)
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function isValidUuid(id: string): boolean {
+  return UUID_REGEX.test(id.trim());
+}
 
 interface Props {
   currentRole?: UserRole;
@@ -38,7 +52,6 @@ export function KitchenDisplaySystem({ currentRole = 'kitchen', onClose }: Props
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
   const [currentTime, setCurrentTime] = useState(() => Date.now());
-  const [simulatedRole, setSimulatedRole] = useState<UserRole>(currentRole);
 
   // Rejection modal state
   const [rejectionModalVisible, setRejectionModalVisible] = useState(false);
@@ -50,6 +63,17 @@ export function KitchenDisplaySystem({ currentRole = 'kitchen', onClose }: Props
   const [notesModalVisible, setNotesModalVisible] = useState(false);
   const [orderForNotes, setOrderForNotes] = useState<KdsOrder | null>(null);
   const [staffNotesText, setStaffNotesText] = useState('');
+
+  // Dispatch / rider assignment modal state
+  const [dispatchModalVisible, setDispatchModalVisible] = useState(false);
+  const [orderForDispatch, setOrderForDispatch] = useState<KdsOrder | null>(null);
+  const [riderIdInput, setRiderIdInput] = useState('');
+  const [dispatchNotes, setDispatchNotes] = useState('');
+  const [dispatchError, setDispatchError] = useState<string | null>(null);
+  const [isAssigningRider, setIsAssigningRider] = useState(false);
+
+  // Counter pickup verification modal state (appended after index 19 to preserve hook order)
+  const [orderForPickupVerification, setOrderForPickupVerification] = useState<KdsOrder | null>(null);
 
   // Audio chime generator using Web Audio API (when running in web/browser)
   const playChime = useCallback(() => {
@@ -127,12 +151,12 @@ export function KitchenDisplaySystem({ currentRole = 'kitchen', onClose }: Props
       unsubOrders();
       unsubConnection();
       unsubRealtime();
+      kdsService.disconnect();
       clearInterval(interval);
     };
   }, [playChime]);
 
-  const isDev = typeof __DEV__ !== 'undefined' ? __DEV__ : process.env.NODE_ENV !== 'production';
-  const activeRole: UserRole = isDev ? simulatedRole : currentRole;
+  const activeRole: UserRole = currentRole;
 
   // Group orders into KDS lanes
   const laneOrders = useMemo(() => {
@@ -243,6 +267,7 @@ export function KitchenDisplaySystem({ currentRole = 'kitchen', onClose }: Props
 
   // Rejection modal handlers
   const handleOpenRejection = (order: KdsOrder) => {
+    if (!hasPermission(activeRole, 'REJECT_ORDER')) return;
     setOrderToReject(order);
     setRejectionReason('');
     setRejectionError(null);
@@ -251,8 +276,8 @@ export function KitchenDisplaySystem({ currentRole = 'kitchen', onClose }: Props
 
   const handleConfirmRejection = async () => {
     if (!orderToReject) return;
-    if (!rejectionReason.trim()) {
-      setRejectionError('Please provide a specific reason for rejection.');
+    if (!hasPermission(activeRole, 'REJECT_ORDER')) {
+      Alert.alert('Permission Denied', 'Your staff role is not authorized to reject orders.');
       return;
     }
 
@@ -280,19 +305,118 @@ export function KitchenDisplaySystem({ currentRole = 'kitchen', onClose }: Props
     setOrderForNotes(null);
   };
 
+  const handleOpenPickupVerification = (order: KdsOrder) => {
+    if (!hasPermission(activeRole, 'COMPLETE_ORDER_HANDOVER')) {
+      Alert.alert('Permission Denied', 'Only counter or management staff can verify pickup collection.');
+      return;
+    }
+    if (order.fulfillmentType !== 'pickup') {
+      return;
+    }
+    setOrderForPickupVerification(order);
+  };
+
+  const handlePickupVerified = (order: KdsOrder, _result: VerifyPickupCodeResult) => {
+    setOrderForPickupVerification(null);
+    Alert.alert('Collection Verified', `Order #${order.orderNumber} has been marked collected.`);
+  };
+
+  // Courier dispatch handlers
+  const handleOpenDispatch = (order: KdsOrder) => {
+    if (!hasPermission(activeRole, 'COMPLETE_ORDER_HANDOVER')) {
+      Alert.alert('Permission Denied', 'Your staff role is not authorized to dispatch orders.');
+      return;
+    }
+    setOrderForDispatch(order);
+    setRiderIdInput(order.assignedRiderId || '');
+    setDispatchNotes('');
+    setDispatchError(null);
+    setDispatchModalVisible(true);
+  };
+
+  const handleConfirmDispatch = async () => {
+    if (!orderForDispatch) return;
+    if (!hasPermission(activeRole, 'COMPLETE_ORDER_HANDOVER')) {
+      Alert.alert('Permission Denied', 'Your staff role is not authorized to dispatch orders.');
+      return;
+    }
+
+    const trimmedInput = riderIdInput.trim();
+    const currentAssigned = orderForDispatch.assignedRiderId;
+    let orderToDispatch = orderForDispatch;
+
+    // Check if order already has an assigned rider and input matches or is empty (safe retry)
+    const isUsingExistingAssignment = Boolean(
+      currentAssigned && (!trimmedInput || trimmedInput === currentAssigned)
+    );
+
+    if (!isUsingExistingAssignment) {
+      if (!trimmedInput) {
+        setDispatchError('A valid Courier UUID is required to dispatch delivery orders.');
+        return;
+      }
+
+      if (!isValidUuid(trimmedInput)) {
+        setDispatchError('Invalid UUID format. Please enter a valid 36-character Courier UUID.');
+        return;
+      }
+
+      // Valid UUID syntax, now call authoritative backend assignment RPC
+      setIsAssigningRider(true);
+      setDispatchError(null);
+      try {
+        const assignRes = await kdsService.assignOrderRider({
+          orderId: orderForDispatch.id,
+          riderId: trimmedInput,
+          notes: dispatchNotes.trim() || undefined,
+        });
+
+        if (!assignRes.success) {
+          setDispatchError(assignRes.message || 'Failed to assign rider to order.');
+          setIsAssigningRider(false);
+          return;
+        }
+
+        // Successfully assigned! Update state so order reflects it
+        orderToDispatch = {
+          ...orderForDispatch,
+          assignedRiderId: trimmedInput,
+        };
+        setOrderForDispatch(orderToDispatch);
+      } catch (err: any) {
+        setDispatchError(err?.message || 'Error communicating with rider assignment service.');
+        setIsAssigningRider(false);
+        return;
+      }
+      setIsAssigningRider(false);
+    }
+
+    // Attempt transition to IN_TRANSIT only after rider assignment is confirmed
+    setDispatchModalVisible(false);
+    await handleTransition(
+      orderToDispatch,
+      'IN_TRANSIT',
+      undefined,
+      dispatchNotes.trim() || undefined
+    );
+    setOrderForDispatch(null);
+  };
+
   const currentLaneOrders = laneOrders[activeLane] || [];
 
   return (
     <View style={styles.container}>
-      {/* KDS Header Bar */}
+      {/* Compact KDS Header Bar */}
       <View style={styles.header}>
         <View style={styles.headerLeft}>
           <Text style={styles.headerTitle}>AY PIZZA KDS</Text>
-          <Text style={styles.headerSubtitle}>Opposite King Jaja Hall, UNILAG</Text>
+          <View style={styles.roleBadgeContainer}>
+            <Text style={styles.roleBadgeText}>ROLE: {currentRole.toUpperCase()}</Text>
+          </View>
         </View>
 
-        {/* Realtime Status Pill & Role Selector */}
         <View style={styles.headerRight}>
+          {/* Connection Status Pill */}
           <View
             style={[
               styles.connectionPill,
@@ -307,52 +431,30 @@ export function KitchenDisplaySystem({ currentRole = 'kitchen', onClose }: Props
                 {
                   backgroundColor:
                     connectionState === 'CONNECTED'
-                      ? Colors.status.paid
-                      : Colors.status.preparing,
+                      ? Palette.statusSuccess
+                      : Palette.goldenOrange,
                 },
               ]}
             />
-            <Text style={styles.connectionText}>{connectionState}</Text>
+            <Text style={styles.connectionText}>
+              {connectionState === 'CONNECTED' ? 'LIVE' : 'SYNCING'}
+            </Text>
           </View>
 
           {/* Sound Toggle */}
           <TouchableOpacity
-            style={[styles.iconButton, soundEnabled && styles.iconButtonActive]}
+            style={[styles.headerIconButton, soundEnabled && styles.headerIconButtonActive]}
             onPress={() => setSoundEnabled(!soundEnabled)}
+            accessibilityRole="button"
+            accessibilityLabel={soundEnabled ? 'Mute sound alerts' : 'Enable sound alerts'}
+            hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
           >
-            <Text style={styles.iconButtonText}>{soundEnabled ? '🔔 Sound ON' : '🔕 Muted'}</Text>
+            <Text style={styles.headerIconText}>{soundEnabled ? '🔔' : '🔕'}</Text>
           </TouchableOpacity>
 
-          {/* Role Display: In dev allow switcher, in production display authenticated role badge */}
-          {isDev ? (
-            <View style={styles.rolePicker}>
-              <Text style={styles.roleLabel}>[DEV] Role:</Text>
-              {(['kitchen', 'counter', 'manager', 'admin'] as UserRole[]).map((r) => (
-                <TouchableOpacity
-                  key={r}
-                  onPress={() => setSimulatedRole(r)}
-                  style={[styles.roleChip, simulatedRole === r && styles.roleChipActive]}
-                >
-                  <Text
-                    style={[
-                      styles.roleChipText,
-                      simulatedRole === r && styles.roleChipTextActive,
-                    ]}
-                  >
-                    {r.toUpperCase()}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-          ) : (
-            <View style={styles.roleBadgeContainer}>
-              <Text style={styles.roleBadgeText}>ROLE: {currentRole.toUpperCase()}</Text>
-            </View>
-          )}
-
-          {/* Refresh Button */}
+          {/* Refresh / Sync Button */}
           <TouchableOpacity
-            style={styles.refreshButton}
+            style={styles.headerIconButton}
             onPress={() =>
               kdsService.fetchActiveOrders([
                 'CONFIRMED',
@@ -364,89 +466,87 @@ export function KitchenDisplaySystem({ currentRole = 'kitchen', onClose }: Props
                 'CANCELLED',
               ])
             }
+            accessibilityRole="button"
+            accessibilityLabel="Refresh kitchen orders"
+            hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
           >
-            <Text style={styles.refreshText}>↻ Sync</Text>
+            <Text style={styles.headerIconText}>↻</Text>
           </TouchableOpacity>
 
+          {/* Close Button */}
           {onClose && (
-            <TouchableOpacity style={styles.closeButton} onPress={onClose}>
-              <Text style={styles.closeText}>✕ Close</Text>
+            <TouchableOpacity
+              style={styles.closeIconButton}
+              onPress={onClose}
+              accessibilityRole="button"
+              accessibilityLabel="Close kitchen display and sign out"
+              hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+            >
+              <Text style={styles.closeIconText}>✕</Text>
             </TouchableOpacity>
           )}
         </View>
       </View>
 
-      {/* Lanes Navigation Bar */}
+      {/* Responsive Horizontal Lanes Navigation Bar */}
       <View style={styles.laneBar}>
-        <TouchableOpacity
-          style={[styles.laneTab, activeLane === 'incoming' && styles.laneTabActive]}
-          onPress={() => setActiveLane('incoming')}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.laneScrollContent}
         >
-          <Text style={[styles.laneTabText, activeLane === 'incoming' && styles.laneTabTextActive]}>
-            1. Incoming ({laneOrders.incoming.length})
-          </Text>
-          {laneOrders.incoming.length > 0 && <View style={styles.incomingBadge} />}
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={[styles.laneTab, activeLane === 'accepted' && styles.laneTabActive]}
-          onPress={() => setActiveLane('accepted')}
-        >
-          <Text style={[styles.laneTabText, activeLane === 'accepted' && styles.laneTabTextActive]}>
-            2. Accepted ({laneOrders.accepted.length})
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={[styles.laneTab, activeLane === 'preparing' && styles.laneTabActive]}
-          onPress={() => setActiveLane('preparing')}
-        >
-          <Text
-            style={[styles.laneTabText, activeLane === 'preparing' && styles.laneTabTextActive]}
-          >
-            3. In Oven ({laneOrders.preparing.length})
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={[styles.laneTab, activeLane === 'ready' && styles.laneTabActive]}
-          onPress={() => setActiveLane('ready')}
-        >
-          <Text style={[styles.laneTabText, activeLane === 'ready' && styles.laneTabTextActive]}>
-            4. Ready / Dispatch ({laneOrders.ready.length})
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={[styles.laneTab, activeLane === 'transit' && styles.laneTabActive]}
-          onPress={() => setActiveLane('transit')}
-        >
-          <Text style={[styles.laneTabText, activeLane === 'transit' && styles.laneTabTextActive]}>
-            5. In Transit ({laneOrders.transit.length})
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={[styles.laneTab, activeLane === 'completed' && styles.laneTabActive]}
-          onPress={() => setActiveLane('completed')}
-        >
-          <Text
-            style={[styles.laneTabText, activeLane === 'completed' && styles.laneTabTextActive]}
-          >
-            6. Handed Over ({laneOrders.completed.length})
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={[styles.laneTab, activeLane === 'cancelled' && styles.laneTabActive]}
-          onPress={() => setActiveLane('cancelled')}
-        >
-          <Text
-            style={[styles.laneTabText, activeLane === 'cancelled' && styles.laneTabTextActive]}
-          >
-            7. Cancelled ({laneOrders.cancelled.length})
-          </Text>
-        </TouchableOpacity>
+          {([
+            { key: 'incoming' as KdsLane, step: 1, label: 'Incoming', count: laneOrders.incoming.length, alertBadge: laneOrders.incoming.length > 0 },
+            { key: 'accepted' as KdsLane, step: 2, label: 'Accepted', count: laneOrders.accepted.length },
+            { key: 'preparing' as KdsLane, step: 3, label: 'In Oven', count: laneOrders.preparing.length },
+            { key: 'ready' as KdsLane, step: 4, label: 'Ready / Dispatch', count: laneOrders.ready.length },
+            { key: 'transit' as KdsLane, step: 5, label: 'In Transit', count: laneOrders.transit.length },
+            { key: 'completed' as KdsLane, step: 6, label: 'Handed Over', count: laneOrders.completed.length },
+            { key: 'cancelled' as KdsLane, step: 7, label: 'Cancelled', count: laneOrders.cancelled.length },
+          ]).map((lane) => {
+            const isActive = activeLane === lane.key;
+            return (
+              <TouchableOpacity
+                key={lane.key}
+                style={[
+                  styles.laneTab,
+                  isActive && styles.laneTabActive,
+                ]}
+                onPress={() => setActiveLane(lane.key)}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: isActive }}
+                accessibilityLabel={`${lane.step}. ${lane.label}, ${lane.count} orders`}
+              >
+                <Text
+                  style={[
+                    styles.laneTabText,
+                    isActive && styles.laneTabTextActive,
+                  ]}
+                  numberOfLines={1}
+                >
+                  {`${lane.step}. ${lane.label}`}
+                </Text>
+                <View
+                  style={[
+                    styles.laneCountBadge,
+                    isActive && styles.laneCountBadgeActive,
+                    lane.alertBadge && styles.laneCountBadgeAlert,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.laneCountText,
+                      isActive && styles.laneCountTextActive,
+                      lane.alertBadge && styles.laneCountTextAlert,
+                    ]}
+                  >
+                    {lane.count}
+                  </Text>
+                </View>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
       </View>
 
       {/* Main Lane Content */}
@@ -469,17 +569,14 @@ export function KitchenDisplaySystem({ currentRole = 'kitchen', onClose }: Props
           {currentLaneOrders.map((order) => {
             const elapsed = getElapsedInfo(order.createdAt);
             const isActionLoading = actionLoadingId === order.id;
+            const items = Array.isArray(order.items) ? order.items : [];
 
             return (
               <View key={order.id} style={styles.orderCard}>
-                {/* Order Header */}
+                {/* 1. Order Header: Number & Elapsed Timer */}
                 <View style={styles.cardHeader}>
-                  <View>
-                    <Text style={styles.orderNumber}>{order.orderNumber}</Text>
-                    <Text style={styles.customerName}>
-                      {order.guestName || 'Customer'}{' '}
-                      {order.guestPhone ? `(${order.guestPhone})` : ''}
-                    </Text>
+                  <View style={styles.cardHeaderInfo}>
+                    <Text style={styles.orderNumber} numberOfLines={1}>{order.orderNumber}</Text>
                   </View>
 
                   <View style={styles.timerContainer}>
@@ -499,7 +596,65 @@ export function KitchenDisplaySystem({ currentRole = 'kitchen', onClose }: Props
                   </View>
                 </View>
 
-                {/* Fulfillment and Payment Info */}
+                {/* 2. Subordinate Customer Identification Row */}
+                <View style={styles.customerRow}>
+                  <Text style={styles.customerName} numberOfLines={1} ellipsizeMode="tail">
+                    👤 {order.guestName || 'Customer'}{' '}
+                    {order.guestPhone ? `(${maskPhoneNumber(order.guestPhone)})` : ''}
+                  </Text>
+                </View>
+
+                {/* 3. Actual Food Items (Primary Operational Info) */}
+                <View style={styles.itemsSection}>
+                  <Text style={styles.sectionHeader}>ITEMS ({items.length})</Text>
+                  {items.length === 0 ? (
+                    <View style={styles.emptyItemsWarningBox}>
+                      <Text style={styles.emptyItemsWarningText}>
+                        ⚠️ No food items recorded — contact Counter/Admin
+                      </Text>
+                    </View>
+                  ) : (
+                    items.map((item, idx) => (
+                      <View key={item.id || idx} style={styles.itemRow}>
+                        <View style={styles.itemQuantityBadge}>
+                          <Text style={styles.itemQuantityText}>{item.quantity}x</Text>
+                        </View>
+
+                        <View style={styles.itemDetails}>
+                          <Text style={styles.itemName}>
+                            {item.productName}
+                            {item.sizeName ? ` (${item.sizeName})` : ''}
+                          </Text>
+
+                          {/* Secondary Half & Half Flavor */}
+                          {item.halfSecondaryFlavor ? (
+                            <View style={styles.halfHalfBox}>
+                              <Text style={styles.halfHalfText}>
+                                🍕 Half: {item.halfSecondaryFlavor}
+                              </Text>
+                            </View>
+                          ) : null}
+
+                          {/* Customizations / Toppings */}
+                          {item.customizations && item.customizations.length > 0 && (
+                            <Text style={styles.customizationsText}>
+                              + {item.customizations.map((c) => c.optionName).join(', ')}
+                            </Text>
+                          )}
+
+                          {/* Special Instructions */}
+                          {item.specialInstructions ? (
+                            <Text style={styles.instructionsText}>
+                              Note: &quot;{item.specialInstructions}&quot;
+                            </Text>
+                          ) : null}
+                        </View>
+                      </View>
+                    ))
+                  )}
+                </View>
+
+                {/* 4. Fulfillment and Payment Info */}
                 <View style={styles.infoRow}>
                   <View
                     style={[
@@ -509,7 +664,12 @@ export function KitchenDisplaySystem({ currentRole = 'kitchen', onClose }: Props
                         : styles.badgePickup,
                     ]}
                   >
-                    <Text style={styles.fulfillmentBadgeText}>
+                    <Text
+                      style={[
+                        styles.fulfillmentBadgeText,
+                        order.fulfillmentType === 'pickup' && styles.badgePickupText,
+                      ]}
+                    >
                       {order.fulfillmentType === 'delivery'
                         ? '🛵 DELIVERY'
                         : '🏪 COUNTER PICKUP'}
@@ -521,8 +681,8 @@ export function KitchenDisplaySystem({ currentRole = 'kitchen', onClose }: Props
                   </View>
                 </View>
 
-                {/* Delivery destination if delivery */}
-                {order.fulfillmentType === 'delivery' && (
+                {/* 5. Delivery Destination or Counter Pickup Box */}
+                {order.fulfillmentType === 'delivery' ? (
                   <View style={styles.destinationBox}>
                     <Text style={styles.destinationTitle}>Deliver to:</Text>
                     <Text style={styles.destinationAddress}>
@@ -534,49 +694,14 @@ export function KitchenDisplaySystem({ currentRole = 'kitchen', onClose }: Props
                       </Text>
                     ) : null}
                   </View>
+                ) : (
+                  <View style={styles.pickupBox}>
+                    <Text style={styles.pickupBoxTitle}>COUNTER PICKUP</Text>
+                    <Text style={styles.pickupBoxText}>
+                      Customer collects order at the AY Pizza counter.
+                    </Text>
+                  </View>
                 )}
-
-                {/* Order Items */}
-                <View style={styles.itemsSection}>
-                  <Text style={styles.sectionHeader}>ITEMS ({order.items.length})</Text>
-                  {order.items.map((item, idx) => (
-                    <View key={item.id || idx} style={styles.itemRow}>
-                      <View style={styles.itemQuantityBadge}>
-                        <Text style={styles.itemQuantityText}>{item.quantity}x</Text>
-                      </View>
-
-                      <View style={styles.itemDetails}>
-                        <Text style={styles.itemName}>
-                          {item.productName}
-                          {item.sizeName ? ` (${item.sizeName})` : ''}
-                        </Text>
-
-                        {/* Secondary Half & Half Flavor */}
-                        {item.halfSecondaryFlavor ? (
-                          <View style={styles.halfHalfBox}>
-                            <Text style={styles.halfHalfText}>
-                              🍕 Half: {item.halfSecondaryFlavor}
-                            </Text>
-                          </View>
-                        ) : null}
-
-                        {/* Customizations / Toppings */}
-                        {item.customizations && item.customizations.length > 0 && (
-                          <Text style={styles.customizationsText}>
-                            + {item.customizations.map((c) => c.optionName).join(', ')}
-                          </Text>
-                        )}
-
-                        {/* Special Instructions */}
-                        {item.specialInstructions ? (
-                          <Text style={styles.instructionsText}>
-                            Note: &quot;{item.specialInstructions}&quot;
-                          </Text>
-                        ) : null}
-                      </View>
-                    </View>
-                  ))}
-                </View>
 
                 {/* Staff Notes if any */}
                 {order.staffNotes ? (
@@ -625,19 +750,20 @@ export function KitchenDisplaySystem({ currentRole = 'kitchen', onClose }: Props
                         )}
                       </TouchableOpacity>
 
-                      <TouchableOpacity
-                        style={[
-                          styles.actionButton,
-                          styles.actionButtonReject,
-                          !hasPermission(activeRole, 'REJECT_ORDER') && styles.buttonDisabled,
-                        ]}
-                        disabled={isActionLoading || !hasPermission(activeRole, 'REJECT_ORDER')}
-                        onPress={() => handleOpenRejection(order)}
-                      >
-                        <Text style={styles.actionButtonRejectText}>
-                          {hasPermission(activeRole, 'REJECT_ORDER') ? '✕ Reject' : '✕ Reject (Mgr Only)'}
-                        </Text>
-                      </TouchableOpacity>
+                      {hasPermission(activeRole, 'REJECT_ORDER') && (
+                        <TouchableOpacity
+                          style={[
+                            styles.actionButton,
+                            styles.actionButtonReject,
+                          ]}
+                          disabled={isActionLoading}
+                          onPress={() => handleOpenRejection(order)}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Reject order ${order.orderNumber}`}
+                        >
+                          <Text style={styles.actionButtonRejectText}>✕ Reject</Text>
+                        </TouchableOpacity>
+                      )}
                     </>
                   )}
 
@@ -692,45 +818,52 @@ export function KitchenDisplaySystem({ currentRole = 'kitchen', onClose }: Props
                   {/* Action 4: Ready for Pickup / Awaiting Dispatch (READY_FOR_PICKUP) */}
                   {order.status === 'READY_FOR_PICKUP' && (
                     order.fulfillmentType === 'pickup' ? (
-                      <TouchableOpacity
-                        style={[
-                          styles.actionButton,
-                          styles.actionButtonComplete,
-                          !hasPermission(activeRole, 'COMPLETE_ORDER_HANDOVER') &&
-                            styles.buttonDisabled,
-                        ]}
-                        disabled={
-                          isActionLoading ||
-                          !hasPermission(activeRole, 'COMPLETE_ORDER_HANDOVER')
-                        }
-                        onPress={() => handleTransition(order, 'DELIVERED')}
-                      >
-                        {isActionLoading ? (
-                          <ActivityIndicator color={Colors.white} />
-                        ) : (
-                          <Text style={styles.actionButtonText}>✓ Hand Over to Customer</Text>
-                        )}
-                      </TouchableOpacity>
+                      hasPermission(activeRole, 'COMPLETE_ORDER_HANDOVER') ? (
+                        <TouchableOpacity
+                          style={[styles.actionButton, styles.actionButtonComplete]}
+                          disabled={isActionLoading}
+                          onPress={() => handleOpenPickupVerification(order)}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Verify pickup code and hand over order ${order.orderNumber} to customer`}
+                          testID={`pickup-handover-btn-${order.id}`}
+                        >
+                          {isActionLoading ? (
+                            <ActivityIndicator color={Colors.white} />
+                          ) : (
+                            <Text style={styles.actionButtonText}>✓ Hand Over to Customer</Text>
+                          )}
+                        </TouchableOpacity>
+                      ) : (
+                        <View style={styles.readOnlyStatusPill}>
+                          <Text style={styles.readOnlyStatusText}>
+                            ⏳ Awaiting Counter Handover
+                          </Text>
+                        </View>
+                      )
                     ) : (
-                      <TouchableOpacity
-                        style={[
-                          styles.actionButton,
-                          styles.actionButtonTransit,
-                          !hasPermission(activeRole, 'COMPLETE_ORDER_HANDOVER') &&
-                            styles.buttonDisabled,
-                        ]}
-                        disabled={
-                          isActionLoading ||
-                          !hasPermission(activeRole, 'COMPLETE_ORDER_HANDOVER')
-                        }
-                        onPress={() => handleTransition(order, 'IN_TRANSIT')}
-                      >
-                        {isActionLoading ? (
-                          <ActivityIndicator color={Colors.white} />
-                        ) : (
-                          <Text style={styles.actionButtonText}>🛵 Dispatch with Rider</Text>
-                        )}
-                      </TouchableOpacity>
+                      hasPermission(activeRole, 'COMPLETE_ORDER_HANDOVER') ? (
+                        <TouchableOpacity
+                          style={[styles.actionButton, styles.actionButtonTransit]}
+                          disabled={isActionLoading}
+                          onPress={() => handleOpenDispatch(order)}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Dispatch order ${order.orderNumber} with rider`}
+                        >
+                          {isActionLoading ? (
+                            <ActivityIndicator color={Colors.white} />
+                          ) : (
+                            <Text style={styles.actionButtonText}>
+                              {order.assignedRiderId ? '🛵 Dispatch with Assigned Rider' : '🛵 Dispatch with Rider'}
+                            </Text>
+                          )}
+                        </TouchableOpacity>
+                      ) : (
+                        <View style={styles.readOnlyStatusPill}>
+                          <Text style={styles.readOnlyStatusText}>
+                            ⏳ Awaiting Courier / Counter Handover
+                          </Text>
+                        </View>
+                      )
                     )
                   )}
 
@@ -860,6 +993,85 @@ export function KitchenDisplaySystem({ currentRole = 'kitchen', onClose }: Props
           </View>
         </View>
       </Modal>
+
+      {/* Modal: Dispatch Rider & Courier Handover */}
+      <Modal visible={dispatchModalVisible} transparent animationType="fade">
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalDialog}>
+            <Text style={styles.modalTitle}>Dispatch Order {orderForDispatch?.orderNumber}</Text>
+            <Text style={styles.modalSubtitle}>
+              Assign courier and confirm order handover for transit:
+            </Text>
+
+            {orderForDispatch?.assignedRiderId ? (
+              <View style={styles.assignedRiderBanner}>
+                <Text style={styles.assignedRiderText}>
+                  ✓ Assigned Courier: {orderForDispatch.assignedRiderId}
+                </Text>
+              </View>
+            ) : (
+              <View style={styles.riderNoticeBanner}>
+                <Text style={styles.riderNoticeText}>
+                  ℹ️ Required: Enter the assigned Courier UUID below before dispatching this delivery order.
+                </Text>
+              </View>
+            )}
+
+            <TextInput
+              style={styles.reasonInput}
+              placeholder="Courier / Rider UUID (required)..."
+              placeholderTextColor="#A8A29E"
+              value={riderIdInput}
+              onChangeText={(text) => {
+                setRiderIdInput(text);
+                setDispatchError(null);
+              }}
+              autoCapitalize="none"
+            />
+
+            <TextInput
+              style={[styles.reasonInput, { height: 60, marginTop: 8 }]}
+              placeholder="Dispatch notes (e.g. Courier verified hot bag)..."
+              placeholderTextColor={Colors.textMuted}
+              multiline
+              value={dispatchNotes}
+              onChangeText={setDispatchNotes}
+            />
+
+            {dispatchError && <Text style={styles.errorText}>{dispatchError}</Text>}
+
+            <View style={styles.modalButtons}>
+              <TouchableOpacity
+                style={styles.cancelModalButton}
+                onPress={() => setDispatchModalVisible(false)}
+              >
+                <Text style={styles.cancelModalText}>Cancel</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.confirmDispatchButton}
+                onPress={handleConfirmDispatch}
+                disabled={isAssigningRider}
+              >
+                {isAssigningRider ? (
+                  <ActivityIndicator color={Colors.white} size="small" />
+                ) : (
+                  <Text style={styles.confirmDispatchText}>Confirm Handover & Dispatch</Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Modal: Counter Pickup Code Verification */}
+      <PickupVerificationModal
+        key={orderForPickupVerification?.id || 'pickup-verify-closed'}
+        visible={Boolean(orderForPickupVerification)}
+        order={orderForPickupVerification}
+        onClose={() => setOrderForPickupVerification(null)}
+        onVerified={handlePickupVerified}
+      />
     </View>
   );
 }
@@ -873,167 +1085,173 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingVertical: 14,
-    backgroundColor: Colors.surfaceCard,
+    paddingHorizontal: Spacing.md,
+    minHeight: 52,
+    maxHeight: 56,
+    backgroundColor: '#1C1917', // High-contrast espresso charcoal
     borderBottomWidth: 1,
-    borderBottomColor: Colors.surfaceBorder,
-    flexWrap: 'wrap',
-    gap: 10,
+    borderBottomColor: 'rgba(255, 255, 255, 0.08)',
   },
   headerLeft: {
-    flexDirection: 'column',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
+    flexShrink: 1,
   },
   headerTitle: {
-    fontSize: 22,
-    fontWeight: '800',
-    color: Colors.neon,
-    letterSpacing: 0.8,
+    fontSize: 15,
+    fontWeight: '900',
+    color: '#FFFFFF',
+    letterSpacing: 0.5,
   },
-  headerSubtitle: {
-    fontSize: 12,
-    color: Colors.frost,
-    opacity: 0.8,
+  roleBadgeContainer: {
+    backgroundColor: 'rgba(245, 158, 11, 0.15)',
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: Radius.xs,
+    borderWidth: 1,
+    borderColor: 'rgba(245, 158, 11, 0.4)',
+  },
+  roleBadgeText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: Palette.goldenOrange,
+    letterSpacing: 0.5,
   },
   headerRight: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    flexWrap: 'wrap',
+    gap: 6,
   },
   connectionPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 16,
-    gap: 6,
+    paddingHorizontal: 7,
+    paddingVertical: 4,
+    borderRadius: Radius.pill,
+    gap: 5,
   },
   pillConnected: {
-    backgroundColor: 'rgba(16, 185, 129, 0.2)',
+    backgroundColor: 'rgba(40, 122, 75, 0.2)',
+    borderWidth: 1,
+    borderColor: 'rgba(40, 122, 75, 0.4)',
   },
   pillReconnecting: {
-    backgroundColor: 'rgba(249, 115, 22, 0.2)',
+    backgroundColor: 'rgba(245, 158, 11, 0.2)',
+    borderWidth: 1,
+    borderColor: 'rgba(245, 158, 11, 0.4)',
   },
   dot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
+    width: 6,
+    height: 6,
+    borderRadius: 3,
   },
   connectionText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: Colors.white,
-  },
-  iconButton: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    backgroundColor: 'rgba(255, 232, 214, 0.1)',
-    borderRadius: 16,
-  },
-  iconButtonActive: {
-    backgroundColor: 'rgba(251, 191, 36, 0.25)',
-  },
-  iconButtonText: {
-    fontSize: 12,
-    color: Colors.white,
-    fontWeight: '600',
-  },
-  rolePicker: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: 'rgba(0,0,0,0.3)',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 14,
-  },
-  roleLabel: {
-    fontSize: 11,
-    color: Colors.textMuted,
-    marginRight: 2,
-  },
-  roleChip: {
-    paddingHorizontal: 6,
-    paddingVertical: 3,
-    borderRadius: 8,
-  },
-  roleChipActive: {
-    backgroundColor: Colors.lava,
-  },
-  roleChipText: {
     fontSize: 10,
-    color: Colors.frost,
-    fontWeight: '700',
-  },
-  roleChipTextActive: {
-    color: Colors.white,
-  },
-  roleBadgeContainer: {
-    backgroundColor: 'rgba(251, 191, 36, 0.2)',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: Colors.neon,
-  },
-  roleBadgeText: {
-    fontSize: 11,
-    color: Colors.neon,
     fontWeight: '800',
+    color: '#FFFFFF',
+    letterSpacing: 0.3,
   },
-  refreshButton: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    backgroundColor: 'rgba(255, 255, 255, 0.1)',
-    borderRadius: 8,
-  },
-  refreshText: {
-    fontSize: 12,
-    color: Colors.white,
-    fontWeight: '700',
-  },
-  closeButton: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    backgroundColor: 'rgba(239, 68, 68, 0.2)',
-    borderRadius: 8,
-  },
-  closeText: {
-    fontSize: 12,
-    color: Colors.status.cancelled,
-    fontWeight: '700',
-  },
-  laneBar: {
-    flexDirection: 'row',
-    backgroundColor: '#20130a',
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.surfaceBorder,
-    overflow: 'hidden',
-  },
-  laneTab: {
-    flex: 1,
-    paddingVertical: 12,
-    paddingHorizontal: 6,
+  headerIconButton: {
+    minWidth: 36,
+    minHeight: 36,
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+    borderRadius: Radius.sm,
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
     alignItems: 'center',
     justifyContent: 'center',
-    position: 'relative',
+  },
+  headerIconButtonActive: {
+    backgroundColor: 'rgba(245, 158, 11, 0.2)',
+    borderWidth: 1,
+    borderColor: 'rgba(245, 158, 11, 0.4)',
+  },
+  headerIconText: {
+    fontSize: 13,
+    color: '#FFFFFF',
+    fontWeight: '700',
+  },
+  closeIconButton: {
+    minWidth: 36,
+    minHeight: 36,
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+    borderRadius: Radius.sm,
+    backgroundColor: 'rgba(185, 28, 28, 0.2)',
+    borderWidth: 1,
+    borderColor: 'rgba(185, 28, 28, 0.4)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  closeIconText: {
+    fontSize: 13,
+    color: '#F87171',
+    fontWeight: '800',
+  },
+  laneBar: {
+    backgroundColor: '#1C1917',
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(255, 255, 255, 0.08)',
+  },
+  laneScrollContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 6,
+    gap: 8,
+  },
+  laneTab: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 48,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: Radius.sm,
+    backgroundColor: 'rgba(255, 255, 255, 0.04)',
     borderBottomWidth: 3,
     borderBottomColor: 'transparent',
+    gap: 8,
   },
   laneTabActive: {
-    borderBottomColor: Colors.neon,
-    backgroundColor: 'rgba(251, 191, 36, 0.08)',
+    backgroundColor: 'rgba(245, 158, 11, 0.12)',
+    borderBottomColor: Palette.goldenOrange,
   },
   laneTabText: {
     fontSize: 13,
     fontWeight: '600',
-    color: Colors.textMuted,
-    textAlign: 'center',
+    color: '#A8A29E',
   },
   laneTabTextActive: {
-    color: Colors.neon,
+    color: Palette.goldenOrange,
     fontWeight: '800',
+  },
+  laneCountBadge: {
+    minWidth: 22,
+    height: 20,
+    paddingHorizontal: 6,
+    borderRadius: Radius.pill,
+    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  laneCountBadgeActive: {
+    backgroundColor: Palette.goldenOrange,
+  },
+  laneCountBadgeAlert: {
+    backgroundColor: Palette.primaryRed,
+  },
+  laneCountText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#D6D3D1',
+  },
+  laneCountTextActive: {
+    color: '#1C1917',
+  },
+  laneCountTextAlert: {
+    color: '#FFFFFF',
   },
   incomingBadge: {
     position: 'absolute',
@@ -1053,17 +1271,17 @@ const styles = StyleSheet.create({
   loadingText: {
     marginTop: 14,
     fontSize: 14,
-    color: Colors.frost,
+    color: '#E7E5E4',
   },
   emptyLaneTitle: {
     fontSize: 18,
     fontWeight: '700',
-    color: Colors.frost,
+    color: '#FFFFFF',
     marginBottom: 6,
   },
   emptyLaneSubtitle: {
     fontSize: 13,
-    color: Colors.textMuted,
+    color: '#D6D3D1',
     textAlign: 'center',
     maxWidth: 400,
   },
@@ -1074,12 +1292,12 @@ const styles = StyleSheet.create({
     gap: 16,
   },
   orderCard: {
-    backgroundColor: Colors.surfaceCard,
+    backgroundColor: '#241E1C', // High-contrast espresso charcoal card surface
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: Colors.surfaceBorder,
+    borderColor: 'rgba(255, 255, 255, 0.12)',
     padding: 16,
-    minWidth: 320,
+    minWidth: 280,
     maxWidth: 420,
     flex: 1,
     shadowColor: '#000',
@@ -1093,21 +1311,32 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'flex-start',
     marginBottom: 10,
+    gap: 8,
+  },
+  cardHeaderInfo: {
+    flex: 1,
+    minWidth: 0,
+    marginRight: 4,
   },
   orderNumber: {
     fontSize: 18,
     fontWeight: '900',
-    color: Colors.neon,
+    color: Palette.goldenOrange,
     letterSpacing: 0.5,
+  },
+  customerRow: {
+    marginBottom: 8,
   },
   customerName: {
     fontSize: 13,
-    color: Colors.frost,
-    marginTop: 2,
+    color: '#E7E5E4',
     fontWeight: '600',
+    flexWrap: 'wrap',
   },
   timerContainer: {
+    flexShrink: 0,
     alignItems: 'flex-end',
+    justifyContent: 'flex-start',
   },
   timerBadge: {
     paddingHorizontal: 8,
@@ -1115,6 +1344,8 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     borderWidth: 1.5,
     backgroundColor: 'rgba(0,0,0,0.4)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   timerText: {
     fontSize: 12,
@@ -1126,6 +1357,34 @@ const styles = StyleSheet.create({
     color: Colors.status.cancelled,
     marginTop: 2,
   },
+  itemsSection: {
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(255, 255, 255, 0.08)',
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(255, 255, 255, 0.08)',
+    paddingVertical: 10,
+    marginBottom: 10,
+  },
+  sectionHeader: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#D6D3D1',
+    letterSpacing: 0.8,
+    marginBottom: 8,
+  },
+  emptyItemsWarningBox: {
+    backgroundColor: 'rgba(245, 158, 11, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(245, 158, 11, 0.35)',
+    borderRadius: Radius.sm,
+    padding: 10,
+    marginBottom: 4,
+  },
+  emptyItemsWarningText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: Palette.goldenOrange,
+  },
   infoRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -1135,13 +1394,20 @@ const styles = StyleSheet.create({
   fulfillmentBadge: {
     paddingHorizontal: 8,
     paddingVertical: 4,
-    borderRadius: 8,
+    borderRadius: Radius.sm,
   },
   badgeDelivery: {
     backgroundColor: 'rgba(139, 92, 246, 0.25)',
   },
   badgePickup: {
-    backgroundColor: 'rgba(6, 182, 212, 0.25)',
+    backgroundColor: 'rgba(245, 158, 11, 0.15)',
+    borderWidth: 1,
+    borderColor: 'rgba(245, 158, 11, 0.40)',
+  },
+  badgePickupText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: Palette.goldenOrange,
   },
   fulfillmentBadgeText: {
     fontSize: 11,
@@ -1149,20 +1415,22 @@ const styles = StyleSheet.create({
     color: Colors.white,
   },
   paymentBadge: {
-    backgroundColor: 'rgba(16, 185, 129, 0.2)',
+    backgroundColor: 'rgba(16, 185, 129, 0.15)',
+    borderWidth: 1,
+    borderColor: 'rgba(16, 185, 129, 0.35)',
     paddingHorizontal: 8,
     paddingVertical: 4,
-    borderRadius: 8,
+    borderRadius: Radius.sm,
   },
   paymentBadgeText: {
     fontSize: 11,
-    fontWeight: '700',
-    color: Colors.status.paid,
+    fontWeight: '800',
+    color: '#34D399',
   },
   destinationBox: {
     backgroundColor: 'rgba(0,0,0,0.25)',
     padding: 8,
-    borderRadius: 8,
+    borderRadius: Radius.sm,
     marginBottom: 12,
     borderLeftWidth: 3,
     borderLeftColor: '#8b5cf6',
@@ -1170,33 +1438,41 @@ const styles = StyleSheet.create({
   destinationTitle: {
     fontSize: 10,
     fontWeight: '800',
-    color: '#a78bfa',
+    color: '#C4B5FD',
     textTransform: 'uppercase',
   },
   destinationAddress: {
     fontSize: 12,
-    color: Colors.frost,
+    color: '#F5F5F4',
     fontWeight: '600',
     marginTop: 2,
   },
   destinationNotes: {
     fontSize: 11,
-    color: Colors.textMuted,
+    color: '#D6D3D1',
     fontStyle: 'italic',
     marginTop: 2,
   },
-  itemsSection: {
-    borderTopWidth: 1,
-    borderTopColor: Colors.surfaceBorder,
-    paddingTop: 10,
+  pickupBox: {
+    backgroundColor: 'rgba(245, 158, 11, 0.08)',
+    borderLeftWidth: 3,
+    borderLeftColor: Palette.goldenOrange,
+    padding: 8,
+    borderRadius: Radius.sm,
     marginBottom: 12,
   },
-  sectionHeader: {
-    fontSize: 11,
+  pickupBoxTitle: {
+    fontSize: 10,
     fontWeight: '800',
-    color: Colors.textMuted,
-    letterSpacing: 0.8,
-    marginBottom: 8,
+    color: Palette.goldenOrange,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  pickupBoxText: {
+    fontSize: 12,
+    color: '#F5F5F4',
+    fontWeight: '600',
+    marginTop: 2,
   },
   itemRow: {
     flexDirection: 'row',
@@ -1238,8 +1514,7 @@ const styles = StyleSheet.create({
   },
   customizationsText: {
     fontSize: 12,
-    color: Colors.frost,
-    opacity: 0.9,
+    color: '#D6D3D1',
     marginTop: 2,
   },
   instructionsText: {
@@ -1249,19 +1524,21 @@ const styles = StyleSheet.create({
     marginTop: 3,
   },
   notesBox: {
-    backgroundColor: 'rgba(251, 191, 36, 0.1)',
+    backgroundColor: 'rgba(245, 158, 11, 0.12)',
     padding: 8,
     borderRadius: 8,
     marginBottom: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(245, 158, 11, 0.25)',
   },
   notesTitle: {
     fontSize: 10,
     fontWeight: '800',
-    color: Colors.neon,
+    color: Palette.goldenOrange,
   },
   notesContent: {
     fontSize: 12,
-    color: Colors.frost,
+    color: '#F5F5F4',
     marginTop: 2,
   },
   rejectionBox: {
@@ -1331,9 +1608,9 @@ const styles = StyleSheet.create({
   },
   actionButtonReject: {
     flex: 1,
-    backgroundColor: 'transparent',
+    backgroundColor: 'rgba(185, 28, 28, 0.15)',
     borderWidth: 1,
-    borderColor: Colors.status.cancelled,
+    borderColor: '#EF4444',
     borderRadius: 8,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1356,24 +1633,26 @@ const styles = StyleSheet.create({
   actionButtonReadyText: {
     fontSize: 13,
     fontWeight: '800',
-    color: Colors.night,
+    color: '#1C1917',
   },
   actionButtonRejectText: {
     fontSize: 13,
     fontWeight: '700',
-    color: Colors.status.cancelled,
+    color: '#FCA5A5',
   },
   actionNotesButton: {
     paddingHorizontal: 10,
     paddingVertical: 12,
     borderRadius: 8,
-    backgroundColor: 'rgba(255, 232, 214, 0.1)',
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.15)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   actionNotesText: {
     fontSize: 12,
-    color: Colors.frost,
+    color: '#F5F5F4',
     fontWeight: '700',
   },
   buttonDisabled: {
@@ -1389,21 +1668,21 @@ const styles = StyleSheet.create({
   modalDialog: {
     width: '100%',
     maxWidth: 480,
-    backgroundColor: Colors.surfaceCard,
+    backgroundColor: '#1C1917',
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: Colors.surfaceBorder,
+    borderColor: 'rgba(255, 255, 255, 0.15)',
     padding: 20,
   },
   modalTitle: {
     fontSize: 18,
     fontWeight: '800',
-    color: Colors.white,
+    color: '#FFFFFF',
     marginBottom: 4,
   },
   modalSubtitle: {
     fontSize: 12,
-    color: Colors.textMuted,
+    color: '#D6D3D1',
     marginBottom: 14,
   },
   presetChips: {
@@ -1418,26 +1697,27 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: 'rgba(255, 232, 214, 0.15)',
+    borderColor: 'rgba(255, 255, 255, 0.15)',
   },
   presetChipText: {
     fontSize: 11,
-    color: Colors.frost,
+    color: '#F5F5F4',
   },
   reasonInput: {
     backgroundColor: '#160d07',
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: Colors.surfaceBorder,
-    color: Colors.white,
+    borderColor: 'rgba(255, 255, 255, 0.15)',
+    color: '#FFFFFF',
     padding: 12,
     minHeight: 80,
     textAlignVertical: 'top',
     fontSize: 13,
   },
   errorText: {
-    color: Colors.status.cancelled,
+    color: '#F87171',
     fontSize: 12,
+    fontWeight: '700',
     marginTop: 6,
   },
   modalButtons: {
@@ -1450,10 +1730,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 10,
     borderRadius: 8,
-    backgroundColor: 'rgba(255,255,255,0.1)',
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.12)',
   },
   cancelModalText: {
-    color: Colors.frost,
+    color: '#D6D3D1',
     fontWeight: '700',
     fontSize: 13,
   },
@@ -1476,6 +1758,62 @@ const styles = StyleSheet.create({
   },
   confirmSaveText: {
     color: Colors.white,
+    fontWeight: '800',
+    fontSize: 13,
+  },
+  readOnlyStatusPill: {
+    flex: 1,
+    backgroundColor: 'rgba(255, 255, 255, 0.06)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.12)',
+    paddingVertical: 12,
+    paddingHorizontal: 10,
+    borderRadius: Radius.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  readOnlyStatusText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#A8A29E',
+    textAlign: 'center',
+  },
+  assignedRiderBanner: {
+    backgroundColor: 'rgba(16, 185, 129, 0.15)',
+    borderWidth: 1,
+    borderColor: 'rgba(16, 185, 129, 0.35)',
+    padding: 10,
+    borderRadius: Radius.sm,
+    marginBottom: 12,
+  },
+  assignedRiderText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#34D399',
+  },
+  riderNoticeBanner: {
+    backgroundColor: 'rgba(245, 158, 11, 0.10)',
+    borderWidth: 1,
+    borderColor: 'rgba(245, 158, 11, 0.30)',
+    padding: 10,
+    borderRadius: Radius.sm,
+    marginBottom: 12,
+  },
+  riderNoticeText: {
+    fontSize: 11,
+    color: '#FCD34D',
+    lineHeight: 16,
+  },
+  confirmDispatchButton: {
+    backgroundColor: '#8b5cf6',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: Radius.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  confirmDispatchText: {
+    color: '#FFFFFF',
     fontWeight: '800',
     fontSize: 13,
   },
