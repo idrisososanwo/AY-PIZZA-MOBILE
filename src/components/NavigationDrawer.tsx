@@ -13,11 +13,12 @@ import {
   Image,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Colors } from '../constants/colors';
+import { Palette, Radius, Spacing } from '../theme';
 import { Brand } from '../constants/brand';
 import { CustomerProfile } from '../domains/customer/customer-types';
 import { isStaffRole } from '../domains/auth/auth-service';
 import { CustomerTab } from './BottomTabBar';
+import { AYModalCloseButton } from './common/AYModalCloseButton';
 
 const BrandLogo = require('../../assets/brand-logo.png');
 
@@ -169,16 +170,12 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
               </View>
             </View>
 
-            <TouchableOpacity
-              style={styles.closeBtn}
+            <AYModalCloseButton
               onPress={onClose}
-              activeOpacity={0.7}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              variant="neutral"
               accessibilityLabel="Close drawer"
               testID="drawer-close-btn"
-            >
-              <Text style={styles.closeBtnText}>✕</Text>
-            </TouchableOpacity>
+            />
           </View>
 
           {/* User Profile / Greeting Card */}
@@ -432,22 +429,22 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: 'rgba(20, 10, 5, 0.52)',
+    backgroundColor: 'rgba(31, 20, 15, 0.58)',
   },
   backdropTouchable: {
     flex: 1,
   },
   drawerPanel: {
     height: '100%',
-    backgroundColor: '#FFFFFF',
-    borderTopRightRadius: 20,
-    borderBottomRightRadius: 20,
+    backgroundColor: Palette.cardWhite,
+    borderTopRightRadius: Radius.xl,
+    borderBottomRightRadius: Radius.xl,
     ...Platform.select({
       ios: {
-        shadowColor: '#27211F',
+        shadowColor: Palette.chocolateBrown,
         shadowOffset: { width: 4, height: 0 },
-        shadowOpacity: 0.18,
-        shadowRadius: 16,
+        shadowOpacity: 0.22,
+        shadowRadius: 18,
       },
       android: {
         elevation: 16,
@@ -458,10 +455,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: Spacing.md,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(39, 33, 31, 0.08)',
+    borderBottomColor: Palette.borderSubtle,
   },
   brandIdentityRow: {
     flexDirection: 'row',
@@ -469,74 +466,76 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   brandLogoImage: {
-    width: 38,
-    height: 38,
-    borderRadius: 8,
-    marginRight: 10,
+    width: 40,
+    height: 40,
+    borderRadius: Radius.sm,
+    marginRight: Spacing.sm + 2,
   },
   brandTitleWrap: {
     flex: 1,
   },
   drawerBrandTitle: {
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: '900',
-    color: Colors.chocolateBrown,
-    letterSpacing: 0.2,
+    color: Palette.chocolateBrown,
+    letterSpacing: 0.3,
   },
   unilagPill: {
     alignSelf: 'flex-start',
-    backgroundColor: Colors.warmCream,
-    paddingHorizontal: 6,
+    backgroundColor: Palette.surfaceCream,
+    paddingHorizontal: 7,
     paddingVertical: 2,
-    borderRadius: 4,
+    borderRadius: Radius.xs,
     borderWidth: 1,
-    borderColor: 'rgba(245, 158, 11, 0.35)',
-    marginTop: 2,
+    borderColor: Palette.borderGold,
+    marginTop: 3,
   },
   unilagPillText: {
     fontSize: 9,
-    fontWeight: '800',
-    color: '#92400E',
-    letterSpacing: 0.4,
+    fontWeight: '900',
+    color: Palette.textGold,
+    letterSpacing: 0.5,
   },
   closeBtn: {
     width: 36,
     height: 36,
-    borderRadius: 18,
-    backgroundColor: 'rgba(39, 33, 31, 0.06)',
+    borderRadius: Radius.pill,
+    backgroundColor: Palette.surfaceMuted,
     alignItems: 'center',
     justifyContent: 'center',
-    marginLeft: 8,
+    marginLeft: Spacing.sm,
+    borderWidth: 1,
+    borderColor: Palette.borderSubtle,
   },
   closeBtnText: {
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '700',
-    color: Colors.charcoal,
+    color: Palette.brandCharcoal,
   },
   userSection: {
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    backgroundColor: '#FCFAF7',
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: Spacing.md,
+    backgroundColor: Palette.surfaceMuted,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(39, 33, 31, 0.06)',
+    borderBottomColor: Palette.borderSubtle,
   },
   authenticatedProfileCard: {
     flexDirection: 'row',
     alignItems: 'center',
   },
   avatarCircle: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: Colors.brandRed,
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    backgroundColor: Palette.primaryRed,
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: 12,
-    shadowColor: Colors.brandRed,
+    marginRight: Spacing.md,
+    shadowColor: Palette.primaryRed,
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.2,
+    shadowOpacity: 0.25,
     shadowRadius: 4,
-    elevation: 3,
+    elevation: 4,
   },
   avatarText: {
     fontSize: 16,
@@ -555,28 +554,28 @@ const styles = StyleSheet.create({
   profileName: {
     fontSize: 15,
     fontWeight: '800',
-    color: Colors.charcoal,
+    color: Palette.brandCharcoal,
   },
   staffTag: {
-    backgroundColor: Colors.chocolateBrown,
+    backgroundColor: Palette.chocolateBrown,
     paddingHorizontal: 6,
     paddingVertical: 2,
-    borderRadius: 4,
+    borderRadius: Radius.xs,
   },
   staffTagText: {
     fontSize: 9,
-    fontWeight: '800',
-    color: Colors.goldenOrange,
+    fontWeight: '900',
+    color: Palette.goldenOrange,
     letterSpacing: 0.5,
   },
   profileEmail: {
     fontSize: 12,
-    color: Colors.textSecondary,
+    color: Palette.textSecondary,
     marginTop: 2,
   },
   profilePhone: {
     fontSize: 11,
-    color: Colors.textMuted,
+    color: Palette.textMuted,
     marginTop: 2,
   },
   guestCard: {
@@ -585,33 +584,33 @@ const styles = StyleSheet.create({
   guestGreetingRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 10,
+    marginBottom: Spacing.md,
   },
   guestAvatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: Colors.warmCream,
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: Palette.surfaceCream,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: 'rgba(245, 158, 11, 0.3)',
-    marginRight: 10,
+    borderColor: Palette.borderGold,
+    marginRight: Spacing.md,
   },
   guestEmoji: {
-    fontSize: 20,
+    fontSize: 22,
   },
   guestTextWrap: {
     flex: 1,
   },
   guestTitle: {
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: '800',
-    color: Colors.charcoal,
+    color: Palette.brandCharcoal,
   },
   guestSubtitle: {
     fontSize: 11,
-    color: Colors.textSecondary,
+    color: Palette.textSecondary,
     marginTop: 2,
   },
   guestActionButtons: {
@@ -620,11 +619,16 @@ const styles = StyleSheet.create({
   },
   guestSignInBtn: {
     flex: 1,
-    minHeight: 40,
-    backgroundColor: Colors.brandRed,
-    borderRadius: 10,
+    minHeight: 42,
+    backgroundColor: Palette.primaryRed,
+    borderRadius: Radius.md,
     alignItems: 'center',
     justifyContent: 'center',
+    shadowColor: Palette.primaryRed,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 4,
+    elevation: 2,
   },
   guestSignInText: {
     fontSize: 13,
@@ -633,78 +637,78 @@ const styles = StyleSheet.create({
   },
   guestSignUpBtn: {
     flex: 1,
-    minHeight: 40,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 10,
+    minHeight: 42,
+    backgroundColor: Palette.cardWhite,
+    borderRadius: Radius.md,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1.5,
-    borderColor: Colors.chocolateBrown,
+    borderColor: Palette.chocolateBrown,
   },
   guestSignUpText: {
     fontSize: 13,
     fontWeight: '800',
-    color: Colors.chocolateBrown,
+    color: Palette.chocolateBrown,
   },
   scrollNav: {
     flex: 1,
   },
   scrollNavContent: {
-    paddingHorizontal: 12,
-    paddingTop: 12,
-    paddingBottom: 16,
+    paddingHorizontal: Spacing.md,
+    paddingTop: Spacing.md,
+    paddingBottom: Spacing.lg,
   },
   navSectionLabel: {
     fontSize: 10,
     fontWeight: '800',
-    color: Colors.textMuted,
+    color: Palette.textMuted,
     letterSpacing: 0.8,
     marginBottom: 6,
     marginTop: 4,
-    paddingHorizontal: 8,
+    paddingHorizontal: Spacing.sm,
   },
   navItem: {
     flexDirection: 'row',
     alignItems: 'center',
     minHeight: 48,
-    paddingHorizontal: 12,
+    paddingHorizontal: Spacing.md,
     paddingVertical: 10,
-    borderRadius: 12,
-    marginBottom: 3,
+    borderRadius: Radius.md,
+    marginBottom: 4,
   },
   navItemActive: {
-    backgroundColor: Colors.warmCream,
+    backgroundColor: Palette.surfaceCream,
     borderWidth: 1,
-    borderColor: 'rgba(185, 28, 28, 0.18)',
+    borderColor: Palette.borderBrandRed,
   },
   navIcon: {
     fontSize: 18,
     width: 28,
     textAlign: 'center',
-    marginRight: 10,
+    marginRight: Spacing.sm + 2,
   },
   navLabel: {
     fontSize: 14,
     fontWeight: '700',
-    color: Colors.charcoal,
+    color: Palette.brandCharcoal,
     flex: 1,
   },
   navLabelActive: {
-    color: Colors.brandRed,
+    color: Palette.primaryRed,
     fontWeight: '800',
   },
   activeIndicator: {
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: Colors.brandRed,
+    backgroundColor: Palette.primaryRed,
     marginLeft: 6,
   },
   orderCountBadge: {
-    backgroundColor: Colors.brandRed,
+    backgroundColor: Palette.primaryRed,
     paddingHorizontal: 7,
     paddingVertical: 2,
-    borderRadius: 10,
+    borderRadius: Radius.pill,
     marginRight: 4,
   },
   orderCountBadgeText: {
@@ -715,38 +719,38 @@ const styles = StyleSheet.create({
   staffNavItem: {
     backgroundColor: 'rgba(62, 39, 35, 0.05)',
     borderWidth: 1,
-    borderColor: 'rgba(62, 39, 35, 0.15)',
+    borderColor: Palette.borderMedium,
     marginTop: 6,
   },
   staffNavLabel: {
     fontSize: 14,
     fontWeight: '800',
-    color: Colors.chocolateBrown,
+    color: Palette.chocolateBrown,
     flex: 1,
   },
   divider: {
     height: 1,
-    backgroundColor: 'rgba(39, 33, 31, 0.07)',
+    backgroundColor: Palette.borderSubtle,
     marginVertical: 10,
-    marginHorizontal: 8,
+    marginHorizontal: Spacing.sm,
   },
   drawerFooter: {
-    paddingHorizontal: 16,
-    paddingTop: 10,
+    paddingHorizontal: Spacing.lg,
+    paddingTop: Spacing.md,
     borderTopWidth: 1,
-    borderTopColor: 'rgba(39, 33, 31, 0.08)',
-    backgroundColor: '#FFFFFF',
+    borderTopColor: Palette.borderSubtle,
+    backgroundColor: Palette.cardWhite,
   },
   signOutBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     minHeight: 44,
-    borderRadius: 10,
+    borderRadius: Radius.md,
     borderWidth: 1,
-    borderColor: 'rgba(185, 28, 28, 0.3)',
-    backgroundColor: '#FFF5F5',
-    marginBottom: 10,
+    borderColor: Palette.borderBrandRed,
+    backgroundColor: Palette.statusDangerBg,
+    marginBottom: Spacing.md,
   },
   signOutIcon: {
     fontSize: 16,
@@ -755,7 +759,7 @@ const styles = StyleSheet.create({
   signOutText: {
     fontSize: 13,
     fontWeight: '800',
-    color: Colors.brandRed,
+    color: Palette.primaryRed,
   },
   footerBrandNote: {
     alignItems: 'center',
@@ -764,11 +768,11 @@ const styles = StyleSheet.create({
   footerBrandTitle: {
     fontSize: 11,
     fontWeight: '800',
-    color: Colors.chocolateBrown,
+    color: Palette.chocolateBrown,
   },
   footerBrandDesc: {
     fontSize: 10,
-    color: Colors.textMuted,
+    color: Palette.textMuted,
     marginTop: 1,
     textAlign: 'center',
   },

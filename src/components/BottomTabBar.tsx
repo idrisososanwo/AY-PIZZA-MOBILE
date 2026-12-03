@@ -1,7 +1,7 @@
 import React from 'react';
 import { StyleSheet, View, Text, TouchableOpacity } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Colors } from '../constants/colors';
+import { Palette, Radius, Spacing } from '../theme';
 
 export type CustomerTab = 'home' | 'menu' | 'orders' | 'account';
 
@@ -43,6 +43,9 @@ export const BottomTabBar: React.FC<BottomTabBarProps> = ({
               style={[styles.tabButton, isActive && styles.tabButtonActive]}
               onPress={() => onTabChange(tab.key)}
               activeOpacity={0.75}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: isActive }}
+              accessibilityLabel={`${tab.label} tab`}
             >
               <View style={styles.iconContainer}>
                 <Text style={styles.tabIcon}>{tab.icon}</Text>
@@ -66,21 +69,21 @@ export const BottomTabBar: React.FC<BottomTabBarProps> = ({
 
 const styles = StyleSheet.create({
   barContainer: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: Palette.cardWhite,
     borderTopWidth: 1,
-    borderTopColor: 'rgba(39, 33, 31, 0.08)',
-    shadowColor: '#27211F',
+    borderTopColor: Palette.borderSubtle,
+    shadowColor: Palette.chocolateBrown,
     shadowOffset: { width: 0, height: -3 },
     shadowOpacity: 0.06,
     shadowRadius: 8,
     elevation: 10,
-    paddingTop: 8,
+    paddingTop: Spacing.sm,
   },
   tabsRow: {
     flexDirection: 'row',
     justifyContent: 'space-around',
     alignItems: 'center',
-    paddingHorizontal: 8,
+    paddingHorizontal: Spacing.sm,
   },
   tabButton: {
     flex: 1,
@@ -104,15 +107,15 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: -4,
     right: -10,
-    backgroundColor: Colors.primaryRed,
-    borderRadius: 9,
+    backgroundColor: Palette.primaryRed,
+    borderRadius: Radius.sm + 1,
     minWidth: 18,
     height: 18,
     justifyContent: 'center',
     alignItems: 'center',
     paddingHorizontal: 3,
     borderWidth: 1.5,
-    borderColor: '#FFFFFF',
+    borderColor: Palette.cardWhite,
   },
   badgeText: {
     color: '#FFFFFF',
@@ -122,18 +125,18 @@ const styles = StyleSheet.create({
   tabLabel: {
     fontSize: 11,
     fontWeight: '600',
-    color: Colors.textMuted,
+    color: Palette.textMuted,
     marginTop: 3,
   },
   tabLabelActive: {
-    color: Colors.primaryRed,
+    color: Palette.primaryRed,
     fontWeight: '800',
   },
   activeDot: {
     width: 4,
     height: 4,
     borderRadius: 2,
-    backgroundColor: Colors.primaryRed,
+    backgroundColor: Palette.primaryRed,
     marginTop: 2,
   },
 });

@@ -14,6 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors } from '../constants/colors';
 import { CustomerProfile } from '../domains/customer/customer-types';
 import { customerService } from '../domains/customer/customer-service';
+import { AYModalCloseButton } from './common/AYModalCloseButton';
 
 interface EditProfileModalProps {
   visible: boolean;
@@ -78,14 +79,13 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
               <Text style={styles.title}>Edit Profile 👤</Text>
               <Text style={styles.subtitle}>Update your contact information</Text>
             </View>
-            <TouchableOpacity
+            <AYModalCloseButton
               onPress={onClose}
-              style={styles.closeBtn}
-              activeOpacity={0.8}
+              variant="neutral"
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            >
-              <Text style={styles.closeBtnText}>✕</Text>
-            </TouchableOpacity>
+              accessibilityLabel="Close edit profile"
+              testID="edit-profile-close-btn"
+            />
           </View>
 
           <View style={styles.body}>

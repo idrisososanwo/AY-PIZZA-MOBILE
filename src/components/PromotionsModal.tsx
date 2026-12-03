@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors } from '../constants/colors';
+import { AYModalCloseButton } from './common/AYModalCloseButton';
 
 export interface PromotionOffer {
   id: string;
@@ -106,16 +107,12 @@ export const PromotionsModal: React.FC<PromotionsModalProps> = ({
               <Text style={styles.title}>Promotions & Offers 🏷️</Text>
               <Text style={styles.subtitle}>Verified campus value perks & promotional deals</Text>
             </View>
-            <TouchableOpacity
+            <AYModalCloseButton
               onPress={onClose}
-              style={styles.closeBtn}
-              activeOpacity={0.8}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              variant="neutral"
               accessibilityLabel="Close promotions"
               testID="btn-close-promotions"
-            >
-              <Text style={styles.closeBtnText}>✕</Text>
-            </TouchableOpacity>
+            />
           </View>
 
           {/* Filter Pills */}

@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors } from '../constants/colors';
+import { AYModalCloseButton } from './common/AYModalCloseButton';
 
 interface TermsPrivacyModalProps {
   visible: boolean;
@@ -36,9 +37,12 @@ export const TermsPrivacyModal: React.FC<TermsPrivacyModalProps> = ({
               </Text>
               <Text style={styles.subtitle}>AY Pizza UNILAG Campus Service Policy</Text>
             </View>
-            <TouchableOpacity onPress={onClose} style={styles.closeBtn} activeOpacity={0.8}>
-              <Text style={styles.closeBtnText}>✕</Text>
-            </TouchableOpacity>
+            <AYModalCloseButton
+              onPress={onClose}
+              variant="neutral"
+              accessibilityLabel={isTerms ? 'Close terms' : 'Close privacy policy'}
+              testID="terms-privacy-close-btn"
+            />
           </View>
 
           <ScrollView

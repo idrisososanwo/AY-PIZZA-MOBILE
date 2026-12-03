@@ -35,7 +35,9 @@ beforeAll(() => {
     typeof initial === 'function' ? initial() : initial,
     jest.fn(),
   ]) as any);
+  jest.spyOn(React, 'useRef').mockImplementation(((initial: any) => ({ current: initial })) as any);
   jest.spyOn(React, 'useEffect').mockImplementation(() => {});
+  jest.spyOn(React, 'useCallback').mockImplementation(((cb: any) => cb) as any);
 });
 
 afterAll(() => {

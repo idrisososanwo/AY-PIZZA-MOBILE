@@ -67,6 +67,7 @@ beforeAll(() => {
     typeof initial === 'function' ? initial() : initial,
     jest.fn(),
   ]) as any);
+  jest.spyOn(React, 'useRef').mockImplementation(((initial: any) => ({ current: initial })) as any);
   jest.spyOn(React, 'useEffect').mockImplementation(() => {});
   jest.spyOn(React, 'useCallback').mockImplementation(((cb: any) => cb) as any);
 });
@@ -530,7 +531,10 @@ describe('Phase 6.0.5 — Customer Order Cancellation Staging Integration & Veri
 
       const cancelBtn = findByTestId(tree, 'tracking-cancel-order-btn');
       expect(cancelBtn).not.toBeNull();
-      spy.mockRestore();
+      spy.mockImplementation(((initial: any) => [
+        typeof initial === 'function' ? initial() : initial,
+        jest.fn(),
+      ]) as any);
     });
 
     it('hides Cancel Order button and displays "Preparation in Progress" notice when order is ACCEPTED', () => {
@@ -553,7 +557,10 @@ describe('Phase 6.0.5 — Customer Order Cancellation Staging Integration & Veri
       const cancelBtn = findByTestId(tree, 'tracking-cancel-order-btn');
       expect(cancelBtn).toBeNull();
       expect(findTextContent(tree, 'Preparation in Progress')).toBe(true);
-      spy.mockRestore();
+      spy.mockImplementation(((initial: any) => [
+        typeof initial === 'function' ? initial() : initial,
+        jest.fn(),
+      ]) as any);
     });
 
     it('hides Cancel Order button and displays refund notice when order is CANCELLED', () => {
@@ -576,7 +583,10 @@ describe('Phase 6.0.5 — Customer Order Cancellation Staging Integration & Veri
       const cancelBtn = findByTestId(tree, 'tracking-cancel-order-btn');
       expect(cancelBtn).toBeNull();
       expect(findTextContent(tree, 'Paystack Refund Notice')).toBe(true);
-      spy.mockRestore();
+      spy.mockImplementation(((initial: any) => [
+        typeof initial === 'function' ? initial() : initial,
+        jest.fn(),
+      ]) as any);
     });
 
     it('hides Cancel Order button when order status is PAID', () => {
@@ -598,7 +608,10 @@ describe('Phase 6.0.5 — Customer Order Cancellation Staging Integration & Veri
 
       const cancelBtn = findByTestId(tree, 'tracking-cancel-order-btn');
       expect(cancelBtn).toBeNull();
-      spy.mockRestore();
+      spy.mockImplementation(((initial: any) => [
+        typeof initial === 'function' ? initial() : initial,
+        jest.fn(),
+      ]) as any);
     });
 
     it('hides Cancel Order button while order data is still hydrating (order is null)', () => {
@@ -618,7 +631,10 @@ describe('Phase 6.0.5 — Customer Order Cancellation Staging Integration & Veri
 
       const cancelBtn = findByTestId(tree, 'tracking-cancel-order-btn');
       expect(cancelBtn).toBeNull();
-      spy.mockRestore();
+      spy.mockImplementation(((initial: any) => [
+        typeof initial === 'function' ? initial() : initial,
+        jest.fn(),
+      ]) as any);
     });
   });
 });

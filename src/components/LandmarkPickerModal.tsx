@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import {
   StyleSheet,
   Text,
@@ -14,6 +14,7 @@ import { Colors } from '../constants/colors';
 import { DeliveryLandmark } from '../types/delivery';
 import { PROVISIONAL_LANDMARKS, deliveryPricingEngine } from '../domains/delivery/delivery-service';
 import { locationService } from '../domains/delivery/location-service';
+import { AYModalCloseButton } from './common/AYModalCloseButton';
 
 export interface LandmarkPickerModalProps {
   visible: boolean;
@@ -43,8 +44,12 @@ export const LandmarkPickerModal: React.FC<LandmarkPickerModalProps> = ({
   const [gpsResult, setGpsResult] = useState<{
     suggestedLandmark?: DeliveryLandmark;
     distanceFromStoreKm?: number;
+    source?: 'fresh' | 'last_known';
+    isLastKnown?: boolean;
+    ageSeconds?: number;
     error?: string;
   } | null>(null);
+  const activeRequestId = useRef(0);
 
   const allLandmarks = deliveryPricingEngine.getActiveLandmarks();
   const baseLandmarks = allLandmarks.length > 0 ? allLandmarks : PROVISIONAL_LANDMARKS;
@@ -55,16 +60,29 @@ export const LandmarkPickerModal: React.FC<LandmarkPickerModalProps> = ({
     return matchesSearch && matchesCategory;
   });
 
+  const handleClose = () => {
+    activeRequestId.current++;
+    onClose();
+  };
+
   const handleDetectLocation = async () => {
+    const reqId = ++activeRequestId.current;
     try {
       setLocating(true);
       setGpsResult(null);
       const result = await locationService.assistAddressSelection(baseLandmarks);
 
+      if (reqId !== activeRequestId.current) {
+        return; // User cancelled, closed, selected a landmark manually, or retried
+      }
+
       if (result.success && result.suggestedLandmark) {
         setGpsResult({
           suggestedLandmark: result.suggestedLandmark,
           distanceFromStoreKm: result.distanceFromStoreKm,
+          source: result.source,
+          isLastKnown: result.isLastKnown,
+          ageSeconds: result.ageSeconds,
         });
       } else {
         setGpsResult({
@@ -72,16 +90,19 @@ export const LandmarkPickerModal: React.FC<LandmarkPickerModalProps> = ({
         });
       }
     } catch {
+      if (reqId !== activeRequestId.current) return;
       setGpsResult({
         error: 'Location services encountered an error. Please select your landmark below.',
       });
     } finally {
-      setLocating(false);
+      if (reqId === activeRequestId.current) {
+        setLocating(false);
+      }
     }
   };
 
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
+    <Modal visible={visible} animationType="slide" transparent onRequestClose={handleClose}>
       <View style={styles.overlay}>
         <View style={[styles.content, { paddingBottom: Math.max(insets.bottom, 20) }]}>
           {/* Header */}
@@ -90,14 +111,13 @@ export const LandmarkPickerModal: React.FC<LandmarkPickerModalProps> = ({
               <Text style={styles.title}>Select Delivery Landmark</Text>
               <Text style={styles.subtitle}>UNILAG Campus & Surrounding Lagos Mainland</Text>
             </View>
-            <TouchableOpacity
-              onPress={onClose}
-              style={styles.closeBtn}
-              activeOpacity={0.8}
+            <AYModalCloseButton
+              onPress={handleClose}
+              variant="neutral"
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            >
-              <Text style={styles.closeBtnText}>✕</Text>
-            </TouchableOpacity>
+              accessibilityLabel="Close landmark picker"
+              testID="landmark-picker-close-btn"
+            />
           </View>
 
           {/* 1. GPS LOCATION ASSIST CARD (Distinct from manual search) */}
@@ -110,7 +130,11 @@ export const LandmarkPickerModal: React.FC<LandmarkPickerModalProps> = ({
             ) : gpsResult?.suggestedLandmark ? (
               <View style={styles.gpsSuccessCard}>
                 <View style={styles.gpsSuccessHeader}>
-                  <Text style={styles.gpsSuccessTag}>📍 GPS DETECTED</Text>
+                  <Text style={styles.gpsSuccessTag}>
+                    {gpsResult.isLastKnown
+                      ? `📍 RECENT LOCATION (~${gpsResult.ageSeconds ?? 0}s ago)`
+                      : '📍 GPS DETECTED'}
+                  </Text>
                   <Text style={styles.gpsDistanceText}>
                     ~{gpsResult.distanceFromStoreKm} km from UNILAG kitchen
                   </Text>
@@ -130,6 +154,7 @@ export const LandmarkPickerModal: React.FC<LandmarkPickerModalProps> = ({
                   <TouchableOpacity
                     style={styles.gpsConfirmBtn}
                     onPress={() => {
+                      activeRequestId.current++;
                       onSelectLandmark(gpsResult.suggestedLandmark!);
                       onClose();
                     }}
@@ -166,6 +191,14 @@ export const LandmarkPickerModal: React.FC<LandmarkPickerModalProps> = ({
                 {gpsResult?.error && (
                   <View style={styles.gpsErrorBanner}>
                     <Text style={styles.gpsErrorText}>ℹ️ {gpsResult.error}</Text>
+                    <TouchableOpacity
+                      style={styles.gpsRetryBtn}
+                      onPress={handleDetectLocation}
+                      activeOpacity={0.8}
+                      hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                    >
+                      <Text style={styles.gpsRetryBtnText}>Retry ↺</Text>
+                    </TouchableOpacity>
                   </View>
                 )}
               </View>
@@ -261,6 +294,7 @@ export const LandmarkPickerModal: React.FC<LandmarkPickerModalProps> = ({
                     key={landmark.id}
                     style={[styles.landmarkCard, isSelected && styles.landmarkCardSelected]}
                     onPress={() => {
+                      activeRequestId.current++;
                       onSelectLandmark(landmark);
                       onClose();
                     }}
@@ -495,11 +529,29 @@ const styles = StyleSheet.create({
     marginTop: 6,
     borderWidth: 1,
     borderColor: '#FDE68A',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
   gpsErrorText: {
+    flex: 1,
     fontSize: 11,
     color: '#92400E',
     lineHeight: 16,
+    marginRight: 8,
+  },
+  gpsRetryBtn: {
+    backgroundColor: '#FEF3C7',
+    paddingVertical: 4,
+    paddingHorizontal: 8,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: '#F59E0B',
+  },
+  gpsRetryBtnText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#B45309',
   },
   searchSection: {
     paddingHorizontal: 16,

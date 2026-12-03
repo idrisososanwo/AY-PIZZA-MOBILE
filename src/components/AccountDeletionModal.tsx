@@ -12,6 +12,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors } from '../constants/colors';
 import { customerService } from '../domains/customer/customer-service';
 import { signOutUser } from '../domains/auth/auth-service';
+import { AYModalCloseButton } from './common/AYModalCloseButton';
 
 interface AccountDeletionModalProps {
   visible: boolean;
@@ -77,9 +78,12 @@ export const AccountDeletionModal: React.FC<AccountDeletionModalProps> = ({
               <Text style={styles.title}>Delete Account ⚠️</Text>
               <Text style={styles.subtitle}>Permanent account and data removal</Text>
             </View>
-            <TouchableOpacity onPress={onClose} style={styles.closeBtn} activeOpacity={0.8}>
-              <Text style={styles.closeBtnText}>✕</Text>
-            </TouchableOpacity>
+            <AYModalCloseButton
+              onPress={onClose}
+              variant="neutral"
+              accessibilityLabel="Close account deletion"
+              testID="account-deletion-close-btn"
+            />
           </View>
 
           <View style={styles.body}>

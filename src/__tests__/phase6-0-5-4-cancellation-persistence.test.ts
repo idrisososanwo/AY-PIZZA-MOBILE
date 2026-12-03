@@ -12,6 +12,7 @@
  * 7. A successful cancellation updates all relevant screens and immediately removes the button.
  */
 
+import React from 'react';
 import { OrderReceiptModal, OrderReceiptModalProps } from '../components/OrderReceiptModal';
 import { Order, OrderStatus } from '../types/order';
 import { orderService } from '../domains/order/order-service';
@@ -126,6 +127,20 @@ const createMockOrder = (status: OrderStatus, overrides?: Partial<Order>): Order
 });
 
 describe('Phase 6.0.5.4 — Customer Cancellation Persistence & Receipt Consistency', () => {
+  beforeAll(() => {
+    jest.spyOn(React, 'useState').mockImplementation(((initial: any) => [
+      typeof initial === 'function' ? initial() : initial,
+      jest.fn(),
+    ]) as any);
+    jest.spyOn(React, 'useRef').mockImplementation(((initial: any) => ({ current: initial })) as any);
+    jest.spyOn(React, 'useEffect').mockImplementation(() => {});
+    jest.spyOn(React, 'useCallback').mockImplementation(((cb: any) => cb) as any);
+  });
+
+  afterAll(() => {
+    jest.restoreAllMocks();
+  });
+
   beforeEach(() => {
     jest.clearAllMocks();
   });

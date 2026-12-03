@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors } from '../constants/colors';
+import { AYModalCloseButton } from './common/AYModalCloseButton';
 
 interface CancelOrderConfirmationModalProps {
   visible: boolean;
@@ -68,15 +69,13 @@ export const CancelOrderConfirmationModal: React.FC<CancelOrderConfirmationModal
               <Text style={styles.title}>Cancel Order? 🚫</Text>
               <Text style={styles.subtitle}>Order #{orderNumber} • ₦{orderTotal.toLocaleString()}</Text>
             </View>
-            <TouchableOpacity
+            <AYModalCloseButton
               onPress={onClose}
-              style={styles.closeBtn}
-              activeOpacity={0.8}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              variant="neutral"
+              accessibilityLabel="Close cancel confirmation"
               disabled={isCancelling}
-            >
-              <Text style={styles.closeBtnText}>✕</Text>
-            </TouchableOpacity>
+              testID="cancel-order-close-btn"
+            />
           </View>
 
           <View style={styles.body}>

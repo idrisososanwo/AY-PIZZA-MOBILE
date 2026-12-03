@@ -65,6 +65,7 @@ beforeAll(() => {
     typeof initial === 'function' ? initial() : initial,
     jest.fn(),
   ]) as any);
+  jest.spyOn(React, 'useRef').mockImplementation(((initial: any) => ({ current: initial })) as any);
   jest.spyOn(React, 'useEffect').mockImplementation(() => {});
   jest.spyOn(React, 'useCallback').mockImplementation(((cb: any) => cb) as any);
 });
@@ -258,7 +259,10 @@ describe('Phase 6.0.5.1 — Customer Cancellation Eligibility Alignment', () => 
           expect(findTextContent(tree, 'Preparation in Progress')).toBe(true);
         }
 
-        spy.mockRestore();
+        spy.mockImplementation(((initial: any) => [
+          typeof initial === 'function' ? initial() : initial,
+          jest.fn(),
+        ]) as any);
       });
     });
 
@@ -279,7 +283,10 @@ describe('Phase 6.0.5.1 — Customer Cancellation Eligibility Alignment', () => 
 
       const cancelBtn = findByTestId(tree, 'tracking-cancel-order-btn');
       expect(cancelBtn).toBeNull();
-      spy.mockRestore();
+      spy.mockImplementation(((initial: any) => [
+        typeof initial === 'function' ? initial() : initial,
+        jest.fn(),
+      ]) as any);
     });
   });
 

@@ -1,13 +1,13 @@
 import React from 'react';
 import { StyleSheet, Text, View, ScrollView, TouchableOpacity } from 'react-native';
-import { Colors } from '../constants/colors';
-import { ProductCategory, normalizeCategorySlug } from '../types/catalog';
-import { Radius, Shadows } from '../constants/theme';
+import { Palette, Radius, Shadows } from '../theme';
+import { ProductCategory, Product, normalizeCategorySlug, isProductInCategory } from '../types/catalog';
 
-interface CategoryBarProps {
+export interface CategoryBarProps {
   categories: ProductCategory[];
   selectedCategorySlug: string;
   onSelectCategory: (slug: string) => void;
+  products?: Product[];
 }
 
 const CATEGORY_ICONS: Record<string, string> = {
@@ -38,6 +38,7 @@ export const CategoryBar: React.FC<CategoryBarProps> = ({
   categories,
   selectedCategorySlug,
   onSelectCategory,
+  products,
 }) => {
   const allPill = { id: 'all', name: 'All Menu', slug: 'all' as any, displayOrder: 0, isActive: true, createdAt: '' };
   const displayList = [allPill, ...categories];
@@ -54,6 +55,11 @@ export const CategoryBar: React.FC<CategoryBarProps> = ({
         {displayList.map((cat) => {
           const isSelected = activeNormalized === normalizeCategorySlug(cat.slug);
           const icon = getCategoryIcon(cat.slug, cat.name);
+          const count = products
+            ? normalizeCategorySlug(cat.slug) === 'all'
+              ? products.length
+              : products.filter((p) => isProductInCategory(p.categorySlug, cat.slug)).length
+            : null;
 
           return (
             <TouchableOpacity
@@ -66,11 +72,31 @@ export const CategoryBar: React.FC<CategoryBarProps> = ({
               activeOpacity={0.8}
               hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
               testID={`category-pill-${cat.slug}`}
+              accessible={true}
+              accessibilityRole="button"
+              accessibilityLabel={`${cat.name} category${count !== null ? `, ${count} items` : ''}${isSelected ? ', selected' : ''}`}
             >
               <Text style={styles.icon}>{icon}</Text>
               <Text style={[styles.pillText, isSelected ? styles.pillTextActive : styles.pillTextInactive]}>
                 {cat.name}
               </Text>
+              {count !== null && (
+                <View
+                  style={[
+                    styles.countBadge,
+                    isSelected ? styles.countBadgeActive : styles.countBadgeInactive,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.countText,
+                      isSelected ? styles.countTextActive : styles.countTextInactive,
+                    ]}
+                  >
+                    {count}
+                  </Text>
+                </View>
+              )}
             </TouchableOpacity>
           );
         })}
@@ -81,48 +107,70 @@ export const CategoryBar: React.FC<CategoryBarProps> = ({
 
 const styles = StyleSheet.create({
   container: {
-    paddingVertical: 10,
-    backgroundColor: Colors.warmCream,
+    paddingVertical: 6,
+    backgroundColor: Palette.canvasCream,
     borderBottomWidth: 1,
-    borderBottomColor: Colors.borderLight,
+    borderBottomColor: Palette.borderLight,
   },
   scrollContent: {
-    paddingHorizontal: 16,
-    gap: 8,
+    paddingHorizontal: 14,
+    gap: 6,
     alignItems: 'center',
   },
   pill: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
     minHeight: 40,
     borderRadius: Radius.pill,
     ...Shadows.card,
   },
   pillInactive: {
-    backgroundColor: Colors.cardWhite,
+    backgroundColor: Palette.cardWhite,
     borderWidth: 1,
-    borderColor: Colors.borderLight,
+    borderColor: Palette.borderSubtle,
   },
   pillActive: {
-    backgroundColor: Colors.primaryRed,
+    backgroundColor: Palette.primaryRed,
     borderWidth: 1,
-    borderColor: Colors.primaryRed,
+    borderColor: Palette.primaryRed,
   },
   icon: {
-    fontSize: 15,
-    marginRight: 6,
+    fontSize: 14,
+    marginRight: 5,
   },
   pillText: {
-    fontSize: 13,
+    fontSize: 12.5,
   },
   pillTextInactive: {
-    color: Colors.charcoal,
+    color: Palette.brandCharcoal,
     fontWeight: '700',
   },
   pillTextActive: {
     color: '#FFFFFF',
     fontWeight: '800',
+  },
+  countBadge: {
+    paddingHorizontal: 6,
+    paddingVertical: 1.5,
+    borderRadius: Radius.pill,
+    marginLeft: 6,
+  },
+  countBadgeInactive: {
+    backgroundColor: Palette.surfaceCream,
+  },
+  countBadgeActive: {
+    backgroundColor: 'rgba(255, 255, 255, 0.25)',
+  },
+  countText: {
+    fontSize: 10.5,
+    fontWeight: '800',
+  },
+  countTextInactive: {
+    color: Palette.textSecondary,
+  },
+  countTextActive: {
+    color: '#FFFFFF',
   },
 });

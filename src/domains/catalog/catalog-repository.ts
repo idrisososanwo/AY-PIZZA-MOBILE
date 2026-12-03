@@ -754,3 +754,16 @@ export class CatalogRepository {
 }
 
 export const catalogRepository = new CatalogRepository();
+
+/**
+ * Determines if a catalog product is eligible for 1-tap direct add-to-cart.
+ * Eligible only if the item is in-stock and genuinely requires NO customization
+ * (i.e. has zero size options and zero customization groups).
+ */
+export function isProductDirectAddEligible(product: Product): boolean {
+  if (!product || !product.isAvailable) return false;
+  const hasSizes = Boolean(product.sizes && product.sizes.length > 0);
+  const hasGroups = Boolean(product.customizationGroups && product.customizationGroups.length > 0);
+  return !hasSizes && !hasGroups;
+}
+

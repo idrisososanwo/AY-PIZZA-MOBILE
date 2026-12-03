@@ -22,6 +22,7 @@ import {
   sendPasswordResetEmail,
   resendVerificationEmail,
 } from '../domains/auth/auth-service';
+import { AYModalCloseButton } from './common/AYModalCloseButton';
 
 type AuthMode = 'signin' | 'signup' | 'forgot' | 'verification';
 
@@ -213,14 +214,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 {mode === 'verification' && 'Verify your email to activate your account'}
               </Text>
             </View>
-            <TouchableOpacity
+            <AYModalCloseButton
               onPress={onClose}
-              style={styles.closeBtn}
-              activeOpacity={0.8}
+              variant="neutral"
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            >
-              <Text style={styles.closeBtnText}>✕</Text>
-            </TouchableOpacity>
+              accessibilityLabel="Close auth"
+              testID="auth-close-btn"
+            />
           </View>
 
           {/* Tab Selector (Sign In vs Create Account) */}

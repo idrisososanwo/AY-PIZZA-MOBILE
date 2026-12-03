@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Modal,
   View,
@@ -13,10 +13,14 @@ import {
   Platform,
   Image,
   Linking,
+  AppState,
+  AppStateStatus,
+  BackHandler,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Config } from '../config/env';
 import { Colors } from '../constants/colors';
+import { Palette, Radius, Shadows, Spacing } from '../theme';
 import { Brand } from '../constants/brand';
 import { getProductImage } from '../constants/images';
 import { CartState } from '../domains/cart/cart-types';
@@ -33,16 +37,25 @@ import { customerService } from '../domains/customer/customer-service';
 import { deliveryPricingEngine, PROVISIONAL_LANDMARKS } from '../domains/delivery/delivery-pricing-engine';
 import { locationService } from '../domains/delivery/location-service';
 import { paymentService } from '../domains/payment/payment-service';
+import { isPaidOrderStatus } from '../domains/order/order-status';
+import {
+  getNextSettlementPollDelayMs,
+  canRunThrottledVerification,
+  APPSTATE_VERIFY_COOLDOWN_MS,
+  SILENT_VERIFY_HEARTBEAT_INTERVAL_MS,
+} from '../domains/payment/payment-monitoring';
 import { SavedAddressesModal } from './SavedAddressesModal';
 import { LandmarkPickerModal } from './LandmarkPickerModal';
+import { PaystackWebViewModal } from './PaystackWebViewModal';
 import { DeliveryLandmark } from '../types/delivery';
+import { AYModalCloseButton } from './common/AYModalCloseButton';
 
 export interface CheckoutModalProps {
   visible: boolean;
   cartState: CartState;
   customerProfile?: CustomerProfile | null;
   onClose: () => void;
-  onProceedToPayment: (orderParams: {
+  onProceedToPayment?: (orderParams: {
     orderId: string;
     orderNumber: string;
     receiptToken: string;
@@ -56,7 +69,8 @@ export interface CheckoutModalProps {
     orderId: string;
     orderNumber: string;
     paymentReference: string;
-  }) => void;
+    receiptToken?: string;
+  }) => void | boolean | Promise<boolean | void>;
 }
 
 export interface CreatedOrderParams {
@@ -80,10 +94,10 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 }) => {
   const insets = useSafeAreaInsets();
 
-  // Three-stage workflow state: 1 = Fulfilment & Details, 2 = Order Review, 3 = Payment
+  // Workflow state: 1 = Single-Sheet Checkout (Review & Details), 2 = Review alias, 3 = Payment
   const [checkoutStep, setCheckoutStep] = useState<1 | 2 | 3>(1);
 
-  // Stage 1: Contact & Location form state
+  // Customer Contact & Location form state
   const [customerName, setCustomerName] = useState(customerProfile?.fullName || '');
   const [customerPhone, setCustomerPhone] = useState(customerProfile?.phone || '');
   const [customerEmail, setCustomerEmail] = useState(customerProfile?.email || '');
@@ -100,10 +114,11 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   // Discrepancy State
   const [discrepancyNotice, setDiscrepancyNotice] = useState<PriceDiscrepancyDetails | null>(null);
 
-  // Stage 3: Payment State
+  // Payment State
   const [createdOrderParams, setCreatedOrderParams] = useState<CreatedOrderParams | null>(null);
   const [paymentReference, setPaymentReference] = useState<string>('');
   const [authorizationUrl, setAuthorizationUrl] = useState<string>('');
+  const [isWebViewVisible, setIsWebViewVisible] = useState(false);
   const [isPaystackLaunched, setIsPaystackLaunched] = useState(false);
   const [isInitializingPayment, setIsInitializingPayment] = useState(false);
   const [isVerifyingPayment, setIsVerifyingPayment] = useState(false);
@@ -112,9 +127,15 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   const [ambiguousPaymentNotice, setAmbiguousPaymentNotice] = useState<string | null>(null);
 
   const isDelivery = cartState.fulfillmentType === 'delivery';
+  const gpsRequestIdRef = useRef(0);
+  const paymentSucceededRef = useRef(false);
+  const isTransitioningToTrackingRef = useRef(false);
+  const isVerifyInFlightRef = useRef(false);
+  const lastVerifyAttemptAtRef = useRef(0);
 
   // Address selection helper
   const handleSelectAddress = useCallback(async (addr: CustomerAddress) => {
+    gpsRequestIdRef.current++;
     const activeLms = deliveryPricingEngine.getActiveLandmarks();
     const matchedLm = activeLms.find((l) => l.id === addr.landmarkId);
     if (matchedLm) {
@@ -128,11 +149,17 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   // Pre-fill profile info if customer is logged in
   useEffect(() => {
     if (!visible) {
+      gpsRequestIdRef.current++;
+      paymentSucceededRef.current = false;
+      isTransitioningToTrackingRef.current = false;
+      isVerifyInFlightRef.current = false;
+      lastVerifyAttemptAtRef.current = 0;
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setCheckoutStep(1);
       setCreatedOrderParams(null);
       setPaymentReference('');
       setAuthorizationUrl('');
+      setIsWebViewVisible(false);
       setIsPaystackLaunched(false);
       setPaymentInitError(null);
       setAmbiguousPaymentNotice(null);
@@ -153,6 +180,10 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     }).catch(() => {});
 
     if (customerProfile) {
+      if (customerProfile.fullName) setCustomerName((prev) => prev || customerProfile.fullName || '');
+      if (customerProfile.phone) setCustomerPhone((prev) => prev || customerProfile.phone || '');
+      if (customerProfile.email) setCustomerEmail((prev) => prev || customerProfile.email || '');
+
       customerService.getAddresses(customerProfile.id).then((res) => {
         if (res.success && res.addresses) {
           setSavedAddresses(res.addresses);
@@ -161,15 +192,13 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
             handleSelectAddress(defaultAddr);
           }
         }
-        if (customerProfile.fullName) setCustomerName((prev) => prev || customerProfile.fullName || '');
-        if (customerProfile.phone) setCustomerPhone((prev) => prev || customerProfile.phone || '');
-        if (customerProfile.email) setCustomerEmail((prev) => prev || customerProfile.email || '');
-      });
+      }).catch(() => {});
     }
   }, [customerProfile, visible, isDelivery, cartState.deliveryAddress, cartState.selectedLandmark, handleSelectAddress]);
 
   // Optional GPS Location Assist (Non-mandatory helper)
   const handleGpsAssist = async () => {
+    const reqId = ++gpsRequestIdRef.current;
     try {
       setLocatingGps(true);
       setGpsNote(null);
@@ -177,10 +206,17 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       const baseLandmarks = activeLms.length > 0 ? activeLms : PROVISIONAL_LANDMARKS;
       const result = await locationService.assistAddressSelection(baseLandmarks);
 
+      if (reqId !== gpsRequestIdRef.current) {
+        return; // User manually selected an address/landmark or initiated a newer request
+      }
+
       if (result.success && result.suggestedLandmark) {
         await cartStore.setLandmark(result.suggestedLandmark);
+        const prefix = result.isLastKnown
+          ? `Recent location (~${result.ageSeconds ?? 0}s ago)`
+          : 'GPS detected';
         setGpsNote(
-          `GPS detected: ${result.suggestedLandmark.name} (~${result.distanceFromStoreKm} km from AY Pizza)`
+          `${prefix}: ${result.suggestedLandmark.name} (~${result.distanceFromStoreKm} km from AY Pizza)`
         );
       } else {
         Alert.alert(
@@ -189,16 +225,19 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
         );
       }
     } catch {
+      if (reqId !== gpsRequestIdRef.current) return;
       Alert.alert(
         'Location Notice',
         'Device location is optional. You can easily choose your landmark and address manually.'
       );
     } finally {
-      setLocatingGps(false);
+      if (reqId === gpsRequestIdRef.current) {
+        setLocatingGps(false);
+      }
     }
   };
 
-  // Stage 1 Validation
+  // Comprehensive Checkout Validation
   const validateStage1 = (): boolean => {
     if (!customerName.trim()) {
       Alert.alert('Required Field', 'Please enter your full name.');
@@ -226,15 +265,9 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     return true;
   };
 
-  // Advance from Stage 1 to Stage 2
-  const handleProceedToReview = () => {
-    if (validateStage1()) {
-      setCheckoutStep(2);
-    }
-  };
-
-  // Initialize Paystack session for Stage 3
+  // Initialize Paystack session for Payment Stage
   const initializePaymentSession = useCallback(async (params: CreatedOrderParams) => {
+    if (isInitializingPayment) return;
     try {
       setIsInitializingPayment(true);
       setPaymentInitError(null);
@@ -262,12 +295,21 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     } finally {
       setIsInitializingPayment(false);
     }
-  }, []);
+  }, [isInitializingPayment]);
 
-  // Advance from Stage 2 to Stage 3 (creates authoritative order)
+  // Primary Single-Sheet Checkout Action: Creates authoritative order and proceeds to payment
   const handleCreateOrderAndProceedToPayment = async () => {
+    if (isSubmittingOrder) return;
     if (!validateStage1()) {
-      setCheckoutStep(1);
+      return;
+    }
+
+    // Duplicate Order Prevention: If order was already created for this session, reuse it!
+    if (createdOrderParams && createdOrderParams.orderId) {
+      setCheckoutStep(3);
+      if (!paymentReference || !authorizationUrl) {
+        await initializePaymentSession(createdOrderParams);
+      }
       return;
     }
 
@@ -343,7 +385,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     }
   };
 
-  // Customer accepts the authoritative price discrepancy
+  // Customer accepts authoritative price discrepancy
   const handleAcceptPriceDiscrepancy = async () => {
     if (!discrepancyNotice) return;
 
@@ -357,7 +399,6 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
         deliveryNotes: deliveryNotes.trim() || undefined,
       };
 
-      // If we already have the created order details from the server RPC response
       if (discrepancyNotice.orderId && discrepancyNotice.receiptToken) {
         await GuestReceiptStore.saveReceipt(
           discrepancyNotice.orderId,
@@ -381,7 +422,6 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
         setCheckoutStep(3);
         await initializePaymentSession(params);
       } else {
-        // Fallback: create order explicitly passing acceptedAuthoritativeTotal
         const result = await orderService.createAuthoritativeOrder(cartState, customerDetails, {
           acceptedAuthoritativeTotal: discrepancyNotice.serverAuthoritative,
         });
@@ -413,14 +453,14 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     }
   };
 
-  // Customer rejects the authoritative price discrepancy
+  // Customer rejects authoritative price discrepancy
   const handleRejectPriceDiscrepancy = () => {
     setDiscrepancyNotice(null);
     onClose();
   };
 
-  // Launch real Paystack hosted checkout in external browser
-  const handleLaunchPaystackCheckout = async () => {
+  // Launch Paystack hosted checkout inside dedicated in-app WebView modal
+  const handleLaunchPaystackCheckout = () => {
     if (!authorizationUrl || !/^https:\/\/checkout\.paystack\.com\//i.test(authorizationUrl)) {
       Alert.alert(
         'Invalid Checkout URL',
@@ -429,68 +469,172 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       return;
     }
 
+    setAmbiguousPaymentNotice(null);
+    setIsWebViewVisible(true);
+  };
+
+  // Explicit external browser fallback when requested by customer from WebView
+  const handleOpenPaystackInBrowserFallback = useCallback(async (targetUrl?: string) => {
+    const urlToOpen = targetUrl || authorizationUrl;
+    if (!urlToOpen || !/^https:\/\/checkout\.paystack\.com\//i.test(urlToOpen)) {
+      Alert.alert(
+        'Invalid Checkout URL',
+        'Paystack session is invalid or not yet ready. Please wait a moment or tap Retry Session.'
+      );
+      return;
+    }
+
     try {
-      await Linking.openURL(authorizationUrl);
+      setIsWebViewVisible(false);
       setIsPaystackLaunched(true);
+      await Linking.openURL(urlToOpen);
     } catch (err: any) {
       Alert.alert(
         'Unable to Open Browser',
         err.message || 'Could not open Paystack checkout. Please verify device internet access.'
       );
     }
-  };
+  }, [authorizationUrl]);
 
-  // Stage 3 Payment Verification: Checks genuine Paystack verification status
-  const handleCheckPaymentStatus = async () => {
-    if (!createdOrderParams) return;
+  // Unified transition helper: confirms authoritative handoff, closes WebView first, then closes CheckoutModal
+  const completePaidOrderTransition = useCallback(
+    async (paidReference?: string): Promise<boolean> => {
+      if (!createdOrderParams) return false;
+      if (paymentSucceededRef.current) return false;
+      if (isTransitioningToTrackingRef.current) return false;
 
-    try {
-      setIsVerifyingPayment(true);
-      setAmbiguousPaymentNotice(null);
+      isTransitioningToTrackingRef.current = true;
+      try {
+        // 1. Always close nested WebView modal before root tracking transition to prevent Android modal freeze
+        setIsWebViewVisible(false);
+        setIsPaystackLaunched(false);
 
-      const verifyResult = await paymentService.verifyPayment(
-        paymentReference || `ay_ref_${createdOrderParams.orderNumber}`,
-        createdOrderParams.orderId,
-        createdOrderParams.receiptToken
-      );
+        const resolvedRef =
+          paidReference || paymentReference || `ay_ref_${createdOrderParams.orderNumber}`;
 
-      if (verifyResult.success) {
+        let handoffConfirmed = true;
         if (onPaymentSuccess) {
-          onPaymentSuccess({
-            orderId: createdOrderParams.orderId,
-            orderNumber: createdOrderParams.orderNumber,
-            paymentReference: paymentReference || `ay_ref_${createdOrderParams.orderNumber}`,
-          });
+          const result = await Promise.resolve(
+            onPaymentSuccess({
+              orderId: createdOrderParams.orderId,
+              orderNumber: createdOrderParams.orderNumber,
+              paymentReference: resolvedRef,
+              receiptToken: createdOrderParams.receiptToken,
+            })
+          );
+          if (result === false) {
+            handoffConfirmed = false;
+          }
         }
-        onClose();
-      } else if (verifyResult.outcome === 'PENDING') {
-        setAmbiguousPaymentNotice(
-          verifyResult.error ||
-            'Payment is currently pending or processing with Paystack / your bank. Please tap Check Status again in a few moments.'
-        );
-      } else if (verifyResult.outcome === 'FAILED') {
-        setAmbiguousPaymentNotice(
-          verifyResult.error ||
-            'Payment was cancelled or declined by processor. You can retry with another payment method.'
-        );
-      } else {
-        setAmbiguousPaymentNotice(
-          verifyResult.error ||
-            'Payment verification response was ambiguous. If your account was debited, your order will confirm automatically upon webhook arrival.'
-        );
-      }
-    } catch {
-      setAmbiguousPaymentNotice(
-        'Network verification interrupted. Your order is safely preserved. Tap "Check Status" below to re-check.'
-      );
-    } finally {
-      setIsVerifyingPayment(false);
-    }
-  };
 
-  // Internal Staging QA Simulation Pathway (Strictly non-production)
+        if (!handoffConfirmed) {
+          // Recoverable state: backend DB confirmation temporarily returned non-paid; keep CheckoutModal open
+          setAmbiguousPaymentNotice(
+            'Payment confirmation is finalizing with the server. Checking again automatically...'
+          );
+          return false;
+        }
+
+        paymentSucceededRef.current = true;
+        onClose();
+        return true;
+      } catch {
+        setAmbiguousPaymentNotice(
+          'Could not finalize order confirmation cleanly. Your order is preserved — tap "Check Payment Status" below.'
+        );
+        return false;
+      } finally {
+        isTransitioningToTrackingRef.current = false;
+      }
+    },
+    [createdOrderParams, onPaymentSuccess, onClose, paymentReference]
+  );
+
+  // Authoritative Paystack verification (supports both foreground explicit mode and silent non-disruptive mode)
+  const performAuthoritativeVerify = useCallback(
+    async (options: { silent: boolean }) => {
+      if (!createdOrderParams) return;
+      if (paymentSucceededRef.current || isTransitioningToTrackingRef.current) return;
+
+      if (options.silent) {
+        if (
+          !canRunThrottledVerification({
+            inFlight: isVerifyInFlightRef.current,
+            lastAttemptAtMs: lastVerifyAttemptAtRef.current,
+            cooldownMs: APPSTATE_VERIFY_COOLDOWN_MS,
+          })
+        ) {
+          return;
+        }
+      } else if (isVerifyingPayment || isVerifyInFlightRef.current) {
+        return;
+      }
+
+      isVerifyInFlightRef.current = true;
+      lastVerifyAttemptAtRef.current = Date.now();
+      if (!options.silent) {
+        setIsVerifyingPayment(true);
+        setAmbiguousPaymentNotice(null);
+      }
+
+      const effectiveRef = paymentReference || `ay_ref_${createdOrderParams.orderNumber}`;
+
+      try {
+        const verifyResult = await paymentService.verifyPayment(
+          effectiveRef,
+          createdOrderParams.orderId,
+          createdOrderParams.receiptToken
+        );
+
+        if (verifyResult.success) {
+          await completePaidOrderTransition(verifyResult.paymentReference || effectiveRef);
+        } else if (!options.silent) {
+          // Explicit verification failed/pending: dismiss WebView and surface actionable notice
+          setIsWebViewVisible(false);
+          if (verifyResult.outcome === 'PENDING') {
+            setAmbiguousPaymentNotice(
+              verifyResult.error ||
+                'Payment is currently pending or processing with Paystack / your bank. Please tap Check Status again in a few moments.'
+            );
+          } else if (verifyResult.outcome === 'FAILED') {
+            setAmbiguousPaymentNotice(
+              verifyResult.error ||
+                'Payment was not completed. You can tap "Pay with Paystack" to resume or retry with another payment method.'
+            );
+          } else {
+            setAmbiguousPaymentNotice(
+              verifyResult.error && !verifyResult.error.toLowerCase().includes('non-2xx')
+                ? verifyResult.error
+                : 'Payment verification could not be completed. Your order is safely preserved. Tap "Check Payment Status" below to re-check.'
+            );
+          }
+        }
+        // In silent mode, PENDING / FAILED / UNKNOWN preserves active WebView without false cancellation banners
+      } catch {
+        if (!options.silent) {
+          setIsWebViewVisible(false);
+          setAmbiguousPaymentNotice(
+            'Network verification interrupted. Your order is safely preserved. Tap "Check Payment Status" below to re-check.'
+          );
+        }
+      } finally {
+        isVerifyInFlightRef.current = false;
+        if (!options.silent) {
+          setIsVerifyingPayment(false);
+        }
+      }
+    },
+    [createdOrderParams, isVerifyingPayment, paymentReference, completePaidOrderTransition]
+  );
+
+  // Check Genuine Paystack Payment Status (explicit user or Paystack callback verification)
+  const handleCheckPaymentStatus = useCallback(async () => {
+    await performAuthoritativeVerify({ silent: false });
+  }, [performAuthoritativeVerify]);
+
+  // Internal Staging QA Simulation Pathway
   const handleSimulateStagingPayment = async () => {
-    if (!createdOrderParams) return;
+    if (!createdOrderParams || isSimulatingStaging) return;
     if (Config.isProduction) {
       Alert.alert('Simulation Forbidden', 'Payment simulation is strictly forbidden in production mode.');
       return;
@@ -506,14 +650,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       });
 
       if (simResult.success) {
-        if (onPaymentSuccess) {
-          onPaymentSuccess({
-            orderId: createdOrderParams.orderId,
-            orderNumber: createdOrderParams.orderNumber,
-            paymentReference: simResult.paymentReference || paymentReference,
-          });
-        }
-        onClose();
+        await completePaidOrderTransition(simResult.paymentReference || paymentReference);
       } else {
         setAmbiguousPaymentNotice(simResult.error || 'Staging payment simulation was rejected by server.');
       }
@@ -524,82 +661,197 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     }
   };
 
-  // Background status polling while customer is on Stage 3 (webhook detection)
+  // Return-from-browser & external app-switch detection via AppState
+  // Triggers when customer returns from banking app, Android Phone dialer (USSD), SMS OTP, or Chrome
+  useEffect(() => {
+    if (!visible || checkoutStep !== 3 || !createdOrderParams || (!isPaystackLaunched && !isWebViewVisible)) return;
+
+    const handleAppStateChange = async (nextAppState: AppStateStatus) => {
+      if (nextAppState === 'active') {
+        if (paymentSucceededRef.current) return;
+
+        if (isPaystackLaunched) {
+          // Customer returned from external Paystack checkout browser: automatically verify
+          handleCheckPaymentStatus();
+          return;
+        }
+
+        // Returning to in-app WebView from banking app, Phone/USSD dialer, or SMS OTP:
+        // 1. Check DB first in case Paystack webhook already settled while backgrounded
+        try {
+          const orderRes = await orderService.getOrderReceipt(
+            createdOrderParams.orderId,
+            createdOrderParams.receiptToken
+          );
+          if (orderRes.success && orderRes.order && isPaidOrderStatus(orderRes.order.status)) {
+            await completePaidOrderTransition(orderRes.order.paymentReference || paymentReference);
+            return;
+          }
+        } catch {
+          // Non-fatal DB read error; proceed to silent Paystack verification
+        }
+
+        // 2. Perform silent, throttled authoritative Paystack verification (~9s cooldown + in-flight guard)
+        //    Preserves the active WebView session if status is still PENDING / FAILED / UNKNOWN.
+        await performAuthoritativeVerify({ silent: true });
+      }
+    };
+
+    const sub = AppState.addEventListener('change', handleAppStateChange);
+    return () => {
+      sub.remove();
+    };
+  }, [
+    visible,
+    checkoutStep,
+    createdOrderParams,
+    isPaystackLaunched,
+    isWebViewVisible,
+    handleCheckPaymentStatus,
+    performAuthoritativeVerify,
+    completePaidOrderTransition,
+    paymentReference,
+  ]);
+
+  // Tiered background settlement monitoring while Stage 3 is active:
+  // - First 2 minutes: every 4 seconds (DB receipt heartbeat)
+  // - Minutes 2–10: every 10 seconds (accommodates delayed NIP bank transfers & USSD webhooks)
+  // - Plus throttled silent Paystack verification every ~20s while Paystack checkout is active
   useEffect(() => {
     if (!visible || checkoutStep !== 3 || !createdOrderParams) return;
 
     let isMounted = true;
-    let pollCount = 0;
-    const maxPolls = 30; // 30 * 4s = 2 minutes
+    let pollTimerId: ReturnType<typeof setTimeout> | null = null;
+    const monitoringStartedAt = Date.now();
 
-    const intervalId = setInterval(async () => {
-      pollCount++;
-      if (pollCount > maxPolls) {
-        clearInterval(intervalId);
-        return;
-      }
+    const runPollCycle = async () => {
+      if (!isMounted || paymentSucceededRef.current) return;
 
       try {
         const orderRes = await orderService.getOrderReceipt(
           createdOrderParams.orderId,
           createdOrderParams.receiptToken
         );
-        if (isMounted && orderRes.success && orderRes.order?.status === 'CONFIRMED') {
-          clearInterval(intervalId);
-          if (onPaymentSuccess) {
-            onPaymentSuccess({
-              orderId: createdOrderParams.orderId,
-              orderNumber: createdOrderParams.orderNumber,
-              paymentReference: orderRes.order.paymentReference || paymentReference,
-            });
-          }
-          onClose();
+        if (
+          isMounted &&
+          orderRes.success &&
+          orderRes.order &&
+          isPaidOrderStatus(orderRes.order.status)
+        ) {
+          await completePaidOrderTransition(orderRes.order.paymentReference || paymentReference);
+          return;
+        }
+
+        // Throttled silent authoritative Paystack check if webhook hasn't arrived yet
+        if (
+          isMounted &&
+          (isWebViewVisible || isPaystackLaunched) &&
+          canRunThrottledVerification({
+            inFlight: isVerifyInFlightRef.current,
+            lastAttemptAtMs: lastVerifyAttemptAtRef.current,
+            cooldownMs: SILENT_VERIFY_HEARTBEAT_INTERVAL_MS,
+          })
+        ) {
+          await performAuthoritativeVerify({ silent: true });
         }
       } catch {
-        // Non-fatal polling error
+        // Non-fatal polling error; continue monitoring within bounded window
       }
-    }, 4000);
+
+      if (!isMounted || paymentSucceededRef.current) return;
+
+      const nextDelayMs = getNextSettlementPollDelayMs(Date.now() - monitoringStartedAt);
+      if (nextDelayMs !== null) {
+        pollTimerId = setTimeout(runPollCycle, nextDelayMs);
+      }
+    };
+
+    const initialDelayMs = getNextSettlementPollDelayMs(0);
+    if (initialDelayMs !== null) {
+      pollTimerId = setTimeout(runPollCycle, initialDelayMs);
+    }
 
     return () => {
       isMounted = false;
-      clearInterval(intervalId);
+      if (pollTimerId) {
+        clearTimeout(pollTimerId);
+      }
     };
-  }, [visible, checkoutStep, createdOrderParams, onPaymentSuccess, onClose, paymentReference]);
+  }, [
+    visible,
+    checkoutStep,
+    createdOrderParams,
+    isWebViewVisible,
+    isPaystackLaunched,
+    paymentReference,
+    completePaidOrderTransition,
+    performAuthoritativeVerify,
+  ]);
+
+  const handleProtectedClose = useCallback(() => {
+    if (isVerifyingPayment || isTransitioningToTrackingRef.current) {
+      return;
+    }
+    setIsWebViewVisible(false);
+    onClose();
+  }, [isVerifyingPayment, onClose]);
+
+  // Android hardware back button handler
+  useEffect(() => {
+    if (!visible || isWebViewVisible) return;
+
+    const onBackPress = () => {
+      if (isVerifyingPayment) {
+        return true;
+      }
+      if (checkoutStep === 3) {
+        // In payment step: navigate back to order review instead of closing abruptly
+        setCheckoutStep(1);
+        return true;
+      }
+      onClose();
+      return true;
+    };
+
+    const backSub = BackHandler.addEventListener('hardwareBackPress', onBackPress);
+    return () => {
+      backSub.remove();
+    };
+  }, [visible, isWebViewVisible, isVerifyingPayment, checkoutStep, onClose]);
 
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
+    <Modal visible={visible} animationType="slide" transparent onRequestClose={handleProtectedClose}>
       <KeyboardAvoidingView
         style={styles.modalOverlay}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <View style={[styles.modalContainer, { paddingBottom: Math.max(insets.bottom, 16) }]}>
+          {/* Subtle Sheet Grab Handle */}
+          <View style={styles.sheetHandleBar} />
+
           {/* Header */}
           <View style={styles.header}>
             <View>
               <Text style={styles.headerTitle}>Order Checkout 🛍️</Text>
               <Text style={styles.headerSubtitle}>
-                {checkoutStep === 1
-                  ? 'Step 1 of 3: Fulfilment & Contact'
-                  : checkoutStep === 2
-                  ? 'Step 2 of 3: Order Review'
-                  : 'Step 3 of 3: Secure Payment'}
+                {checkoutStep === 3
+                  ? 'Step 2 of 2: Secure Payment'
+                  : 'Review order details & proceed to payment'}
               </Text>
             </View>
-            <TouchableOpacity
-              onPress={onClose}
-              style={styles.closeBtn}
-              activeOpacity={0.8}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            <AYModalCloseButton
+              onPress={handleProtectedClose}
+              disabled={isVerifyingPayment}
+              variant="neutral"
               accessibilityLabel="Close Checkout"
-            >
-              <Text style={styles.closeBtnText}>✕</Text>
-            </TouchableOpacity>
+              testID="checkout-close-btn"
+            />
           </View>
 
-          {/* Three-Stage Progress Stepper Indicator */}
+          {/* Progress Indicator */}
           <View style={styles.stepperContainer} testID="checkout-progress-indicator">
             <TouchableOpacity
-              style={[styles.stepTab, checkoutStep === 1 && styles.stepTabActive]}
+              style={[styles.stepTab, checkoutStep !== 3 && styles.stepTabActive]}
               onPress={() => setCheckoutStep(1)}
               activeOpacity={0.8}
               testID="step-tab-1"
@@ -607,60 +859,42 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
               <View
                 style={[
                   styles.stepCircle,
-                  checkoutStep === 1
-                    ? styles.stepCircleActive
-                    : styles.stepCircleCompleted,
+                  checkoutStep !== 3 ? styles.stepCircleActive : styles.stepCircleCompleted,
                 ]}
               >
-                <Text
-                  style={[
-                    styles.stepCircleText,
-                    (checkoutStep === 1 || checkoutStep > 1) && styles.stepCircleTextActive,
-                  ]}
-                >
-                  {checkoutStep > 1 ? '✓' : '1'}
+                <Text style={[styles.stepCircleText, styles.stepCircleTextActive]}>
+                  {checkoutStep === 3 ? '✓' : '1'}
                 </Text>
               </View>
-              <Text style={[styles.stepLabel, checkoutStep === 1 && styles.stepLabelActive]}>
+              <Text style={[styles.stepLabel, checkoutStep !== 3 && styles.stepLabelActive]}>
                 1. Fulfilment
               </Text>
             </TouchableOpacity>
 
-            <View style={[styles.stepLine, checkoutStep > 1 && styles.stepLineActive]} />
+            <View style={[styles.stepLine, checkoutStep === 3 && styles.stepLineActive]} />
 
             <TouchableOpacity
-              style={[styles.stepTab, checkoutStep === 2 && styles.stepTabActive]}
-              onPress={() => {
-                if (validateStage1()) setCheckoutStep(2);
-              }}
+              style={[styles.stepTab, checkoutStep !== 3 && styles.stepTabActive]}
+              onPress={() => setCheckoutStep(2)}
               activeOpacity={0.8}
               testID="step-tab-2"
             >
               <View
                 style={[
                   styles.stepCircle,
-                  checkoutStep === 2
-                    ? styles.stepCircleActive
-                    : checkoutStep > 2
-                    ? styles.stepCircleCompleted
-                    : styles.stepCircleInactive,
+                  checkoutStep !== 3 ? styles.stepCircleActive : styles.stepCircleCompleted,
                 ]}
               >
-                <Text
-                  style={[
-                    styles.stepCircleText,
-                    checkoutStep >= 2 && styles.stepCircleTextActive,
-                  ]}
-                >
-                  {checkoutStep > 2 ? '✓' : '2'}
+                <Text style={[styles.stepCircleText, styles.stepCircleTextActive]}>
+                  {checkoutStep === 3 ? '✓' : '✓'}
                 </Text>
               </View>
-              <Text style={[styles.stepLabel, checkoutStep === 2 && styles.stepLabelActive]}>
+              <Text style={[styles.stepLabel, checkoutStep !== 3 && styles.stepLabelActive]}>
                 2. Review
               </Text>
             </TouchableOpacity>
 
-            <View style={[styles.stepLine, checkoutStep > 2 && styles.stepLineActive]} />
+            <View style={[styles.stepLine, checkoutStep === 3 && styles.stepLineActive]} />
 
             <TouchableOpacity
               style={[styles.stepTab, checkoutStep === 3 && styles.stepTabActive]}
@@ -699,49 +933,24 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
             showsVerticalScrollIndicator={false}
           >
             {/* ================================================================= */}
-            {/* STAGE 1: FULFILMENT & CONTACT LOCATION */}
+            {/* SINGLE-SHEET CHECKOUT: FULFILMENT, CONTACT & ORDER REVIEW          */}
             {/* ================================================================= */}
-            {checkoutStep === 1 && (
+            {checkoutStep !== 3 && (
               <View testID="checkout-stage-1">
-                {/* Fulfilment Selector Segment */}
+                {/* 1. Customer Contact Details */}
                 <View style={styles.sectionCard}>
-                  <Text style={styles.sectionTitle}>1. Fulfilment Method</Text>
-                  <View style={styles.segmentedRow}>
-                    <TouchableOpacity
-                      style={[styles.segmentBtn, isDelivery && styles.segmentBtnActive]}
-                      onPress={() => cartStore.setFulfillmentType('delivery')}
-                      activeOpacity={0.8}
-                      testID="checkout-select-delivery"
-                    >
-                      <Text style={[styles.segmentText, isDelivery && styles.segmentTextActive]}>
-                        🛵 Campus Delivery
-                      </Text>
-                      <Text style={[styles.segmentBadge, isDelivery && styles.segmentBadgeActive]}>
-                        {cartState.deliveryFee > 0
-                          ? `₦${cartState.deliveryFee.toLocaleString()}`
-                          : '₦500 Flat'}
-                      </Text>
-                    </TouchableOpacity>
-
-                    <TouchableOpacity
-                      style={[styles.segmentBtn, !isDelivery && styles.segmentBtnActive]}
-                      onPress={() => cartStore.setFulfillmentType('pickup')}
-                      activeOpacity={0.8}
-                      testID="checkout-select-pickup"
-                    >
-                      <Text style={[styles.segmentText, !isDelivery && styles.segmentTextActive]}>
-                        🏬 King Jaja Pickup
-                      </Text>
-                      <Text style={[styles.segmentBadge, !isDelivery && styles.segmentBadgeActive]}>
-                        FREE
-                      </Text>
-                    </TouchableOpacity>
+                  <View style={styles.sectionTitleRow}>
+                    <Text style={styles.sectionTitle}>1. Contact Information</Text>
+                    {customerProfile ? (
+                      <View style={styles.profileBadge}>
+                        <Text style={styles.profileBadgeText}>✓ Pre-filled from profile</Text>
+                      </View>
+                    ) : (
+                      <View style={styles.guestBadge}>
+                        <Text style={styles.guestBadgeText}>Guest Checkout</Text>
+                      </View>
+                    )}
                   </View>
-                </View>
-
-                {/* Customer Contact Details */}
-                <View style={styles.sectionCard}>
-                  <Text style={styles.sectionTitle}>2. Contact Information</Text>
 
                   <Text style={styles.inputLabel}>Full Name *</Text>
                   <TextInput
@@ -781,103 +990,134 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                   />
                 </View>
 
-                {/* Delivery Location or Pickup Stand Details */}
-                {isDelivery ? (
-                  <View style={styles.sectionCard}>
-                    <View style={styles.sectionTitleRow}>
-                      <Text style={styles.sectionTitle}>3. Delivery Destination *</Text>
+                {/* 2. Fulfilment Method & Destination */}
+                <View style={styles.sectionCard}>
+                  <Text style={styles.sectionTitle}>2. Fulfilment Method</Text>
+                  <View style={styles.segmentedRow}>
+                    <TouchableOpacity
+                      style={[styles.segmentBtn, isDelivery && styles.segmentBtnActive]}
+                      onPress={() => cartStore.setFulfillmentType('delivery')}
+                      activeOpacity={0.8}
+                      testID="checkout-select-delivery"
+                    >
+                      <Text style={[styles.segmentText, isDelivery && styles.segmentTextActive]}>
+                        🛵 Campus Delivery
+                      </Text>
+                      <Text style={[styles.segmentBadge, isDelivery && styles.segmentBadgeActive]}>
+                        {cartState.deliveryFee > 0
+                          ? `₦${cartState.deliveryFee.toLocaleString()}`
+                          : '₦500 Flat'}
+                      </Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      style={[styles.segmentBtn, !isDelivery && styles.segmentBtnActive]}
+                      onPress={() => cartStore.setFulfillmentType('pickup')}
+                      activeOpacity={0.8}
+                      testID="checkout-select-pickup"
+                    >
+                      <Text style={[styles.segmentText, !isDelivery && styles.segmentTextActive]}>
+                        🏬 King Jaja Pickup
+                      </Text>
+                      <Text style={[styles.segmentBadge, !isDelivery && styles.segmentBadgeActive]}>
+                        FREE
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+
+                  {isDelivery ? (
+                    <View style={styles.deliveryDetailsBlock}>
+                      <View style={[styles.sectionTitleRow, { marginTop: 12 }]}>
+                        <Text style={styles.fieldLabel}>Delivery Landmark & Tariff:</Text>
+                        <TouchableOpacity
+                          style={styles.changeAddressBtn}
+                          onPress={() => setSavedAddressesModalVisible(true)}
+                          activeOpacity={0.8}
+                          hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                          testID="btn-saved-addresses"
+                        >
+                          <Text style={styles.changeAddressBtnText}>
+                            {savedAddresses.length > 0
+                              ? `Saved (${savedAddresses.length}) 📍`
+                              : '+ Saved Address'}
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
+
+                      {/* Landmark Selector Card */}
                       <TouchableOpacity
-                        style={styles.changeAddressBtn}
-                        onPress={() => setSavedAddressesModalVisible(true)}
+                        style={styles.landmarkCardTrigger}
+                        onPress={() => setLandmarkPickerVisible(true)}
+                        activeOpacity={0.8}
+                        testID="btn-choose-landmark"
+                      >
+                        <View style={{ flex: 1, marginRight: 8 }}>
+                          <Text style={styles.landmarkCardTitle}>
+                            📍 {cartState.selectedLandmark ? cartState.selectedLandmark.name : 'Select Delivery Landmark *'}
+                          </Text>
+                          <Text style={styles.landmarkCardFee}>
+                            {cartState.selectedLandmark
+                              ? `Delivery fee: ₦${cartState.deliveryFee.toLocaleString()} • ${
+                                  cartState.selectedLandmark.isCampus ? 'UNILAG Campus' : 'Lagos Mainland'
+                                }`
+                              : 'Tap to browse supported UNILAG hostels & areas'}
+                          </Text>
+                        </View>
+                        <Text style={styles.changeTag}>Change ▾</Text>
+                      </TouchableOpacity>
+
+                      {/* Optional GPS Assist Button */}
+                      <TouchableOpacity
+                        style={styles.gpsAssistBtn}
+                        onPress={handleGpsAssist}
+                        disabled={locatingGps}
                         activeOpacity={0.8}
                         hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                        testID="btn-saved-addresses"
+                        testID="btn-gps-assist"
                       >
-                        <Text style={styles.changeAddressBtnText}>
-                          {savedAddresses.length > 0
-                            ? `Saved (${savedAddresses.length}) 📍`
-                            : '+ Saved Address'}
-                        </Text>
+                        {locatingGps ? (
+                          <ActivityIndicator size="small" color={Colors.primaryRed} />
+                        ) : (
+                          <Text style={styles.gpsAssistBtnText}>
+                            📍 Detect Closest Landmark via GPS (Optional Assist)
+                          </Text>
+                        )}
                       </TouchableOpacity>
+                      {gpsNote && <Text style={styles.gpsNoteText}>✓ {gpsNote}</Text>}
+
+                      {/* Detailed Room / Hostel */}
+                      <Text style={[styles.fieldLabel, { marginTop: 12 }]}>
+                        Room Number / Floor / Building *
+                      </Text>
+                      <TextInput
+                        style={styles.textInput}
+                        placeholder="e.g. King Jaja Hall, Block A, Room 14"
+                        placeholderTextColor={Colors.textMuted}
+                        selectionColor={Colors.primaryRed}
+                        value={cartState.deliveryAddress}
+                        onChangeText={(val) => cartStore.setDeliveryDetails(val, deliveryNotes)}
+                        testID="input-delivery-address"
+                      />
+
+                      {/* Delivery Instructions */}
+                      <Text style={[styles.fieldLabel, { marginTop: 10 }]}>
+                        Delivery Instructions (Optional):
+                      </Text>
+                      <TextInput
+                        style={[styles.textInput, styles.notesInput]}
+                        placeholder="e.g. Call when outside the hall gate / Leave with hall porter"
+                        placeholderTextColor={Colors.textMuted}
+                        selectionColor={Colors.primaryRed}
+                        value={deliveryNotes}
+                        onChangeText={(val) => {
+                          setDeliveryNotes(val);
+                          cartStore.setDeliveryDetails(cartState.deliveryAddress, val);
+                        }}
+                        multiline
+                        testID="input-delivery-notes"
+                      />
                     </View>
-
-                    {/* Landmark Selector Card */}
-                    <Text style={styles.fieldLabel}>Delivery Landmark & Tariff:</Text>
-                    <TouchableOpacity
-                      style={styles.landmarkCardTrigger}
-                      onPress={() => setLandmarkPickerVisible(true)}
-                      activeOpacity={0.8}
-                      testID="btn-choose-landmark"
-                    >
-                      <View style={{ flex: 1, marginRight: 8 }}>
-                        <Text style={styles.landmarkCardTitle}>
-                          📍 {cartState.selectedLandmark ? cartState.selectedLandmark.name : 'Select Delivery Landmark *'}
-                        </Text>
-                        <Text style={styles.landmarkCardFee}>
-                          {cartState.selectedLandmark
-                            ? `Delivery fee: ₦${cartState.deliveryFee.toLocaleString()} • ${
-                                cartState.selectedLandmark.isCampus ? 'UNILAG Campus' : 'Lagos Mainland'
-                              }`
-                            : 'Tap to browse supported UNILAG hostels & areas'}
-                        </Text>
-                      </View>
-                      <Text style={styles.changeTag}>Change ▾</Text>
-                    </TouchableOpacity>
-
-                    {/* Optional GPS Assist Button */}
-                    <TouchableOpacity
-                      style={styles.gpsAssistBtn}
-                      onPress={handleGpsAssist}
-                      disabled={locatingGps}
-                      activeOpacity={0.8}
-                      hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                      testID="btn-gps-assist"
-                    >
-                      {locatingGps ? (
-                        <ActivityIndicator size="small" color={Colors.primaryRed} />
-                      ) : (
-                        <Text style={styles.gpsAssistBtnText}>
-                          📍 Detect Closest Landmark via GPS (Optional Assist)
-                        </Text>
-                      )}
-                    </TouchableOpacity>
-                    {gpsNote && <Text style={styles.gpsNoteText}>✓ {gpsNote}</Text>}
-
-                    {/* Detailed Room / Hostel / Floor */}
-                    <Text style={[styles.fieldLabel, { marginTop: 12 }]}>
-                      Room Number / Floor / Building *
-                    </Text>
-                    <TextInput
-                      style={styles.textInput}
-                      placeholder="e.g. King Jaja Hall, Block A, Room 14"
-                      placeholderTextColor={Colors.textMuted}
-                      selectionColor={Colors.primaryRed}
-                      value={cartState.deliveryAddress}
-                      onChangeText={(val) => cartStore.setDeliveryDetails(val, deliveryNotes)}
-                      testID="input-delivery-address"
-                    />
-
-                    {/* Delivery Instructions */}
-                    <Text style={[styles.fieldLabel, { marginTop: 10 }]}>
-                      Delivery Instructions (Optional):
-                    </Text>
-                    <TextInput
-                      style={[styles.textInput, styles.notesInput]}
-                      placeholder="e.g. Call when outside the hall gate / Leave with hall porter"
-                      placeholderTextColor={Colors.textMuted}
-                      selectionColor={Colors.primaryRed}
-                      value={deliveryNotes}
-                      onChangeText={(val) => {
-                        setDeliveryNotes(val);
-                        cartStore.setDeliveryDetails(cartState.deliveryAddress, val);
-                      }}
-                      multiline
-                      testID="input-delivery-notes"
-                    />
-                  </View>
-                ) : (
-                  <View style={styles.sectionCard}>
-                    <Text style={styles.sectionTitle}>3. Pickup Location Details</Text>
+                  ) : (
                     <View style={styles.pickupCard}>
                       <Text style={styles.pickupTitle}>🏬 AY Pizza King Jaja Kitchen Stand</Text>
                       <Text style={styles.pickupAddress}>
@@ -888,272 +1128,272 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                         <Text style={styles.pickupTimeBadge}>Ready in ~15 mins</Text>
                       </View>
                       <Text style={styles.pickupInstructions}>
-                        Present your order confirmation number at the counter when ready.
+                        Present your order number and pickup verification code at the counter when ready.
                       </Text>
                     </View>
-                  </View>
-                )}
-
-                {/* Continue to Review CTA */}
-                <TouchableOpacity
-                  style={styles.primaryActionBtn}
-                  onPress={handleProceedToReview}
-                  activeOpacity={0.85}
-                  testID="btn-continue-to-review"
-                >
-                  <Text style={styles.primaryActionBtnText}>
-                    Continue to Order Review (₦{cartState.estimatedTotal.toLocaleString()}) →
-                  </Text>
-                </TouchableOpacity>
-              </View>
-            )}
-
-            {/* ================================================================= */}
-            {/* STAGE 2: ORDER REVIEW */}
-            {/* ================================================================= */}
-            {checkoutStep === 2 && (
-              <View testID="checkout-stage-2">
-                <View style={styles.stageNavigationHeader}>
-                  <TouchableOpacity
-                    style={styles.backStepBtn}
-                    onPress={() => setCheckoutStep(1)}
-                    activeOpacity={0.8}
-                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                    testID="btn-back-to-details"
-                  >
-                    <Text style={styles.backStepBtnText}>← Edit Location & Contact</Text>
-                  </TouchableOpacity>
+                  )}
                 </View>
 
-                {/* Discrepancy Notice Banner */}
-                {discrepancyNotice && (
-                  <View style={styles.discrepancyCard} testID="discrepancy-card">
-                    <View style={styles.discrepancyHeaderRow}>
-                      <Text style={styles.discrepancyTitle}>⚠️ Menu Price Update</Text>
-                      <View style={styles.discrepancyBadge}>
-                        <Text style={styles.discrepancyBadgeText}>ACTION REQUIRED</Text>
-                      </View>
-                    </View>
-                    <Text style={styles.discrepancyText}>
-                      The live calculation differs slightly from your estimate:
-                    </Text>
-
-                    {/* Itemized Difference Details */}
-                    <View style={styles.discrepancyItemizedBox}>
-                      {discrepancyNotice.clientDeliveryFee !== discrepancyNotice.serverDeliveryFee && (
-                        <View style={styles.discrepancyDetailRow}>
-                          <Text style={styles.discrepancyDetailLabel}>Delivery Tariff:</Text>
-                          <Text style={styles.discrepancyDetailValue}>
-                            ₦{discrepancyNotice.clientDeliveryFee.toLocaleString()} → ₦{discrepancyNotice.serverDeliveryFee.toLocaleString()}
-                          </Text>
+                {/* 3 & 4. Order Review & Pricing Summary */}
+                <View testID="checkout-stage-2">
+                  {/* Discrepancy Notice Banner */}
+                  {discrepancyNotice && (
+                    <View style={styles.discrepancyCard} testID="discrepancy-card">
+                      <View style={styles.discrepancyHeaderRow}>
+                        <Text style={styles.discrepancyTitle}>⚠️ Menu Price Update</Text>
+                        <View style={styles.discrepancyBadge}>
+                          <Text style={styles.discrepancyBadgeText}>ACTION REQUIRED</Text>
                         </View>
-                      )}
-                      {discrepancyNotice.clientSubtotal !== discrepancyNotice.serverSubtotal && (
-                        <View style={styles.discrepancyDetailRow}>
-                          <Text style={styles.discrepancyDetailLabel}>Items Subtotal:</Text>
-                          <Text style={styles.discrepancyDetailValue}>
-                            ₦{discrepancyNotice.clientSubtotal.toLocaleString()} → ₦{discrepancyNotice.serverSubtotal.toLocaleString()}
-                          </Text>
-                        </View>
-                      )}
-                      <View style={[styles.discrepancyDetailRow, styles.discrepancyTotalRow]}>
-                        <Text style={styles.discrepancyTotalLabel}>Revised Total:</Text>
-                        <Text style={styles.discrepancyTotalValue}>
-                          ₦{discrepancyNotice.serverAuthoritative.toLocaleString()}
-                        </Text>
                       </View>
-                      <Text style={styles.discrepancyAmount}>
-                        Cart Estimate: ₦{discrepancyNotice.clientEstimated.toLocaleString()} → Total: ₦
-                        {discrepancyNotice.serverAuthoritative.toLocaleString()}
+                      <Text style={styles.discrepancyText}>
+                        The live calculation differs slightly from your estimate:
                       </Text>
-                      <Text style={styles.discrepancyDifferenceNote}>
-                        Difference: {discrepancyNotice.serverAuthoritative > discrepancyNotice.clientEstimated ? '+' : '-'}₦
-                        {discrepancyNotice.variance.toLocaleString()}
-                      </Text>
-                    </View>
 
-                    {/* Explicit Acceptance / Rejection Actions */}
-                    <View style={styles.discrepancyActionsRow}>
-                      <TouchableOpacity
-                        style={styles.acceptPriceBtn}
-                        onPress={handleAcceptPriceDiscrepancy}
-                        disabled={isSubmittingOrder}
-                        activeOpacity={0.85}
-                        testID="btn-accept-price-update"
-                      >
-                        {isSubmittingOrder ? (
-                          <ActivityIndicator color="#FFFFFF" size="small" />
-                        ) : (
-                          <Text style={styles.acceptPriceBtnText}>
-                            Accept & Pay ₦{discrepancyNotice.serverAuthoritative.toLocaleString()} 💳
-                          </Text>
-                        )}
-                      </TouchableOpacity>
-
-                      <TouchableOpacity
-                        style={styles.rejectPriceBtn}
-                        onPress={handleRejectPriceDiscrepancy}
-                        disabled={isSubmittingOrder}
-                        activeOpacity={0.85}
-                        testID="btn-reject-price-update"
-                      >
-                        <Text style={styles.rejectPriceBtnText}>Reject & Return to Cart 🛒</Text>
-                      </TouchableOpacity>
-                    </View>
-                  </View>
-                )}
-
-                {/* Items Detailed List */}
-                <View style={styles.sectionCard}>
-                  <Text style={styles.sectionTitle}>
-                    Order Items ({cartState.itemCount} item{cartState.itemCount === 1 ? '' : 's'})
-                  </Text>
-
-                  {cartState.items.map((item) => (
-                    <View key={item.id} style={styles.reviewItemRow}>
-                      <View style={styles.checkoutItemThumbContainer}>
-                        <Image
-                          source={getProductImage(item.productName)}
-                          style={styles.checkoutItemThumb}
-                          resizeMode="cover"
-                        />
-                      </View>
-                      <View style={styles.reviewItemBody}>
-                        <View style={styles.reviewItemHeader}>
-                          <Text style={styles.reviewItemTitle} numberOfLines={2}>
-                            {item.quantity}x {item.productName}
-                          </Text>
-                          {item.sizeName && (
-                            <View style={styles.reviewSizePill}>
-                              <Text style={styles.reviewSizePillText}>{item.sizeName}</Text>
-                            </View>
-                          )}
-                        </View>
-
-                        {/* Half & Half Breakdown */}
-                        {item.halfSecondaryFlavor && (
-                          <View style={styles.reviewHalfTag}>
-                            <Text style={styles.reviewHalfTagText}>
-                              🍕 Half & Half: {item.productName} + {item.halfSecondaryFlavor}
+                      {/* Itemized Difference Details */}
+                      <View style={styles.discrepancyItemizedBox}>
+                        {discrepancyNotice.clientDeliveryFee !== discrepancyNotice.serverDeliveryFee && (
+                          <View style={styles.discrepancyDetailRow}>
+                            <Text style={styles.discrepancyDetailLabel}>Delivery Tariff:</Text>
+                            <Text style={styles.discrepancyDetailValue}>
+                              ₦{discrepancyNotice.clientDeliveryFee.toLocaleString()} → ₦{discrepancyNotice.serverDeliveryFee.toLocaleString()}
                             </Text>
                           </View>
                         )}
-
-                        {/* Customizations & Toppings */}
-                        {item.customizations
-                          .filter((c) => !c.optionId.startsWith('half-'))
-                          .map((c, i) => (
-                            <Text key={i} style={styles.reviewCustomizationText}>
-                              + {c.optionName} (₦{c.price.toLocaleString()})
+                        {discrepancyNotice.clientSubtotal !== discrepancyNotice.serverSubtotal && (
+                          <View style={styles.discrepancyDetailRow}>
+                            <Text style={styles.discrepancyDetailLabel}>Items Subtotal:</Text>
+                            <Text style={styles.discrepancyDetailValue}>
+                              ₦{discrepancyNotice.clientSubtotal.toLocaleString()} → ₦{discrepancyNotice.serverSubtotal.toLocaleString()}
                             </Text>
-                          ))}
-
-                        {/* Instructions */}
-                        {item.specialInstructions && (
-                          <Text style={styles.reviewNotesText}>
-                            {`📝 "${item.specialInstructions}"`}
-                          </Text>
+                          </View>
                         )}
+                        <View style={[styles.discrepancyDetailRow, styles.discrepancyTotalRow]}>
+                          <Text style={styles.discrepancyTotalLabel}>Revised Total:</Text>
+                          <Text style={styles.discrepancyTotalValue}>
+                            ₦{discrepancyNotice.serverAuthoritative.toLocaleString()}
+                          </Text>
+                        </View>
+                        <Text style={styles.discrepancyAmount}>
+                          Cart Estimate: ₦{discrepancyNotice.clientEstimated.toLocaleString()} → Total: ₦
+                          {discrepancyNotice.serverAuthoritative.toLocaleString()}
+                        </Text>
+                        <Text style={styles.discrepancyDifferenceNote}>
+                          Difference: {discrepancyNotice.serverAuthoritative > discrepancyNotice.clientEstimated ? '+' : '-'}₦
+                          {discrepancyNotice.variance.toLocaleString()}
+                        </Text>
                       </View>
-                      <Text style={styles.reviewItemPrice}>₦{item.lineTotal.toLocaleString()}</Text>
+
+                      {/* Explicit Acceptance / Rejection Actions */}
+                      <View style={styles.discrepancyActionsRow}>
+                        <TouchableOpacity
+                          style={styles.acceptPriceBtn}
+                          onPress={handleAcceptPriceDiscrepancy}
+                          disabled={isSubmittingOrder}
+                          activeOpacity={0.85}
+                          testID="btn-accept-price-update"
+                        >
+                          {isSubmittingOrder ? (
+                            <ActivityIndicator color="#FFFFFF" size="small" />
+                          ) : (
+                            <Text style={styles.acceptPriceBtnText}>
+                              Accept & Pay ₦{discrepancyNotice.serverAuthoritative.toLocaleString()} 💳
+                            </Text>
+                          )}
+                        </TouchableOpacity>
+
+                        <TouchableOpacity
+                          style={styles.rejectPriceBtn}
+                          onPress={handleRejectPriceDiscrepancy}
+                          disabled={isSubmittingOrder}
+                          activeOpacity={0.85}
+                          testID="btn-reject-price-update"
+                        >
+                          <Text style={styles.rejectPriceBtnText}>Reject & Return to Cart 🛒</Text>
+                        </TouchableOpacity>
+                      </View>
                     </View>
-                  ))}
-                </View>
+                  )}
 
-                {/* Fulfilment & Recipient Summary */}
-                <View style={styles.sectionCard}>
-                  <Text style={styles.sectionTitle}>Fulfilment & Delivery Destination</Text>
-                  <View style={styles.summaryRecapCard}>
-                    <View style={styles.summaryRecapHeader}>
-                      <Text style={styles.summaryRecapMode}>
-                        {isDelivery ? '🛵 Campus Delivery' : '🏬 King Jaja Pickup'}
-                      </Text>
-                      <Text style={styles.summaryRecapFee}>
-                        {isDelivery ? `Tariff: ₦${cartState.deliveryFee.toLocaleString()}` : 'FREE (₦0)'}
+                  {/* Items Detailed List */}
+                  <View style={styles.sectionCard}>
+                    <Text style={styles.sectionTitle}>
+                      3. Order Items ({cartState.itemCount} item{cartState.itemCount === 1 ? '' : 's'})
+                    </Text>
+
+                    {cartState.items.map((item) => (
+                      <View key={item.id} style={styles.reviewItemRow}>
+                        <View style={styles.checkoutItemThumbContainer}>
+                          <Image
+                            source={getProductImage(item.productName)}
+                            style={styles.checkoutItemThumb}
+                            resizeMode="cover"
+                          />
+                        </View>
+                        <View style={styles.reviewItemBody}>
+                          <View style={styles.reviewItemHeader}>
+                            <Text style={styles.reviewItemTitle} numberOfLines={2}>
+                              {item.quantity}x {item.productName}
+                            </Text>
+                            {item.sizeName && (
+                              <View style={styles.reviewSizePill}>
+                                <Text style={styles.reviewSizePillText}>{item.sizeName}</Text>
+                              </View>
+                            )}
+                          </View>
+
+                          {/* Half & Half Breakdown */}
+                          {item.halfSecondaryFlavor && (
+                            <View style={styles.reviewHalfTag}>
+                              <Text style={styles.reviewHalfTagText}>
+                                🍕 Half & Half: {item.productName} + {item.halfSecondaryFlavor}
+                              </Text>
+                            </View>
+                          )}
+
+                          {/* Customizations & Toppings */}
+                          {item.customizations
+                            .filter((c) => !c.optionId.startsWith('half-'))
+                            .map((c, i) => (
+                              <Text key={i} style={styles.reviewCustomizationText}>
+                                + {c.optionName} (₦{c.price.toLocaleString()})
+                              </Text>
+                            ))}
+
+                          {/* Instructions */}
+                          {item.specialInstructions && (
+                            <Text style={styles.reviewNotesText}>
+                              {`📝 "${item.specialInstructions}"`}
+                            </Text>
+                          )}
+                        </View>
+                        <Text style={styles.reviewItemPrice}>₦{item.lineTotal.toLocaleString()}</Text>
+                      </View>
+                    ))}
+                  </View>
+
+                  {/* Cost Estimation Breakdown */}
+                  <View style={styles.sectionCard}>
+                    <Text style={styles.sectionTitle}>4. Cost Breakdown</Text>
+                    <View style={styles.costRow}>
+                      <Text style={styles.costLabel}>Items Subtotal:</Text>
+                      <Text style={styles.costValue}>₦{cartState.subtotal.toLocaleString()}</Text>
+                    </View>
+                    <View style={styles.costRow}>
+                      <Text style={styles.costLabel}>Delivery Fee:</Text>
+                      <Text style={styles.costValue}>
+                        {isDelivery ? `₦${cartState.deliveryFee.toLocaleString()}` : 'FREE (₦0)'}
                       </Text>
                     </View>
-                    <Text style={styles.summaryRecapRecipient}>
-                      👤 Recipient: {customerName} • 📞 {customerPhone}
-                    </Text>
-                    <Text style={styles.summaryRecapAddress}>
-                      {isDelivery
-                        ? `📍 ${cartState.selectedLandmark?.name}: ${cartState.deliveryAddress}`
-                        : `Opposite King Jaja Hall stand (${Brand.location.address})`}
-                    </Text>
-                    {deliveryNotes ? (
-                      <Text style={styles.summaryRecapNotes}>📝 Note: {deliveryNotes}</Text>
-                    ) : null}
-                  </View>
-                </View>
-
-                {/* Cost Estimation Breakdown */}
-                <View style={styles.sectionCard}>
-                  <Text style={styles.sectionTitle}>Cost Breakdown</Text>
-                  <View style={styles.costRow}>
-                    <Text style={styles.costLabel}>Items Subtotal:</Text>
-                    <Text style={styles.costValue}>₦{cartState.subtotal.toLocaleString()}</Text>
-                  </View>
-                  <View style={styles.costRow}>
-                    <Text style={styles.costLabel}>Delivery Fee:</Text>
-                    <Text style={styles.costValue}>
-                      {isDelivery ? `₦${cartState.deliveryFee.toLocaleString()}` : 'FREE (₦0)'}
-                    </Text>
-                  </View>
-                  <View style={[styles.costRow, styles.costTotalRow]}>
-                    <Text style={styles.costTotalLabel}>Final Total:</Text>
-                    <Text style={styles.costTotalValue}>
-                      ₦{cartState.estimatedTotal.toLocaleString()}
-                    </Text>
-                  </View>
-                </View>
-
-                {/* Proceed to Payment CTA (Hidden while discrepancy requires explicit customer decision) */}
-                {!discrepancyNotice && (
-                  <TouchableOpacity
-                    style={[styles.primaryActionBtn, isSubmittingOrder && styles.primaryActionBtnDisabled]}
-                    onPress={handleCreateOrderAndProceedToPayment}
-                    disabled={isSubmittingOrder}
-                    activeOpacity={0.85}
-                    testID="btn-proceed-to-payment"
-                  >
-                    {isSubmittingOrder ? (
-                      <ActivityIndicator color="#FFFFFF" />
-                    ) : (
-                      <Text style={styles.primaryActionBtnText}>
-                        Proceed to Payment (₦{cartState.estimatedTotal.toLocaleString()}) 💳
-                      </Text>
+                    {cartState.discountAmount > 0 && (
+                      <View style={styles.costRow}>
+                        <Text style={styles.costLabel}>Discount / Promotion:</Text>
+                        <Text style={styles.costDiscountValue}>
+                          -₦{cartState.discountAmount.toLocaleString()}
+                        </Text>
+                      </View>
                     )}
-                  </TouchableOpacity>
-                )}
+                    <View style={[styles.costRow, styles.costTotalRow]}>
+                      <Text style={styles.costTotalLabel}>Final Total:</Text>
+                      <Text style={styles.costTotalValue}>
+                        ₦{cartState.estimatedTotal.toLocaleString()}
+                      </Text>
+                    </View>
+                  </View>
+
+                  {/* Primary Proceed to Payment CTA */}
+                  {!discrepancyNotice && (
+                    <TouchableOpacity
+                      style={[styles.primaryActionBtn, isSubmittingOrder && styles.primaryActionBtnDisabled]}
+                      onPress={handleCreateOrderAndProceedToPayment}
+                      disabled={isSubmittingOrder}
+                      activeOpacity={0.85}
+                      testID="btn-proceed-to-payment"
+                    >
+                      {isSubmittingOrder ? (
+                        <ActivityIndicator color="#FFFFFF" />
+                      ) : (
+                        <Text style={styles.primaryActionBtnText}>
+                          Proceed to Payment (₦{cartState.estimatedTotal.toLocaleString()}) 💳
+                        </Text>
+                      )}
+                    </TouchableOpacity>
+                  )}
+                </View>
               </View>
             )}
 
             {/* ================================================================= */}
-            {/* STAGE 3: PAYMENT */}
+            {/* STAGE 3: PAYMENT & STATUS                                         */}
             {/* ================================================================= */}
             {checkoutStep === 3 && createdOrderParams && (
               <View testID="checkout-stage-3">
                 <View style={styles.stageNavigationHeader}>
                   <TouchableOpacity
                     style={styles.backStepBtn}
-                    onPress={() => setCheckoutStep(2)}
+                    onPress={() => setCheckoutStep(1)}
                     activeOpacity={0.8}
                     hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                     testID="btn-back-to-review"
                   >
                     <Text style={styles.backStepBtnText}>← Back to Order Review</Text>
                   </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={[styles.backStepBtn, { marginLeft: 8 }]}
+                    onPress={() => setCheckoutStep(1)}
+                    activeOpacity={0.8}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    testID="btn-back-to-details"
+                  >
+                    <Text style={styles.backStepBtnText}>Edit Details ✏️</Text>
+                  </TouchableOpacity>
                 </View>
 
-                {/* Ambiguous Payment Warning Banner */}
-                {ambiguousPaymentNotice && (
-                  <View style={styles.ambiguousNoticeBanner} testID="ambiguous-payment-banner">
-                    <Text style={styles.ambiguousNoticeTitle}>
-                      ⚠️ Payment Verification Pending
+                {/* Ambiguous / Pending Payment Warning Banner */}
+                {ambiguousPaymentNotice && (() => {
+                  const lower = ambiguousPaymentNotice.toLowerCase();
+                  const isPending = lower.includes('pending') || lower.includes('processing');
+                  const isFailed =
+                    lower.includes('cancelled') ||
+                    lower.includes('declined') ||
+                    lower.includes('failed') ||
+                    lower.includes('not completed') ||
+                    lower.includes('abandoned');
+                  const bannerStyle = isPending ? styles.pendingNoticeBanner : styles.ambiguousNoticeBanner;
+                  const titleStyle = isPending ? styles.pendingNoticeTitle : styles.ambiguousNoticeTitle;
+                  const title = isPending
+                    ? '⏳ Payment Processing with Bank'
+                    : isFailed
+                    ? '⚠️ Payment Incomplete or Cancelled'
+                    : '⚠️ Payment Verification Notice';
+
+                  return (
+                    <View style={bannerStyle} testID="ambiguous-payment-banner">
+                      <Text style={titleStyle}>{title}</Text>
+                      <Text style={styles.ambiguousNoticeText}>{ambiguousPaymentNotice}</Text>
+                      <Text style={styles.ambiguousNoticeHelp}>
+                        Helpline: {Brand.contact.phone} • Counter: {Brand.location.address}
+                      </Text>
+                    </View>
+                  );
+                })()}
+
+                {/* Return from Browser / Active Hand-off Banner */}
+                {isPaystackLaunched && (
+                  <View style={styles.handoffActiveBanner} testID="paystack-handoff-banner">
+                    <Text style={styles.handoffActiveTitle}>🌐 Payment Launched in Browser</Text>
+                    <Text style={styles.handoffActiveText}>
+                      Please complete your payment on the secure Paystack checkout page. When finished, return here — we will verify your payment automatically.
                     </Text>
-                    <Text style={styles.ambiguousNoticeText}>{ambiguousPaymentNotice}</Text>
-                    <Text style={styles.ambiguousNoticeHelp}>
-                      Helpline: {Brand.contact.phone} • Counter: {Brand.location.address}
+                  </View>
+                )}
+
+                {/* Verifying in progress indicator */}
+                {isVerifyingPayment && (
+                  <View style={styles.verifyingBanner} testID="verifying-payment-banner">
+                    <ActivityIndicator size="small" color={Colors.primaryRed} />
+                    <Text style={styles.verifyingBannerText}>
+                      Verifying transaction with Paystack & bank...
                     </Text>
                   </View>
                 )}
@@ -1256,7 +1496,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                         )}
                       </TouchableOpacity>
 
-                      {/* Staging QA Server-Side Simulation (Strictly non-production internal testing) */}
+                      {/* Staging QA Server-Side Simulation */}
                       {!Config.isProduction && (
                         <View style={styles.qaSimulationBox}>
                           <Text style={styles.qaTitle}>🛠️ Internal QA: Staging Payment Simulation</Text>
@@ -1292,7 +1532,15 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                             'Your order is saved as pending payment. You can pay anytime from the Orders screen.',
                             [
                               { text: 'Keep Waiting', style: 'cancel' },
-                              { text: 'Close Checkout', style: 'destructive', onPress: onClose },
+                              {
+                                text: 'Back to Review',
+                                onPress: () => setCheckoutStep(1),
+                              },
+                              {
+                                text: 'Close Checkout',
+                                style: 'destructive',
+                                onPress: onClose,
+                              },
                             ]
                           );
                         }}
@@ -1324,10 +1572,22 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
             visible={landmarkPickerVisible}
             selectedLandmark={cartState.selectedLandmark}
             onSelectLandmark={(landmark: DeliveryLandmark) => {
+              gpsRequestIdRef.current++;
               cartStore.setLandmark(landmark);
               setLandmarkPickerVisible(false);
             }}
             onClose={() => setLandmarkPickerVisible(false)}
+          />
+
+          <PaystackWebViewModal
+            visible={isWebViewVisible}
+            authorizationUrl={authorizationUrl}
+            orderNumber={createdOrderParams?.orderNumber}
+            amount={createdOrderParams?.amount}
+            isVerifying={isVerifyingPayment}
+            onCallbackDetected={handleCheckPaymentStatus}
+            onOpenInBrowserFallback={handleOpenPaystackInBrowserFallback}
+            onClose={() => setIsWebViewVisible(false)}
           />
         </View>
       </KeyboardAvoidingView>
@@ -1338,39 +1598,50 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 const styles = StyleSheet.create({
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(39, 33, 31, 0.65)',
+    backgroundColor: 'rgba(31, 31, 31, 0.72)',
     justifyContent: 'flex-end',
   },
   modalContainer: {
-    backgroundColor: '#FFFFFF',
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    maxHeight: '92%',
+    backgroundColor: Palette.canvasCream,
+    borderTopLeftRadius: Radius.xxl,
+    borderTopRightRadius: Radius.xxl,
+    maxHeight: '94%',
+    ...Shadows.modal,
+  },
+  sheetHandleBar: {
+    width: 40,
+    height: 4,
+    borderRadius: Radius.xs,
+    backgroundColor: 'rgba(62, 39, 35, 0.22)',
+    alignSelf: 'center',
+    marginTop: Spacing.sm,
+    marginBottom: Spacing.xs,
   },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingTop: 18,
-    paddingBottom: 14,
+    paddingHorizontal: Spacing.xl,
+    paddingTop: Spacing.md,
+    paddingBottom: Spacing.md,
     borderBottomWidth: 1,
-    borderBottomColor: Colors.borderLight,
+    borderBottomColor: Palette.borderLight,
   },
   headerTitle: {
     fontSize: 18,
-    fontWeight: '800',
-    color: Colors.charcoal,
+    fontWeight: '900',
+    color: Palette.brandCharcoal,
   },
   headerSubtitle: {
     fontSize: 12,
-    color: Colors.textMuted,
+    color: Palette.textMuted,
     marginTop: 2,
+    fontWeight: '600',
   },
   closeBtn: {
     padding: 8,
-    backgroundColor: 'rgba(0, 0, 0, 0.05)',
-    borderRadius: 16,
+    backgroundColor: 'rgba(62, 39, 35, 0.08)',
+    borderRadius: Radius.pill,
     minHeight: 44,
     minWidth: 44,
     justifyContent: 'center',
@@ -1378,18 +1649,18 @@ const styles = StyleSheet.create({
   },
   closeBtnText: {
     fontSize: 14,
-    fontWeight: '700',
-    color: Colors.charcoal,
+    fontWeight: '800',
+    color: Palette.brandCharcoal,
   },
   stepperContainer: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingVertical: 12,
-    backgroundColor: Colors.warmCream,
+    paddingHorizontal: Spacing.xl,
+    paddingVertical: Spacing.md,
+    backgroundColor: Palette.cardWhite,
     borderBottomWidth: 1,
-    borderBottomColor: Colors.borderLight,
+    borderBottomColor: Palette.borderLight,
   },
   stepTab: {
     flexDirection: 'row',
@@ -1400,26 +1671,26 @@ const styles = StyleSheet.create({
     opacity: 1,
   },
   stepCircle: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
+    width: 26,
+    height: 26,
+    borderRadius: Radius.pill,
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 6,
   },
   stepCircleActive: {
-    backgroundColor: Colors.primaryRed,
+    backgroundColor: Palette.primaryRed,
   },
   stepCircleCompleted: {
-    backgroundColor: '#16A34A',
+    backgroundColor: Palette.statusSuccess,
   },
   stepCircleInactive: {
-    backgroundColor: '#D1C7BD',
+    backgroundColor: 'rgba(62, 39, 35, 0.15)',
   },
   stepCircleText: {
     fontSize: 11,
     fontWeight: '800',
-    color: '#6E6259',
+    color: Palette.textMuted,
   },
   stepCircleTextActive: {
     color: '#FFFFFF',
@@ -1427,116 +1698,138 @@ const styles = StyleSheet.create({
   stepLabel: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#6E6259',
+    color: Palette.textMuted,
   },
   stepLabelActive: {
-    color: Colors.primaryRed,
+    color: Palette.primaryRed,
     fontWeight: '800',
   },
   stepLine: {
     flex: 1,
     height: 2,
-    backgroundColor: '#D1C7BD',
+    backgroundColor: Palette.borderLight,
     marginHorizontal: 8,
   },
   stepLineActive: {
-    backgroundColor: '#16A34A',
+    backgroundColor: Palette.statusSuccess,
   },
   scrollArea: {
-    paddingHorizontal: 16,
+    paddingHorizontal: Spacing.lg,
   },
   scrollContent: {
-    paddingTop: 14,
+    paddingTop: Spacing.md,
   },
   sectionCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    padding: 16,
-    marginBottom: 14,
+    backgroundColor: Palette.cardWhite,
+    borderRadius: Radius.lg,
+    padding: Spacing.lg,
+    marginBottom: Spacing.md,
     borderWidth: 1,
-    borderColor: Colors.borderLight,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 3,
-    elevation: 1,
+    borderColor: Palette.borderLight,
+    ...Shadows.subtle,
   },
   sectionTitle: {
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: '800',
-    color: Colors.charcoal,
-    marginBottom: 12,
+    color: Palette.brandCharcoal,
+    marginBottom: Spacing.sm,
   },
   sectionTitleRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 10,
+    marginBottom: 8,
+  },
+  profileBadge: {
+    backgroundColor: '#EBF7EE',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: Radius.pill,
+    borderWidth: 1,
+    borderColor: 'rgba(40, 122, 75, 0.25)',
+  },
+  profileBadgeText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: Palette.statusSuccess,
+  },
+  guestBadge: {
+    backgroundColor: Palette.surfaceCream,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: Radius.pill,
+    borderWidth: 1,
+    borderColor: Palette.borderLight,
+  },
+  guestBadgeText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: Palette.textSecondary,
   },
   segmentedRow: {
     flexDirection: 'row',
-    backgroundColor: Colors.warmCream,
-    borderRadius: 12,
+    backgroundColor: Palette.surfaceCream,
+    borderRadius: Radius.md,
     padding: 4,
     gap: 6,
+    marginBottom: 8,
   },
   segmentBtn: {
     flex: 1,
     paddingVertical: 10,
     alignItems: 'center',
-    borderRadius: 10,
+    borderRadius: Radius.button,
     minHeight: 44,
     justifyContent: 'center',
   },
   segmentBtnActive: {
-    backgroundColor: '#FFFFFF',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 3,
-    elevation: 2,
+    backgroundColor: Palette.primaryRed,
+    ...Shadows.subtle,
   },
   segmentText: {
     fontSize: 12,
     fontWeight: '700',
-    color: Colors.textSecondary,
+    color: Palette.textSecondary,
   },
   segmentTextActive: {
-    color: Colors.primaryRed,
+    color: '#FFFFFF',
     fontWeight: '800',
   },
   segmentBadge: {
     fontSize: 10,
     fontWeight: '600',
-    color: Colors.textMuted,
+    color: Palette.textMuted,
     marginTop: 2,
   },
   segmentBadgeActive: {
-    color: Colors.primaryRed,
+    color: '#FFE2DE',
     fontWeight: '700',
+  },
+  deliveryDetailsBlock: {
+    marginTop: 6,
   },
   inputLabel: {
     fontSize: 12,
-    fontWeight: '600',
-    color: Colors.charcoal,
+    fontWeight: '700',
+    color: Palette.brandCharcoal,
     marginBottom: 5,
     marginTop: 8,
   },
   fieldLabel: {
     fontSize: 12,
-    fontWeight: '600',
-    color: Colors.charcoal,
+    fontWeight: '700',
+    color: Palette.brandCharcoal,
     marginBottom: 5,
   },
   textInput: {
-    backgroundColor: Colors.warmCream,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+    backgroundColor: Palette.cardWhite,
+    borderRadius: Radius.md,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
     fontSize: 13,
-    color: Colors.charcoal,
+    color: Palette.brandCharcoal,
     borderWidth: 1,
-    borderColor: Colors.borderLight,
+    borderColor: Palette.borderLight,
     minHeight: 44,
   },
   notesInput: {
@@ -1544,167 +1837,131 @@ const styles = StyleSheet.create({
     textAlignVertical: 'top',
   },
   changeAddressBtn: {
-    paddingHorizontal: 10,
+    paddingHorizontal: 12,
     paddingVertical: 6,
-    borderRadius: 8,
-    backgroundColor: Colors.warmCream,
+    borderRadius: Radius.button,
+    backgroundColor: Palette.surfaceCream,
     borderWidth: 1,
-    borderColor: Colors.borderLight,
+    borderColor: Palette.borderLight,
     minHeight: 36,
     justifyContent: 'center',
   },
   changeAddressBtnText: {
     fontSize: 11,
-    fontWeight: '700',
-    color: Colors.primaryRed,
+    fontWeight: '800',
+    color: Palette.primaryRed,
   },
   landmarkCardTrigger: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    backgroundColor: Colors.warmCream,
+    backgroundColor: Colors.surfaceCream,
     borderWidth: 1.5,
-    borderColor: Colors.primaryRed,
-    borderRadius: 12,
-    padding: 12,
+    borderColor: Palette.primaryRed,
+    borderRadius: Radius.md,
+    padding: Spacing.md,
     marginBottom: 8,
     minHeight: 52,
+    ...Shadows.subtle,
   },
   landmarkCardTitle: {
     fontSize: 13,
     fontWeight: '800',
-    color: Colors.charcoal,
+    color: Palette.brandCharcoal,
   },
   landmarkCardFee: {
     fontSize: 11,
-    color: Colors.textSecondary,
+    color: Palette.textSecondary,
     marginTop: 2,
     fontWeight: '600',
   },
   changeTag: {
     fontSize: 11,
-    fontWeight: '700',
-    color: Colors.primaryRed,
+    fontWeight: '800',
+    color: Palette.primaryRed,
   },
   gpsAssistBtn: {
     paddingVertical: 8,
     paddingHorizontal: 12,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 8,
+    backgroundColor: Palette.cardWhite,
+    borderRadius: Radius.sm,
     borderWidth: 1,
-    borderColor: Colors.borderLight,
-    alignItems: 'center',
-    minHeight: 40,
+    borderColor: Palette.borderLight,
+    minHeight: 36,
     justifyContent: 'center',
-    marginBottom: 4,
+    alignItems: 'center',
+    marginTop: 4,
+    marginBottom: 6,
   },
   gpsAssistBtnText: {
     fontSize: 11,
     fontWeight: '700',
-    color: Colors.primaryRed,
+    color: Palette.chocolateBrown,
   },
   gpsNoteText: {
     fontSize: 11,
-    color: '#15803D',
-    fontWeight: '600',
+    color: Palette.statusSuccess,
+    fontWeight: '700',
+    marginTop: 2,
     marginBottom: 6,
   },
   pickupCard: {
-    backgroundColor: Colors.warmCream,
-    borderRadius: 12,
-    padding: 14,
+    backgroundColor: Palette.surfaceCream,
+    borderRadius: Radius.md,
+    padding: Spacing.md,
     borderWidth: 1,
-    borderColor: Colors.borderLight,
+    borderColor: Palette.borderLight,
+    marginTop: 8,
   },
   pickupTitle: {
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: '800',
-    color: Colors.charcoal,
+    color: Palette.brandCharcoal,
     marginBottom: 4,
   },
   pickupAddress: {
     fontSize: 12,
-    color: Colors.textSecondary,
+    color: Palette.textSecondary,
+    lineHeight: 18,
     marginBottom: 8,
   },
   pickupFeeRow: {
     flexDirection: 'row',
     gap: 8,
     marginBottom: 8,
+    flexWrap: 'wrap',
   },
   pickupFeeBadge: {
+    backgroundColor: '#EBF7EE',
+    color: Palette.statusSuccess,
     fontSize: 11,
     fontWeight: '800',
-    color: '#166534',
-    backgroundColor: '#DCFCE7',
     paddingHorizontal: 8,
     paddingVertical: 3,
-    borderRadius: 6,
+    borderRadius: Radius.pill,
   },
   pickupTimeBadge: {
+    backgroundColor: '#FFF4EE',
+    color: Palette.brandCharcoal,
     fontSize: 11,
     fontWeight: '700',
-    color: Colors.charcoal,
-    backgroundColor: '#FFFFFF',
     paddingHorizontal: 8,
     paddingVertical: 3,
-    borderRadius: 6,
-    borderWidth: 1,
-    borderColor: Colors.borderLight,
+    borderRadius: Radius.pill,
   },
   pickupInstructions: {
     fontSize: 11,
-    color: Colors.textMuted,
     fontStyle: 'italic',
-  },
-  primaryActionBtn: {
-    backgroundColor: Colors.primaryRed,
-    paddingVertical: 14,
-    borderRadius: 24,
-    alignItems: 'center',
-    justifyContent: 'center',
-    minHeight: 48,
-    marginTop: 6,
-    shadowColor: Colors.primaryRed,
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.25,
-    shadowRadius: 5,
-    elevation: 3,
-  },
-  primaryActionBtnDisabled: {
-    opacity: 0.6,
-  },
-  primaryActionBtnText: {
-    color: '#FFFFFF',
-    fontSize: 14,
-    fontWeight: '800',
-  },
-  stageNavigationHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 12,
-  },
-  backStepBtn: {
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    backgroundColor: Colors.warmCream,
-    borderRadius: 10,
-    minHeight: 40,
-    justifyContent: 'center',
-  },
-  backStepBtnText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: Colors.primaryRed,
+    color: Palette.textMuted,
   },
   discrepancyCard: {
-    backgroundColor: '#FFF7ED',
-    borderColor: '#F97316',
+    backgroundColor: '#FFF8EC',
+    borderRadius: Radius.lg,
+    padding: Spacing.lg,
+    marginBottom: Spacing.md,
     borderWidth: 1.5,
-    borderRadius: 14,
-    padding: 14,
-    marginBottom: 14,
+    borderColor: Palette.borderGold,
+    ...Shadows.subtle,
   },
   discrepancyHeaderRow: {
     flexDirection: 'row',
@@ -1713,91 +1970,90 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   discrepancyTitle: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: '800',
-    color: '#C2410C',
+    color: Palette.brandCharcoal,
   },
   discrepancyBadge: {
-    backgroundColor: '#FFEDD5',
+    backgroundColor: Palette.goldenOrange,
     paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
-    borderWidth: 1,
-    borderColor: '#FDBA74',
+    paddingVertical: 2,
+    borderRadius: Radius.xs,
   },
   discrepancyBadgeText: {
     fontSize: 9,
-    fontWeight: '800',
-    color: '#C2410C',
-    letterSpacing: 0.5,
+    fontWeight: '900',
+    color: Palette.brandCharcoal,
   },
   discrepancyText: {
     fontSize: 12,
-    color: '#431407',
-    marginBottom: 8,
-    lineHeight: 16,
+    color: Palette.textSecondary,
+    marginBottom: 10,
+    lineHeight: 18,
   },
   discrepancyItemizedBox: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 10,
-    padding: 10,
+    backgroundColor: Palette.cardWhite,
+    borderRadius: Radius.md,
+    padding: Spacing.md,
+    marginBottom: Spacing.md,
     borderWidth: 1,
-    borderColor: '#FED7AA',
-    marginBottom: 12,
+    borderColor: Palette.borderLight,
   },
   discrepancyDetailRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    paddingVertical: 4,
+    alignItems: 'center',
+    marginBottom: 4,
   },
   discrepancyDetailLabel: {
     fontSize: 12,
-    color: '#7C2D12',
-    fontWeight: '600',
+    color: Palette.textSecondary,
   },
   discrepancyDetailValue: {
     fontSize: 12,
-    color: '#431407',
     fontWeight: '700',
+    color: Palette.brandCharcoal,
   },
   discrepancyTotalRow: {
     borderTopWidth: 1,
-    borderTopColor: '#FED7AA',
-    marginTop: 4,
+    borderTopColor: Palette.borderLight,
     paddingTop: 6,
+    marginTop: 4,
+    marginBottom: 6,
   },
   discrepancyTotalLabel: {
     fontSize: 13,
     fontWeight: '800',
-    color: '#9A3412',
+    color: Palette.brandCharcoal,
   },
   discrepancyTotalValue: {
-    fontSize: 14,
-    fontWeight: '800',
-    color: '#9A3412',
+    fontSize: 16,
+    fontWeight: '900',
+    color: Palette.primaryRed,
   },
   discrepancyAmount: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#C2410C',
-    marginTop: 6,
+    fontSize: 11,
+    color: Palette.textMuted,
+    marginTop: 4,
   },
   discrepancyDifferenceNote: {
     fontSize: 11,
-    fontWeight: '700',
-    color: '#EA580C',
+    fontWeight: '800',
+    color: Palette.goldenOrange,
     marginTop: 2,
   },
   discrepancyActionsRow: {
-    marginTop: 4,
+    flexDirection: 'column',
+    gap: 8,
   },
   acceptPriceBtn: {
-    backgroundColor: '#15803D',
+    backgroundColor: Palette.primaryRed,
+    paddingVertical: 12,
+    borderRadius: Radius.md,
     minHeight: 48,
-    borderRadius: 12,
     justifyContent: 'center',
     alignItems: 'center',
-    paddingHorizontal: 16,
+    ...Shadows.elevated,
   },
   acceptPriceBtnText: {
     color: '#FFFFFF',
@@ -1805,18 +2061,17 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
   rejectPriceBtn: {
-    backgroundColor: 'transparent',
+    backgroundColor: Palette.surfaceCream,
+    paddingVertical: 10,
+    borderRadius: Radius.md,
     minHeight: 44,
-    borderRadius: 12,
-    borderWidth: 1.5,
-    borderColor: '#DC2626',
     justifyContent: 'center',
     alignItems: 'center',
-    paddingHorizontal: 16,
-    marginTop: 8,
+    borderWidth: 1,
+    borderColor: Palette.borderLight,
   },
   rejectPriceBtnText: {
-    color: '#DC2626',
+    color: Palette.textSecondary,
     fontSize: 12,
     fontWeight: '700',
   },
@@ -1825,17 +2080,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 10,
     borderBottomWidth: 1,
-    borderBottomColor: Colors.borderLight,
+    borderBottomColor: Palette.borderLight,
   },
   checkoutItemThumbContainer: {
     width: 48,
     height: 48,
-    borderRadius: 8,
+    borderRadius: Radius.sm,
     overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: Colors.borderLight,
-    marginRight: 10,
     backgroundColor: Colors.surfaceCream,
+    marginRight: 10,
+    borderWidth: 1,
+    borderColor: Palette.borderLight,
+    flexShrink: 0,
   },
   checkoutItemThumb: {
     width: '100%',
@@ -1843,277 +2099,340 @@ const styles = StyleSheet.create({
   },
   reviewItemBody: {
     flex: 1,
+    minWidth: 0,
     marginRight: 8,
   },
   reviewItemHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     flexWrap: 'wrap',
-    gap: 4,
+    gap: 6,
   },
   reviewItemTitle: {
     fontSize: 13,
-    fontWeight: '700',
-    color: Colors.charcoal,
+    fontWeight: '800',
+    color: Palette.brandCharcoal,
+    flexShrink: 1,
   },
   reviewSizePill: {
-    backgroundColor: Colors.warmCream,
+    backgroundColor: '#FFF1EF',
     paddingHorizontal: 6,
     paddingVertical: 1,
-    borderRadius: 4,
+    borderRadius: Radius.xs,
     borderWidth: 1,
-    borderColor: Colors.borderLight,
+    borderColor: Palette.borderBrandRed,
   },
   reviewSizePillText: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: Colors.charcoal,
+    fontSize: 9,
+    fontWeight: '800',
+    color: Palette.primaryRed,
   },
   reviewHalfTag: {
-    backgroundColor: '#FFF3F3',
+    backgroundColor: '#FFF8EC',
     paddingHorizontal: 6,
     paddingVertical: 2,
-    borderRadius: 4,
+    borderRadius: Radius.xs,
     alignSelf: 'flex-start',
     marginTop: 2,
   },
   reviewHalfTagText: {
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: '700',
-    color: Colors.primaryRed,
+    color: Palette.brandCharcoal,
   },
   reviewCustomizationText: {
-    fontSize: 11,
-    color: Colors.textSecondary,
+    fontSize: 10,
+    color: Palette.textSecondary,
     marginTop: 1,
   },
   reviewNotesText: {
     fontSize: 10,
-    color: Colors.textMuted,
     fontStyle: 'italic',
-    marginTop: 2,
+    color: Palette.textMuted,
+    marginTop: 1,
   },
   reviewItemPrice: {
     fontSize: 13,
-    fontWeight: '800',
-    color: Colors.charcoal,
-  },
-  summaryRecapCard: {
-    backgroundColor: Colors.warmCream,
-    borderRadius: 12,
-    padding: 12,
-    borderWidth: 1,
-    borderColor: Colors.borderLight,
-  },
-  summaryRecapHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 6,
-  },
-  summaryRecapMode: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: Colors.charcoal,
-  },
-  summaryRecapFee: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: Colors.primaryRed,
-  },
-  summaryRecapRecipient: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: Colors.charcoal,
-    marginBottom: 2,
-  },
-  summaryRecapAddress: {
-    fontSize: 12,
-    color: Colors.textSecondary,
-    marginBottom: 2,
-  },
-  summaryRecapNotes: {
-    fontSize: 11,
-    color: Colors.textMuted,
-    fontStyle: 'italic',
+    fontWeight: '900',
+    color: Palette.brandCharcoal,
+    textAlign: 'right',
+    flexShrink: 0,
   },
   costRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingVertical: 4,
+    marginBottom: 6,
   },
   costLabel: {
-    fontSize: 12,
-    color: Colors.textSecondary,
+    fontSize: 13,
+    color: Palette.textSecondary,
   },
   costValue: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: Colors.charcoal,
+    fontSize: 13,
+    fontWeight: '700',
+    color: Palette.brandCharcoal,
+  },
+  costDiscountValue: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: Palette.statusSuccess,
   },
   costTotalRow: {
-    marginTop: 6,
-    paddingTop: 8,
     borderTopWidth: 1,
-    borderTopColor: Colors.borderLight,
+    borderTopColor: Palette.borderLight,
+    paddingTop: Spacing.md,
+    marginTop: 4,
   },
   costTotalLabel: {
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: '800',
-    color: Colors.charcoal,
+    color: Palette.brandCharcoal,
   },
   costTotalValue: {
     fontSize: 18,
     fontWeight: '900',
-    color: Colors.primaryRed,
+    color: Palette.primaryRed,
+  },
+  primaryActionBtn: {
+    backgroundColor: Palette.primaryRed,
+    paddingVertical: 14,
+    borderRadius: Radius.md,
+    minHeight: 48,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginTop: Spacing.sm,
+    marginBottom: Spacing.md,
+    ...Shadows.elevated,
+  },
+  primaryActionBtnDisabled: {
+    opacity: 0.65,
+  },
+  primaryActionBtnText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '800',
+    letterSpacing: 0.3,
+  },
+  stageNavigationHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: Spacing.md,
+  },
+  backStepBtn: {
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    backgroundColor: Palette.cardWhite,
+    borderRadius: Radius.button,
+    borderWidth: 1,
+    borderColor: Palette.borderLight,
+    minHeight: 36,
+    justifyContent: 'center',
+  },
+  backStepBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: Palette.brandCharcoal,
+  },
+  pendingNoticeBanner: {
+    backgroundColor: '#FEF3C7',
+    borderRadius: Radius.md,
+    padding: Spacing.md,
+    borderWidth: 1,
+    borderColor: '#F59E0B',
+    marginBottom: Spacing.md,
+  },
+  pendingNoticeTitle: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#92400E',
+    marginBottom: 4,
+  },
+  handoffActiveBanner: {
+    backgroundColor: '#EFF6FF',
+    borderRadius: Radius.md,
+    padding: Spacing.md,
+    borderWidth: 1,
+    borderColor: '#93C5FD',
+    marginBottom: Spacing.md,
+  },
+  handoffActiveTitle: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#1E40AF',
+    marginBottom: 4,
+  },
+  handoffActiveText: {
+    fontSize: 11,
+    color: Palette.brandCharcoal,
+    lineHeight: 16,
+  },
+  verifyingBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#FFF7E6',
+    borderRadius: Radius.md,
+    padding: Spacing.sm,
+    borderWidth: 1,
+    borderColor: Palette.borderBrandRed,
+    marginBottom: Spacing.sm,
+  },
+  verifyingBannerText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: Colors.brandRed,
+    marginLeft: 8,
+  },
+  ambiguousNoticeBanner: {
+    backgroundColor: Palette.statusDangerBg,
+    borderRadius: Radius.md,
+    padding: Spacing.md,
+    borderWidth: 1,
+    borderColor: Palette.borderBrandRed,
+    marginBottom: Spacing.md,
+  },
+  ambiguousNoticeTitle: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: Palette.statusDanger,
+    marginBottom: 4,
+  },
+  ambiguousNoticeText: {
+    fontSize: 11,
+    color: Palette.brandCharcoal,
+    lineHeight: 16,
+    marginBottom: 4,
+  },
+  ambiguousNoticeHelp: {
+    fontSize: 10,
+    color: Palette.textMuted,
   },
   paymentSummaryCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    padding: 16,
+    backgroundColor: Palette.cardWhite,
+    borderRadius: Radius.lg,
+    padding: Spacing.lg,
     borderWidth: 1,
-    borderColor: Colors.borderLight,
+    borderColor: Palette.borderLight,
+    ...Shadows.subtle,
   },
   paymentHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#0ba4db',
-    padding: 12,
-    borderRadius: 12,
-    marginBottom: 14,
-    gap: 10,
+    marginBottom: Spacing.md,
   },
   paystackLogoBox: {
-    width: 32,
-    height: 32,
-    borderRadius: 6,
-    backgroundColor: '#FFFFFF',
-    alignItems: 'center',
+    width: 36,
+    height: 36,
+    borderRadius: Radius.sm,
+    backgroundColor: '#0AA5DB',
     justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 10,
   },
   paystackLogoText: {
-    fontSize: 20,
+    color: '#FFFFFF',
+    fontSize: 18,
     fontWeight: '900',
-    color: '#0ba4db',
   },
   paymentTitle: {
-    color: '#FFFFFF',
     fontSize: 14,
     fontWeight: '800',
+    color: Palette.brandCharcoal,
   },
   paymentSubtitle: {
-    color: 'rgba(255, 255, 255, 0.9)',
     fontSize: 11,
+    color: Palette.textMuted,
+    marginTop: 1,
   },
   paymentAmountBox: {
-    backgroundColor: '#FFF7E6',
-    borderRadius: 12,
-    padding: 14,
+    backgroundColor: Palette.surfaceCream,
+    borderRadius: Radius.md,
+    padding: Spacing.md,
     alignItems: 'center',
-    marginBottom: 14,
+    marginBottom: Spacing.md,
     borderWidth: 1,
-    borderColor: '#E8DFD1',
+    borderColor: Palette.borderLight,
   },
   paymentAmountLabel: {
     fontSize: 11,
-    color: '#6B5E59',
+    fontWeight: '700',
+    color: Palette.textSecondary,
+    marginBottom: 2,
   },
   paymentAmountValue: {
-    fontSize: 26,
+    fontSize: 24,
     fontWeight: '900',
-    color: Colors.primaryRed,
-    marginVertical: 2,
+    color: Palette.primaryRed,
   },
   paymentKoboSubtext: {
     fontSize: 10,
-    color: '#85746E',
+    color: Palette.textMuted,
+    marginTop: 2,
   },
   paymentDetailRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    paddingVertical: 6,
+    paddingVertical: 5,
     borderBottomWidth: 1,
-    borderBottomColor: '#F3EFE6',
+    borderBottomColor: Palette.borderLight,
   },
   paymentDetailKey: {
-    fontSize: 11,
-    color: Colors.textSecondary,
+    fontSize: 12,
+    color: Palette.textSecondary,
   },
   paymentDetailVal: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: Colors.charcoal,
-  },
-  sandboxNotice: {
-    backgroundColor: '#FEF3C7',
-    borderColor: '#F59E0B',
-    borderWidth: 1,
-    borderRadius: 10,
-    padding: 10,
-    marginVertical: 12,
-  },
-  sandboxTitle: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: '#92400E',
-    marginBottom: 2,
-  },
-  sandboxSubtitle: {
-    fontSize: 10,
-    color: '#3E2723',
-    lineHeight: 14,
+    fontSize: 12,
+    fontWeight: '700',
+    color: Palette.brandCharcoal,
   },
   paymentLoadingBox: {
-    padding: 24,
+    paddingVertical: 24,
     alignItems: 'center',
-    gap: 8,
   },
   paymentLoadingText: {
     fontSize: 12,
-    color: Colors.charcoal,
+    color: Palette.textSecondary,
+    marginTop: 8,
+    fontWeight: '600',
   },
   paymentErrorBox: {
-    padding: 14,
+    paddingVertical: 14,
     alignItems: 'center',
-    backgroundColor: '#FFF1EF',
-    borderRadius: 10,
-    marginVertical: 10,
   },
   paymentErrorText: {
     fontSize: 12,
-    color: Colors.primaryRed,
-    fontWeight: '700',
-    marginBottom: 8,
+    color: Palette.statusDanger,
     textAlign: 'center',
+    marginBottom: 10,
   },
   retryInitBtn: {
-    backgroundColor: Colors.primaryRed,
-    paddingVertical: 8,
     paddingHorizontal: 16,
-    borderRadius: 8,
+    paddingVertical: 8,
+    backgroundColor: Palette.surfaceCream,
+    borderRadius: Radius.button,
+    borderWidth: 1,
+    borderColor: Palette.borderLight,
+    minHeight: 40,
+    justifyContent: 'center',
   },
   retryInitBtnText: {
-    color: '#FFFFFF',
     fontSize: 12,
     fontWeight: '700',
+    color: Palette.brandCharcoal,
   },
   paymentActionsRow: {
-    gap: 10,
-    marginTop: 6,
+    marginTop: Spacing.md,
+    gap: 8,
   },
   paystackLaunchBtn: {
-    backgroundColor: '#0ba4db',
+    backgroundColor: '#0AA5DB',
     paddingVertical: 14,
-    borderRadius: 24,
-    alignItems: 'center',
-    justifyContent: 'center',
+    borderRadius: Radius.md,
     minHeight: 48,
-    shadowColor: '#0ba4db',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.25,
-    shadowRadius: 5,
-    elevation: 3,
+    justifyContent: 'center',
+    alignItems: 'center',
+    ...Shadows.elevated,
   },
   paystackLaunchBtnText: {
     color: '#FFFFFF',
@@ -2121,77 +2440,51 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
   qaSimulationBox: {
-    backgroundColor: '#FEF3C7',
-    borderColor: '#F59E0B',
-    borderWidth: 1.5,
-    borderRadius: 12,
-    padding: 12,
-    marginTop: 6,
-    marginBottom: 6,
+    backgroundColor: '#FFF4EE',
+    padding: Spacing.md,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    borderColor: Palette.borderBrandRed,
+    marginTop: 8,
   },
   qaTitle: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '800',
-    color: '#92400E',
+    color: Palette.brandCharcoal,
     marginBottom: 2,
   },
   qaSubtitle: {
     fontSize: 10,
-    color: '#78350F',
-    lineHeight: 14,
+    color: Palette.textMuted,
     marginBottom: 8,
   },
   qaSimulateBtn: {
-    backgroundColor: '#D97706',
+    backgroundColor: Palette.chocolateBrown,
     paddingVertical: 10,
-    borderRadius: 8,
-    alignItems: 'center',
+    borderRadius: Radius.md,
+    minHeight: 48,
     justifyContent: 'center',
-    minHeight: 40,
+    alignItems: 'center',
   },
   qaSimulateBtnText: {
     color: '#FFFFFF',
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '800',
   },
   simulateCancelBtn: {
-    backgroundColor: '#F7F2E7',
-    borderWidth: 1,
-    borderColor: '#E8DFD1',
+    backgroundColor: Palette.surfaceCream,
     paddingVertical: 12,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
+    borderRadius: Radius.md,
     minHeight: 48,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: Palette.borderLight,
+    marginTop: 4,
   },
   simulateCancelBtnText: {
-    color: Colors.charcoal,
+    color: Palette.textSecondary,
     fontSize: 13,
-    fontWeight: '600',
-  },
-  ambiguousNoticeBanner: {
-    backgroundColor: '#FFFBEB',
-    borderColor: '#F59E0B',
-    borderWidth: 1.5,
-    borderRadius: 12,
-    padding: 12,
-    marginBottom: 12,
-  },
-  ambiguousNoticeTitle: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: '#B45309',
-    marginBottom: 4,
-  },
-  ambiguousNoticeText: {
-    fontSize: 11,
-    color: '#1F1F1F',
-    lineHeight: 16,
-    marginBottom: 4,
-  },
-  ambiguousNoticeHelp: {
-    fontSize: 10,
-    fontWeight: '600',
-    color: '#92400E',
+    fontWeight: '700',
   },
 });

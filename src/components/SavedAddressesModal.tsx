@@ -21,6 +21,7 @@ import { customerService } from '../domains/customer/customer-service';
 import { deliveryPricingEngine } from '../domains/delivery/delivery-pricing-engine';
 import { locationService, Coordinates } from '../domains/delivery/location-service';
 import { DeliveryLandmark } from '../types/delivery';
+import { AYModalCloseButton } from './common/AYModalCloseButton';
 
 const GUEST_ADDRESSES_STORAGE_KEY = '@aypizza_guest_addresses';
 
@@ -356,7 +357,7 @@ export const SavedAddressesModal: React.FC<SavedAddressesModalProps> = ({
                   : 'Quickly select where to receive your hot pizza'}
               </Text>
             </View>
-            <TouchableOpacity
+            <AYModalCloseButton
               onPress={() => {
                 if (isEditing) {
                   setIsEditing(false);
@@ -364,12 +365,11 @@ export const SavedAddressesModal: React.FC<SavedAddressesModalProps> = ({
                   onClose();
                 }
               }}
-              style={styles.closeBtn}
-              activeOpacity={0.8}
+              variant="neutral"
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            >
-              <Text style={styles.closeBtnText}>✕</Text>
-            </TouchableOpacity>
+              accessibilityLabel="Close addresses"
+              testID="saved-addresses-close-btn"
+            />
           </View>
 
           {isEditing ? (

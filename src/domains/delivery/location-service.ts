@@ -22,6 +22,15 @@ export interface GeocodedAddress {
   formattedAddress?: string;
 }
 
+export type LocationSource = 'fresh' | 'last_known';
+
+export interface AcquiredPosition {
+  coords: Coordinates;
+  source: LocationSource;
+  timestamp?: number;
+  ageSeconds?: number;
+}
+
 export interface LocationAssistResult {
   success: boolean;
   coordinates?: Coordinates;
@@ -30,6 +39,9 @@ export interface LocationAssistResult {
   distanceFromStoreKm?: number;
   isWithinDeliveryRange?: boolean;
   error?: string;
+  source?: LocationSource;
+  isLastKnown?: boolean;
+  ageSeconds?: number;
 }
 
 /**
@@ -79,6 +91,39 @@ export const LANDMARK_COORDINATES: Record<string, Coordinates> = {
   'Ebute Meta': { latitude: 6.4880, longitude: 3.3820 },
   'Oworo': { latitude: 6.5620, longitude: 3.3950 },
 };
+
+/**
+ * Bounded Timeout Configuration for Location Services (in milliseconds)
+ */
+export const GPS_TIMEOUT_MS = 7000; // 7-second fresh GPS timeout
+export const LAST_KNOWN_TIMEOUT_MS = 3000; // 3-second last-known position timeout
+export const MAX_LAST_KNOWN_AGE_MS = 120000; // 120 seconds maximum cached position age
+export const GEOCODE_TIMEOUT_MS = 4000; // 4-second reverse geocode timeout
+
+/**
+ * Executes a promise with a bounded timeout.
+ * If the timeout expires first, the returned promise rejects with the given error message.
+ * Cleans up the timeout timer and suppresses late unhandled rejections from the original promise.
+ */
+export function withTimeout<T>(
+  promise: Promise<T>,
+  ms: number,
+  timeoutErrorMsg: string
+): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new Error(timeoutErrorMsg));
+    }, ms);
+  });
+
+  // Catch late rejection after timeout to prevent unhandled promise rejection warnings
+  promise.catch(() => {});
+
+  return Promise.race([promise, timeoutPromise]).finally(() => {
+    if (timer) clearTimeout(timer);
+  });
+}
 
 export class LocationService {
   /**
@@ -152,17 +197,23 @@ export class LocationService {
   }
 
   /**
-   * Retrieves the current device GPS coordinates.
-   * Returns null if permissions are denied or GPS is disabled.
+   * Retrieves the current device GPS coordinates bounded by a 7-second timeout.
+   * Returns null if permissions are denied, GPS is disabled, or acquisition times out.
    */
-  async getCurrentPosition(): Promise<Coordinates | null> {
+  async getCurrentPosition(timeoutMs = GPS_TIMEOUT_MS): Promise<Coordinates | null> {
     try {
       const isGranted = await this.requestPermission();
       if (!isGranted) return null;
 
-      const location = await Location.getCurrentPositionAsync({
+      const locationPromise = Location.getCurrentPositionAsync({
         accuracy: Location.Accuracy.Balanced,
       });
+
+      const location = await withTimeout(
+        locationPromise,
+        timeoutMs,
+        'GPS acquisition timed out'
+      );
 
       return {
         latitude: location.coords.latitude,
@@ -174,11 +225,141 @@ export class LocationService {
   }
 
   /**
-   * Reverse geocodes GPS coordinates into human-readable address parts.
+   * Attempts to retrieve the last known cached device coordinates.
+   * Enforces a maximum age constraint of 120 seconds and a bounded 3-second timeout.
+   * Rejects stale or unavailable coordinates.
    */
-  async reverseGeocode(coords: Coordinates): Promise<GeocodedAddress | null> {
+  async getLastKnownPosition(
+    maxAgeMs = MAX_LAST_KNOWN_AGE_MS,
+    timeoutMs = LAST_KNOWN_TIMEOUT_MS
+  ): Promise<AcquiredPosition | null> {
     try {
-      const results = await Location.reverseGeocodeAsync(coords);
+      const isGranted = await this.requestPermission();
+      if (!isGranted) return null;
+
+      const lastKnownPromise = Location.getLastKnownPositionAsync({
+        maxAge: maxAgeMs,
+      });
+
+      const location = await withTimeout(
+        lastKnownPromise,
+        timeoutMs,
+        'Last-known location lookup timed out'
+      );
+
+      if (!location || !location.coords) return null;
+
+      const timestamp = location.timestamp || 0;
+      const now = Date.now();
+      const ageMs = now - timestamp;
+
+      // Require a location timestamp no older than 120 seconds
+      if (timestamp <= 0 || ageMs > maxAgeMs || ageMs < -10000) {
+        return null;
+      }
+
+      return {
+        coords: {
+          latitude: location.coords.latitude,
+          longitude: location.coords.longitude,
+        },
+        source: 'last_known',
+        timestamp,
+        ageSeconds: Math.max(0, Math.round(ageMs / 1000)),
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Bounded location acquisition flow:
+   * 1. Checks permissions.
+   * 2. Attempts fresh GPS bounded by a 7-second timeout.
+   * 3. If fresh GPS fails or times out, attempts last-known position (bounded by 3s, max 120s old).
+   * 4. Clearly distinguishes fresh GPS from last-known fallback.
+   * 5. If both fail or are stale, returns a clear error.
+   */
+  async acquirePosition(options?: {
+    gpsTimeoutMs?: number;
+    lastKnownTimeoutMs?: number;
+    maxLastKnownAgeMs?: number;
+  }): Promise<{ position: AcquiredPosition | null; error?: string }> {
+    const isGranted = await this.requestPermission();
+    if (!isGranted) {
+      return {
+        position: null,
+        error: 'Location permission was denied. You can select your landmark manually or grant permission in settings.',
+      };
+    }
+
+    const gpsTimeout = options?.gpsTimeoutMs ?? GPS_TIMEOUT_MS;
+    const lastKnownTimeout = options?.lastKnownTimeoutMs ?? LAST_KNOWN_TIMEOUT_MS;
+    const maxAge = options?.maxLastKnownAgeMs ?? MAX_LAST_KNOWN_AGE_MS;
+
+    let freshTimedOutOrFailed = false;
+
+    // 1. Attempt fresh GPS
+    try {
+      const locationPromise = Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.Balanced,
+      });
+      const location = await withTimeout(
+        locationPromise,
+        gpsTimeout,
+        'GPS acquisition timed out'
+      );
+
+      if (location && location.coords) {
+        return {
+          position: {
+            coords: {
+              latitude: location.coords.latitude,
+              longitude: location.coords.longitude,
+            },
+            source: 'fresh',
+            timestamp: location.timestamp,
+            ageSeconds: 0,
+          },
+        };
+      }
+    } catch {
+      freshTimedOutOrFailed = true;
+    }
+
+    // 2. Fallback to last known position
+    try {
+      const fallback = await this.getLastKnownPosition(maxAge, lastKnownTimeout);
+      if (fallback) {
+        return { position: fallback };
+      }
+    } catch {
+      // Fallback failed or timed out
+    }
+
+    const errorMsg = freshTimedOutOrFailed
+      ? 'GPS location timed out and no recent cached location was found (within 120s). Please select your landmark manually below.'
+      : 'Could not determine GPS coordinates. Please select your landmark manually below.';
+
+    return {
+      position: null,
+      error: errorMsg,
+    };
+  }
+
+  /**
+   * Reverse geocodes GPS coordinates into human-readable address parts bounded by a 4-second timeout.
+   */
+  async reverseGeocode(
+    coords: Coordinates,
+    timeoutMs = GEOCODE_TIMEOUT_MS
+  ): Promise<GeocodedAddress | null> {
+    try {
+      const results = await withTimeout(
+        Location.reverseGeocodeAsync(coords),
+        timeoutMs,
+        'Reverse geocoding timed out'
+      );
       if (!results || results.length === 0) return null;
 
       const item = results[0];
@@ -247,32 +428,50 @@ export class LocationService {
 
   /**
    * Executes full location assistance:
-   * 1. Acquires device coordinates.
-   * 2. Reverse geocodes to get street/district.
+   * 1. Acquires device coordinates (fresh GPS with 7s timeout, fallback to <=120s recent position).
+   * 2. Reverse geocodes to get street/district with a 4s timeout.
    * 3. Calculates distance from AY Pizza kitchen.
-   * 4. Suggests the best-matching landmark.
+   * 4. Suggests the best-matching landmark (resilient to reverse geocoding timeouts/failures).
    * 5. Checks if inside service radius.
    */
   async assistAddressSelection(
     landmarks: DeliveryLandmark[],
-    maxRadiusKm: number = DEFAULT_MAX_DELIVERY_RADIUS_KM
+    maxRadiusKm: number = DEFAULT_MAX_DELIVERY_RADIUS_KM,
+    options?: {
+      gpsTimeoutMs?: number;
+      lastKnownTimeoutMs?: number;
+      maxLastKnownAgeMs?: number;
+      geocodeTimeoutMs?: number;
+    }
   ): Promise<LocationAssistResult> {
-    const coords = await this.getCurrentPosition();
-    if (!coords) {
+    const { position, error } = await this.acquirePosition({
+      gpsTimeoutMs: options?.gpsTimeoutMs,
+      lastKnownTimeoutMs: options?.lastKnownTimeoutMs,
+      maxLastKnownAgeMs: options?.maxLastKnownAgeMs,
+    });
+
+    if (!position) {
       return {
         success: false,
-        error: 'Location access unavailable or permission not granted. You can still enter your address manually.',
+        error: error || 'Location access unavailable or permission not granted. You can still enter your address manually.',
       };
     }
 
+    const coords = position.coords;
     const distanceFromStore = this.calculateDistanceKm(coords, STORE_COORDINATES);
     const isWithinRange = distanceFromStore <= maxRadiusKm;
-    const geocoded = await this.reverseGeocode(coords);
+    const geocoded = await this.reverseGeocode(
+      coords,
+      options?.geocodeTimeoutMs ?? GEOCODE_TIMEOUT_MS
+    );
     const nearest = this.findNearestLandmark(coords, landmarks);
 
     return {
       success: true,
       coordinates: coords,
+      source: position.source,
+      isLastKnown: position.source === 'last_known',
+      ageSeconds: position.ageSeconds,
       geocoded: geocoded || undefined,
       suggestedLandmark: nearest?.landmark,
       distanceFromStoreKm: distanceFromStore,

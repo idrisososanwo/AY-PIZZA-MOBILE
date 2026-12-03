@@ -10,6 +10,7 @@ import {
   RefreshControl,
 } from 'react-native';
 import { Colors } from '../constants/colors';
+import { Palette, Radius, Shadows, Spacing } from '../theme';
 import { GuestReceiptStore, GuestReceiptRecord } from '../domains/order/guest-receipt-store';
 import { Order, OrderStatus } from '../types/order';
 import { orderService } from '../domains/order/order-service';
@@ -639,37 +640,43 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: Colors.warmCream,
+    backgroundColor: Palette.canvasCream,
   },
   tabSelector: {
     flexDirection: 'row',
-    backgroundColor: '#FFFFFF',
-    padding: 8,
+    backgroundColor: Palette.cardWhite,
+    padding: Spacing.sm,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(39, 33, 31, 0.08)',
+    borderBottomColor: Palette.borderLight,
+    gap: 6,
   },
   segmentBtn: {
     flex: 1,
     paddingVertical: 10,
     alignItems: 'center',
-    borderRadius: 8,
+    borderRadius: Radius.button,
     minHeight: 44,
     justifyContent: 'center',
+    backgroundColor: Palette.surfaceCream,
+    borderWidth: 1,
+    borderColor: Palette.borderLight,
   },
   segmentBtnActive: {
-    backgroundColor: Colors.primaryRed,
+    backgroundColor: Palette.primaryRed,
+    borderColor: Palette.primaryRed,
+    ...Shadows.subtle,
   },
   segmentText: {
     fontSize: 13,
     fontWeight: '700',
-    color: Colors.charcoal,
+    color: Palette.brandCharcoal,
   },
   segmentTextActive: {
     color: '#FFFFFF',
     fontWeight: '800',
   },
   scrollContent: {
-    padding: 16,
+    padding: Spacing.lg,
     paddingBottom: 40,
   },
   loadingContainer: {
@@ -679,7 +686,7 @@ const styles = StyleSheet.create({
   },
   loadingText: {
     marginTop: 12,
-    color: Colors.charcoal,
+    color: Palette.brandCharcoal,
     fontSize: 14,
     fontWeight: '600',
   },
@@ -687,7 +694,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 60,
-    paddingHorizontal: 24,
+    paddingHorizontal: Spacing.xxl,
   },
   emptyIcon: {
     fontSize: 48,
@@ -696,23 +703,25 @@ const styles = StyleSheet.create({
   emptyTitle: {
     fontSize: 18,
     fontWeight: '800',
-    color: Colors.charcoal,
+    color: Palette.brandCharcoal,
     marginBottom: 8,
   },
   emptySubtitle: {
     fontSize: 13,
-    color: Colors.textSecondary,
+    color: Palette.textSecondary,
     textAlign: 'center',
     lineHeight: 18,
     marginBottom: 20,
   },
   exploreBtn: {
-    backgroundColor: Colors.primaryRed,
+    backgroundColor: Palette.primaryRed,
     paddingHorizontal: 20,
     paddingVertical: 12,
-    borderRadius: 12,
+    borderRadius: Radius.md,
     minHeight: 44,
     justifyContent: 'center',
+    alignItems: 'center',
+    ...Shadows.elevated,
   },
   exploreBtnText: {
     color: '#FFFFFF',
@@ -720,12 +729,13 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
   orderCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    padding: 16,
-    marginBottom: 14,
+    backgroundColor: Palette.cardWhite,
+    borderRadius: Radius.lg,
+    padding: Spacing.lg,
+    marginBottom: Spacing.md,
     borderWidth: 1,
-    borderColor: 'rgba(39, 33, 31, 0.08)',
+    borderColor: Palette.borderLight,
+    ...Shadows.card,
   },
   orderHeaderRow: {
     flexDirection: 'row',
@@ -735,18 +745,19 @@ const styles = StyleSheet.create({
   },
   orderNumberText: {
     fontSize: 15,
-    fontWeight: '800',
-    color: Colors.charcoal,
+    fontWeight: '900',
+    color: Palette.brandCharcoal,
   },
   orderDateText: {
     fontSize: 11,
-    color: Colors.textMuted,
+    color: Palette.textMuted,
     marginTop: 2,
+    fontWeight: '500',
   },
   statusBadge: {
     paddingHorizontal: 10,
     paddingVertical: 4,
-    borderRadius: 8,
+    borderRadius: Radius.xs,
   },
   statusBadgeText: {
     fontSize: 11,
@@ -754,7 +765,7 @@ const styles = StyleSheet.create({
   },
   orderBody: {
     borderTopWidth: 1,
-    borderTopColor: 'rgba(39, 33, 31, 0.06)',
+    borderTopColor: Palette.borderSubtle,
     paddingTop: 10,
   },
   itemsSummaryBox: {
@@ -762,7 +773,7 @@ const styles = StyleSheet.create({
   },
   itemLine: {
     fontSize: 13,
-    color: Colors.charcoal,
+    color: Palette.brandCharcoal,
     fontWeight: '600',
     marginBottom: 3,
   },
@@ -773,17 +784,17 @@ const styles = StyleSheet.create({
     marginTop: 6,
     paddingTop: 6,
     borderTopWidth: 1,
-    borderTopColor: 'rgba(39, 33, 31, 0.06)',
+    borderTopColor: Palette.borderSubtle,
   },
   fulfillmentText: {
     fontSize: 12,
-    color: Colors.textSecondary,
+    color: Palette.textSecondary,
     flex: 1,
   },
   totalPriceText: {
     fontSize: 16,
     fontWeight: '900',
-    color: Colors.primaryRed,
+    color: Palette.primaryRed,
   },
   paymentStatusRow: {
     flexDirection: 'row',
@@ -792,26 +803,26 @@ const styles = StyleSheet.create({
   },
   paymentStatusLabel: {
     fontSize: 11,
-    color: Colors.textMuted,
+    color: Palette.textMuted,
     marginRight: 6,
     fontWeight: '600',
   },
   paymentStatusValue: {
     fontSize: 12,
-    color: Colors.charcoal,
+    color: Palette.brandCharcoal,
     fontWeight: '700',
   },
   cancelledCallout: {
     backgroundColor: '#FEF2F2',
     padding: 10,
-    borderRadius: 8,
+    borderRadius: Radius.sm,
     marginTop: 8,
     borderLeftWidth: 3,
-    borderLeftColor: Colors.primaryRed,
+    borderLeftColor: Palette.primaryRed,
   },
   cancelledReasonText: {
     fontSize: 11,
-    color: Colors.primaryRed,
+    color: Palette.primaryRed,
     fontWeight: '700',
   },
   cancelledRefundText: {
@@ -822,7 +833,7 @@ const styles = StyleSheet.create({
   },
   loadingOrderNotice: {
     fontSize: 12,
-    color: Colors.textMuted,
+    color: Palette.textMuted,
     fontStyle: 'italic',
   },
   orderFooterActions: {
@@ -834,12 +845,13 @@ const styles = StyleSheet.create({
   },
   trackLiveBtn: {
     flex: 1,
-    backgroundColor: Colors.primaryRed,
+    backgroundColor: Palette.primaryRed,
     paddingVertical: 10,
     minHeight: 44,
     justifyContent: 'center',
-    borderRadius: 10,
+    borderRadius: Radius.button,
     alignItems: 'center',
+    ...Shadows.subtle,
   },
   trackLiveBtnText: {
     color: '#FFFFFF',
@@ -848,31 +860,33 @@ const styles = StyleSheet.create({
   },
   reorderBtn: {
     flex: 1,
-    backgroundColor: Colors.warmCream,
+    backgroundColor: Palette.surfaceCream,
     paddingVertical: 10,
     minHeight: 44,
     justifyContent: 'center',
-    borderRadius: 10,
+    borderRadius: Radius.button,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: Colors.primaryRed,
+    borderColor: Palette.primaryRed,
   },
   reorderBtnText: {
-    color: Colors.primaryRed,
+    color: Palette.primaryRed,
     fontSize: 13,
     fontWeight: '800',
   },
   detailsBtn: {
-    backgroundColor: Colors.warmCream,
+    backgroundColor: Palette.surfaceCream,
     paddingVertical: 10,
     paddingHorizontal: 14,
     minHeight: 44,
     justifyContent: 'center',
     alignItems: 'center',
-    borderRadius: 10,
+    borderRadius: Radius.button,
+    borderWidth: 1,
+    borderColor: Palette.borderLight,
   },
   detailsBtnText: {
-    color: Colors.charcoal,
+    color: Palette.brandCharcoal,
     fontSize: 12,
     fontWeight: '700',
   },
@@ -880,7 +894,7 @@ const styles = StyleSheet.create({
     marginTop: 8,
     paddingVertical: 10,
     minHeight: 44,
-    borderRadius: 10,
+    borderRadius: Radius.button,
     borderWidth: 1,
     borderColor: '#FCA5A5',
     backgroundColor: '#FEF2F2',

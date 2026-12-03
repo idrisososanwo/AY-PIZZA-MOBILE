@@ -12,6 +12,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors } from '../constants/colors';
 import { Brand } from '../constants/brand';
+import { AYModalCloseButton } from './common/AYModalCloseButton';
 
 interface SupportModalProps {
   visible: boolean;
@@ -119,14 +120,13 @@ export const SupportModal: React.FC<SupportModalProps> = ({
               <Text style={styles.title}>Customer Support & FAQs 💬</Text>
               <Text style={styles.subtitle}>Direct assistance for UNILAG campus orders</Text>
             </View>
-            <TouchableOpacity
+            <AYModalCloseButton
               onPress={onClose}
-              style={styles.closeBtn}
-              activeOpacity={0.8}
+              variant="neutral"
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            >
-              <Text style={styles.closeBtnText}>✕</Text>
-            </TouchableOpacity>
+              accessibilityLabel="Close support"
+              testID="support-close-btn"
+            />
           </View>
 
           <ScrollView
