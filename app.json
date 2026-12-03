@@ -2,7 +2,7 @@
   "expo": {
     "name": "AY Pizza",
     "slug": "ay-pizza",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -13,6 +13,7 @@
     },
     "android": {
       "package": "ng.aypizza.app",
+      "versionCode": 2,
       "softwareKeyboardLayoutMode": "pan",
       "adaptiveIcon": {
         "backgroundColor": "#B91C1C",
@@ -33,6 +34,7 @@
       "expo-status-bar",
       "expo-secure-store",
       "expo-notifications",
+      "expo-sharing",
       [
         "expo-location",
         {
@@ -63,7 +65,7 @@
     },
     "owner": "shinobi04",
     "runtimeVersion": {
-      "policy": "appVersion"
+      "policy": "fingerprint"
     },
     "updates": {
       "url": "https://u.expo.dev/a0aaa783-3f92-4b05-b32f-e44ccc7bfd38"

@@ -35,6 +35,75 @@ jest.mock('expo-notifications', () => ({
   AndroidImportance: { MAX: 5 },
 }));
 
+// Mock for expo-print
+jest.mock('expo-print', () => ({
+  printToFileAsync: jest.fn(async ({ base64 }) => ({
+    uri: 'file:///mock-unscoped-host-cache/Print/print-temp.pdf',
+    numberOfPages: 1,
+    ...(base64 ? { base64: 'JVBERi0xLjQgbW9jayBwZGYgY29udGVudA==' } : {}),
+  })),
+  printAsync: jest.fn(async () => {}),
+}));
+
+// Mock for expo-sharing
+jest.mock('expo-sharing', () => ({
+  isAvailableAsync: jest.fn(async () => true),
+  shareAsync: jest.fn(async () => {}),
+}));
+
+// Mock for expo-clipboard
+jest.mock('expo-clipboard', () => ({
+  setStringAsync: jest.fn(async () => true),
+  getStringAsync: jest.fn(async () => ''),
+}));
+
+// Mock for expo-file-system (Expo SDK 58 File & Paths API)
+const mockFileCreate = jest.fn();
+const mockFileWrite = jest.fn(async () => {});
+const mockFileDelete = jest.fn();
+
+jest.mock('expo-file-system', () => {
+  const cacheDirectory = { uri: 'file:///mock-scoped-cache/' };
+  const documentDirectory = { uri: 'file:///mock-scoped-documents/' };
+
+  const MockFile = jest.fn().mockImplementation((...uris) => {
+    const joined = uris
+      .map((part) => (typeof part === 'string' ? part : part?.uri || ''))
+      .reduce((acc, part) => {
+        if (!acc) return part;
+        return `${acc.replace(/\/+$/, '')}/${part.replace(/^\/+/, '')}`;
+      }, '');
+
+    return {
+      uri: joined,
+      exists: true,
+      create: mockFileCreate,
+      write: mockFileWrite,
+      delete: mockFileDelete,
+    };
+  });
+
+  return {
+    Paths: {
+      cache: cacheDirectory,
+      document: documentDirectory,
+    },
+    File: MockFile,
+    Directory: jest.fn((...uris) => ({
+      uri: uris.map((part) => (typeof part === 'string' ? part : part?.uri || '')).join('/'),
+    })),
+    EncodingType: {
+      UTF8: 'utf8',
+      Base64: 'base64',
+    },
+    __mockFileMethods: {
+      create: mockFileCreate,
+      write: mockFileWrite,
+      delete: mockFileDelete,
+    },
+  };
+});
+
 // Mock for expo-splash-screen
 jest.mock('expo-splash-screen', () => ({
   preventAutoHideAsync: jest.fn(async () => true),
@@ -44,6 +113,18 @@ jest.mock('expo-splash-screen', () => ({
 // Mock for expo-device
 jest.mock('expo-device', () => ({
   isDevice: true,
+}));
+
+// Mock for expo-constants
+jest.mock('expo-constants', () => ({
+  expoConfig: {
+    extra: {},
+  },
+}));
+
+// Mock for expo-status-bar
+jest.mock('expo-status-bar', () => ({
+  StatusBar: () => null,
 }));
 
 // Mock for react-native-safe-area-context
@@ -78,6 +159,11 @@ jest.mock('react-native', () => ({
     addEventListener: jest.fn(() => ({ remove: jest.fn() })),
     removeEventListener: jest.fn(),
     exitApp: jest.fn(),
+  },
+  AppState: {
+    currentState: 'active',
+    addEventListener: jest.fn(() => ({ remove: jest.fn() })),
+    removeEventListener: jest.fn(),
   },
   useWindowDimensions: () => ({ width: 390, height: 844 }),
   Animated: {
@@ -124,6 +210,9 @@ jest.mock('react-native', () => ({
   Alert: {
     alert: jest.fn(),
   },
+  Share: {
+    share: jest.fn(async () => ({ action: 'sharedAction', activityType: undefined })),
+  },
   Linking: {
     openURL: jest.fn(async () => true),
     canOpenURL: jest.fn(async () => true),
@@ -132,6 +221,17 @@ jest.mock('react-native', () => ({
   Keyboard: {
     dismiss: jest.fn(),
   },
+  PanResponder: {
+    create: (config) => ({
+      panHandlers: {
+        onStartShouldSetResponder: config.onStartShouldSetPanResponder || (() => false),
+        onMoveShouldSetResponder: config.onMoveShouldSetPanResponder || (() => false),
+        onResponderRelease: config.onPanResponderRelease || (() => {}),
+        onResponderTerminationRequest: config.onPanResponderTerminationRequest || (() => true),
+        onResponderTerminate: config.onPanResponderTerminate || (() => {}),
+      },
+    }),
+  },
 }));
 
 // Mock for expo-location
@@ -139,6 +239,18 @@ jest.mock('expo-location', () => ({
   requestForegroundPermissionsAsync: jest.fn(async () => ({ status: 'granted', granted: true })),
   getForegroundPermissionsAsync: jest.fn(async () => ({ status: 'granted', granted: true })),
   getCurrentPositionAsync: jest.fn(async () => ({
+    coords: {
+      latitude: 6.5186,
+      longitude: 3.3983,
+      altitude: 0,
+      accuracy: 10,
+      altitudeAccuracy: 10,
+      heading: 0,
+      speed: 0,
+    },
+    timestamp: Date.now(),
+  })),
+  getLastKnownPositionAsync: jest.fn(async () => ({
     coords: {
       latitude: 6.5186,
       longitude: 3.3983,
@@ -210,5 +322,27 @@ jest.mock('react-native-svg', () => {
   };
 });
 
-
+// Mock for react-native-webview (Expo SDK 58 / v14.0.1)
+jest.mock('react-native-webview', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const React = require('react');
+  const MockWebView = React.forwardRef((props, ref) => {
+    if (ref && typeof ref === 'object') {
+      ref.current = {
+        reload: jest.fn(),
+        goBack: jest.fn(),
+        goForward: jest.fn(),
+        injectJavaScript: jest.fn(),
+        stopLoading: jest.fn(),
+      };
+    }
+    return React.createElement('WebView', props, props ? props.children : null);
+  });
+  MockWebView.displayName = 'WebView';
+  return {
+    __esModule: true,
+    default: MockWebView,
+    WebView: MockWebView,
+  };
+});
 

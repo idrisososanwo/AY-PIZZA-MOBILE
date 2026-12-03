@@ -15,9 +15,23 @@
       "android": {
         "buildType": "apk"
       },
-      "channel": "staging",
+      "channel": "customer-staging",
       "env": {
-        "EXPO_PUBLIC_APP_ENV": "staging"
+        "EXPO_PUBLIC_APP_ENV": "staging",
+        "APP_VARIANT": "customer",
+        "EXPO_PUBLIC_APP_VARIANT": "customer"
+      }
+    },
+    "preview-ops": {
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "channel": "ops-staging",
+      "env": {
+        "EXPO_PUBLIC_APP_ENV": "staging",
+        "APP_VARIANT": "ops",
+        "EXPO_PUBLIC_APP_VARIANT": "ops"
       }
     },
     "production": {
