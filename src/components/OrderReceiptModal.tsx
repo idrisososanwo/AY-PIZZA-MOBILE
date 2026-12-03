@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useRef } from 'react';
 import {
   Modal,
   View,
@@ -7,15 +7,15 @@ import {
   TouchableOpacity,
   ScrollView,
   Image,
-  Share,
-  Alert,
+  ActivityIndicator,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors } from '../constants/colors';
-import { Shadows } from '../constants/theme';
+import { Shadows, Radius } from '../constants/theme';
 import { Brand } from '../constants/brand';
 import { CartItem } from '../domains/cart/cart-types';
 import { OrderItem, OrderStatus } from '../types/order';
+import { shareReceipt } from '../domains/receipt/receipt-pdf-service';
 
 // Approved Master Concept 3 Brand Monogram Asset
 const BrandLogo = require('../../assets/brand-logo.png');
@@ -189,12 +189,21 @@ export const OrderReceiptModal: React.FC<OrderReceiptModalProps> = ({
       minute: '2-digit',
     })}`;
 
+  const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
+  const isGeneratingRef = useRef(false);
+
   const handleShare = async () => {
+    if (isGeneratingRef.current) return;
+    isGeneratingRef.current = true;
+    setIsGeneratingPdf(true);
+
     try {
-      const message = buildSanitizedReceiptText({
+      await shareReceipt({
         orderNumber,
-        orderDate: formattedDate,
-        customerName,
+        paymentReference,
+        paymentStatus: resolvedPaymentStatus,
+        orderStatus,
+        customerName: customerName || 'Valued Customer',
         fulfillmentType,
         landmarkName,
         deliveryAddress,
@@ -203,15 +212,16 @@ export const OrderReceiptModal: React.FC<OrderReceiptModalProps> = ({
         deliveryFee,
         discountAmount,
         total,
-        paymentStatus: resolvedPaymentStatus,
+        orderDate: formattedDate,
+        acceptedAt,
+        preparedAt,
+        readyAt,
+        inTransitAt,
+        completedAt,
       });
-
-      await Share.share({
-        title: `AY Pizza Receipt #${orderNumber}`,
-        message,
-      });
-    } catch {
-      Alert.alert('Notice', 'Unable to open share dialogue on this device.');
+    } finally {
+      setIsGeneratingPdf(false);
+      isGeneratingRef.current = false;
     }
   };
 
@@ -446,11 +456,22 @@ export const OrderReceiptModal: React.FC<OrderReceiptModalProps> = ({
 
           {/* Action Buttons */}
           <TouchableOpacity
-            style={[styles.actionBtn, styles.shareBtn]}
+            style={[styles.actionBtn, styles.shareBtn, isGeneratingPdf && styles.btnDisabled]}
             onPress={handleShare}
+            disabled={isGeneratingPdf}
             activeOpacity={0.85}
+            accessibilityRole="button"
+            accessibilityLabel="Share digital receipt"
+            testID="receipt-share-btn"
           >
-            <Text style={styles.shareBtnText}>Share Digital Receipt 📤</Text>
+            {isGeneratingPdf ? (
+              <View style={styles.shareLoadingRow}>
+                <ActivityIndicator size="small" color={Colors.primaryRed} style={{ marginRight: 8 }} />
+                <Text style={styles.shareBtnText}>Generating PDF... ⏳</Text>
+              </View>
+            ) : (
+              <Text style={styles.shareBtnText}>Share Digital Receipt (PDF) 📤</Text>
+            )}
           </TouchableOpacity>
 
           {isOrderActive && onTrackOrder && (
@@ -694,7 +715,7 @@ const styles = StyleSheet.create({
   actionBtn: {
     minHeight: 48,
     paddingVertical: 14,
-    borderRadius: 14,
+    borderRadius: Radius.md,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 10,
@@ -703,6 +724,14 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderWidth: 1.5,
     borderColor: Colors.primaryRed,
+  },
+  btnDisabled: {
+    opacity: 0.6,
+  },
+  shareLoadingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   shareBtnText: {
     color: Colors.primaryRed,
