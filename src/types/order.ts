@@ -17,6 +17,8 @@ export type OrderStatus =
   | 'CANCELLED'
   | 'REFUNDED';
 
+export type DeliveryVerificationCodeStatus = 'ACTIVE' | 'VERIFIED' | 'EXPIRED' | 'REVOKED';
+
 export interface SelectedCustomization {
   optionId: string;
   optionName: string;
@@ -88,6 +90,10 @@ export interface Order {
   assignedRiderId?: string | null;
   version?: number;
   refundStatus?: 'NOT_APPLICABLE' | 'REFUND_REQUIRED' | 'REFUND_PENDING' | 'REFUNDED' | 'REFUND_FAILED';
+  deliveryVerificationCode?: string | null;
+  deliveryCodeStatus?: DeliveryVerificationCodeStatus | null;
+  deliveryCodeExpiresAt?: string | null;
+  deliveryVerifiedAt?: string | null;
   items?: OrderItem[];
   events?: OrderStatusEvent[];
   createdAt: string;

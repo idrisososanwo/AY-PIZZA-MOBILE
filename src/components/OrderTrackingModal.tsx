@@ -32,21 +32,30 @@ import {
   Linking,
   Share,
   Alert,
+  Image,
 } from 'react-native';
+import * as Clipboard from 'expo-clipboard';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors } from '../constants/colors';
 import { Brand } from '../constants/brand';
 import { OrderStatus, Order } from '../types/order';
+import { isPaidOrderStatus } from '../domains/order/order-status';
 import { orderTrackingService, TrackingState } from '../domains/order/order-tracking-service';
 import { orderService } from '../domains/order/order-service';
 import { notificationService, NotificationPermissionState } from '../domains/notifications/notification-service';
 import { CancelOrderConfirmationModal } from './CancelOrderConfirmationModal';
+import { AYModalCloseButton } from './common/AYModalCloseButton';
+import { shareReceipt } from '../domains/receipt/receipt-pdf-service';
+
+// Approved Master Concept 3 Brand Monogram Asset
+const BrandLogo = require('../../assets/brand-logo.png');
 
 interface OrderTrackingModalProps {
   visible: boolean;
   orderId: string;
   receiptToken: string;
   onClose: () => void;
+  initialShowReceipt?: boolean;
 }
 
 interface MilestoneStep {
@@ -173,6 +182,7 @@ export const OrderTrackingModal: React.FC<OrderTrackingModalProps> = ({
   orderId,
   receiptToken,
   onClose,
+  initialShowReceipt = false,
 }) => {
   const insets = useSafeAreaInsets();
   const [trackingState, setTrackingState] = useState<TrackingState>({
@@ -182,6 +192,7 @@ export const OrderTrackingModal: React.FC<OrderTrackingModalProps> = ({
     error: null,
   });
 
+  const [isReceiptExpanded, setIsReceiptExpanded] = useState(Boolean(initialShowReceipt));
   const [retryKey, setRetryKey] = useState(0);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [permissionState, setPermissionState] = useState<NotificationPermissionState>('undetermined');
@@ -189,6 +200,18 @@ export const OrderTrackingModal: React.FC<OrderTrackingModalProps> = ({
   const [notifMessage, setNotifMessage] = useState<string | null>(null);
   const [cancelModalVisible, setCancelModalVisible] = useState(false);
   const [isCancellingOrder, setIsCancellingOrder] = useState(false);
+  const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
+  const [codeCopied, setCodeCopied] = useState(false);
+  const isGeneratingRef = React.useRef(false);
+  const copyFeedbackTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyFeedbackTimerRef.current) {
+        clearTimeout(copyFeedbackTimerRef.current);
+      }
+    };
+  }, []);
 
   // Initialize and track order
   useEffect(() => {
@@ -273,6 +296,33 @@ export const OrderTrackingModal: React.FC<OrderTrackingModalProps> = ({
     });
   };
 
+  const order = trackingState.order;
+  const isDelivery = order?.fulfillmentType === 'delivery';
+  const milestones = isDelivery ? DELIVERY_MILESTONES : PICKUP_MILESTONES;
+
+  const isCancelled = order?.status === 'CANCELLED' || order?.status === 'REFUNDED';
+  const isCompleted = order?.status === 'DELIVERED';
+  const isPaidOrder = isPaidOrderStatus(order?.status);
+  const isSupportedVerificationFulfillment =
+    order?.fulfillmentType === 'delivery' || order?.fulfillmentType === 'pickup';
+  const showActiveDeliveryCode = Boolean(
+    isSupportedVerificationFulfillment &&
+      !isCancelled &&
+      !isCompleted &&
+      isPaidOrder &&
+      order?.deliveryVerificationCode &&
+      order?.deliveryCodeStatus !== 'REVOKED' &&
+      order?.deliveryCodeStatus !== 'EXPIRED'
+  );
+  const showVerifiedDeliveryBadge = Boolean(
+    isSupportedVerificationFulfillment &&
+      !isCancelled &&
+      (isCompleted || order?.deliveryCodeStatus === 'VERIFIED')
+  );
+  const isOrderAcceptedByKitchen = !!(order && ['ACCEPTED', 'PREPARING', 'READY_FOR_PICKUP', 'IN_TRANSIT'].includes(order.status));
+  // Cancellation eligibility: strictly pre-kitchen acceptance while order is CONFIRMED
+  const canCustomerCancel = order?.status === 'CONFIRMED';
+
   const handleShareOrder = async () => {
     if (!order) return;
     try {
@@ -284,6 +334,62 @@ export const OrderTrackingModal: React.FC<OrderTrackingModalProps> = ({
       // User dismissed
     }
   };
+
+  const handleShareReceipt = async () => {
+    if (!order || isGeneratingRef.current) return;
+    isGeneratingRef.current = true;
+    setIsGeneratingPdf(true);
+    try {
+      await shareReceipt({
+        orderNumber: order.orderNumber,
+        paymentReference: order.paymentReference,
+        orderStatus: order.status,
+        customerName: order.guestName || 'Valued Customer',
+        customerPhone: order.guestPhone,
+        fulfillmentType: order.fulfillmentType,
+        landmarkName: order.landmarkName,
+        deliveryAddress: order.deliveryAddress,
+        deliveryNotes: order.deliveryNotes,
+        items: order.items || [],
+        subtotal: order.subtotal,
+        deliveryFee: order.deliveryFee,
+        discountAmount: order.discountAmount,
+        total: order.total,
+        orderDate: order.createdAt,
+        acceptedAt: order.acceptedAt,
+        preparedAt: order.preparedAt,
+        readyAt: order.readyAt,
+        inTransitAt: order.inTransitAt,
+        completedAt: order.completedAt,
+      });
+    } finally {
+      isGeneratingRef.current = false;
+      setIsGeneratingPdf(false);
+    }
+  };
+
+  const handleCopyDeliveryCode = useCallback(async () => {
+    const code = trackingState.order?.deliveryVerificationCode;
+    if (!code) return;
+    try {
+      await Clipboard.setStringAsync(code, {
+        android: { isSensitive: true },
+      });
+      setCodeCopied(true);
+      if (copyFeedbackTimerRef.current) {
+        clearTimeout(copyFeedbackTimerRef.current);
+      }
+      copyFeedbackTimerRef.current = setTimeout(() => {
+        setCodeCopied(false);
+      }, 2500);
+    } catch {
+      const codeTitle =
+        trackingState.order?.fulfillmentType === 'pickup'
+          ? 'Pickup Verification Code'
+          : 'Delivery Verification Code';
+      Alert.alert(codeTitle, `Your verification code is ${code}`);
+    }
+  }, [trackingState.order?.deliveryVerificationCode, trackingState.order?.fulfillmentType]);
 
   const handleCancelOrder = async (reason: string) => {
     if (!orderId) return;
@@ -307,16 +413,6 @@ export const OrderTrackingModal: React.FC<OrderTrackingModalProps> = ({
       setIsCancellingOrder(false);
     }
   };
-
-  const order = trackingState.order;
-  const isDelivery = order?.fulfillmentType === 'delivery';
-  const milestones = isDelivery ? DELIVERY_MILESTONES : PICKUP_MILESTONES;
-
-  const isCancelled = order?.status === 'CANCELLED' || order?.status === 'REFUNDED';
-  const isCompleted = order?.status === 'DELIVERED';
-  const isOrderAcceptedByKitchen = !!(order && ['ACCEPTED', 'PREPARING', 'READY_FOR_PICKUP', 'IN_TRANSIT'].includes(order.status));
-  // Cancellation eligibility: strictly pre-kitchen acceptance while order is CONFIRMED
-  const canCustomerCancel = order?.status === 'CONFIRMED';
 
   // Resolve active milestone index safely
   const getMilestoneIndex = (status?: OrderStatus): number => {
@@ -413,7 +509,7 @@ export const OrderTrackingModal: React.FC<OrderTrackingModalProps> = ({
               badgeBg: '#DCFCE7',
               badgeColor: '#166534',
               title: 'Hot & Ready for Collection! 🏬',
-              desc: 'Ready at AY Pizza Stand (opposite King Jaja Hall). Present your order number.',
+              desc: 'Ready at AY Pizza Stand (opposite King Jaja Hall). Present your order number and pickup verification code.',
               emoji: '🏬',
             };
       case 'IN_TRANSIT':
@@ -497,14 +593,12 @@ export const OrderTrackingModal: React.FC<OrderTrackingModalProps> = ({
             </TouchableOpacity>
 
             {/* Modal Close Action Button */}
-            <TouchableOpacity
-              style={styles.headerActionBtn}
+            <AYModalCloseButton
               onPress={onClose}
-              activeOpacity={0.8}
+              variant="neutral"
               accessibilityLabel="Close tracking view"
-            >
-              <Text style={styles.headerCloseText}>✕</Text>
-            </TouchableOpacity>
+              testID="tracking-close-btn"
+            />
           </View>
         </View>
 
@@ -588,6 +682,76 @@ export const OrderTrackingModal: React.FC<OrderTrackingModalProps> = ({
                     </Text>
                   </View>
                 )}
+              </View>
+            )}
+
+            {/* HANDOVER / COLLECTION VERIFICATION CODE CARD (Paid active delivery & pickup orders) */}
+            {showActiveDeliveryCode && order.deliveryVerificationCode && (
+              <View style={styles.deliveryCodeCard} testID="delivery-verification-code-card">
+                <View style={styles.deliveryCodeHeaderRow}>
+                  <Text style={styles.deliveryCodeLabel}>
+                    {isDelivery ? 'DELIVERY VERIFICATION CODE' : 'PICKUP VERIFICATION CODE'}
+                  </Text>
+                  <View style={styles.deliveryCodePill}>
+                    <Text style={styles.deliveryCodePillText}>
+                      {isDelivery ? 'HANDOVER' : 'COLLECTION'}
+                    </Text>
+                  </View>
+                </View>
+
+                <View style={styles.deliveryCodeBodyRow}>
+                  <Text
+                    style={styles.deliveryCodeDigits}
+                    selectable
+                    accessibilityLabel={`${
+                      isDelivery ? 'Delivery' : 'Pickup'
+                    } verification code ${order.deliveryVerificationCode}`}
+                    testID="delivery-verification-code-value"
+                  >
+                    {order.deliveryVerificationCode}
+                  </Text>
+
+                  <TouchableOpacity
+                    style={[styles.deliveryCodeCopyBtn, codeCopied && styles.deliveryCodeCopyBtnActive]}
+                    onPress={handleCopyDeliveryCode}
+                    activeOpacity={0.85}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Copy ${
+                      isDelivery ? 'delivery' : 'pickup'
+                    } verification code`}
+                    testID="delivery-verification-code-copy-btn"
+                  >
+                    <Text
+                      style={[
+                        styles.deliveryCodeCopyText,
+                        codeCopied && styles.deliveryCodeCopyTextActive,
+                      ]}
+                    >
+                      {codeCopied ? 'Copied ✓' : 'Copy'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+
+                <Text style={styles.deliveryCodeHint}>
+                  {isDelivery
+                    ? 'Share this code with your rider when your order arrives.'
+                    : 'Share this code with AY Pizza counter staff when collecting your order.'}
+                </Text>
+              </View>
+            )}
+
+            {showVerifiedDeliveryBadge && (
+              <View style={styles.deliveryCodeVerifiedCard} testID="delivery-code-verified-badge">
+                <Text style={styles.deliveryCodeVerifiedTitle}>
+                  {isDelivery
+                    ? '✓ Delivery Handover Code Verified'
+                    : '✓ Pickup Collection Code Verified'}
+                </Text>
+                <Text style={styles.deliveryCodeVerifiedSubtitle}>
+                  {isDelivery
+                    ? 'Your order handover was confirmed with your courier.'
+                    : 'Your order collection was confirmed at the AY Pizza counter.'}
+                </Text>
               </View>
             )}
 
@@ -785,7 +949,7 @@ export const OrderTrackingModal: React.FC<OrderTrackingModalProps> = ({
                   <View style={styles.pickupInstructionBox}>
                     <Text style={styles.pickupInstructionTitle}>🏷️ How to Collect:</Text>
                     <Text style={styles.pickupInstructionText}>
-                      Walk up to the AY Pizza Stand opposite King Jaja Hall and show your order reference (#{order.orderNumber}) to the counter crew.
+                      Walk up to the AY Pizza Stand opposite King Jaja Hall and show your order reference (#{order.orderNumber}) and verification code to the counter crew.
                     </Text>
                   </View>
                 </View>
@@ -860,6 +1024,223 @@ export const OrderTrackingModal: React.FC<OrderTrackingModalProps> = ({
                 <Text style={styles.totalLabel}>Total Paid:</Text>
                 <Text style={styles.totalVal}>₦{order.total.toLocaleString()}</Text>
               </View>
+            </View>
+
+            {/* RECEIPT INTEGRATION: Official Digital Receipt (Expandable Section) */}
+            <View style={styles.card}>
+              <View style={styles.receiptHeaderRow}>
+                <View style={{ flex: 1, marginRight: 12 }}>
+                  <Text style={styles.receiptSectionTitle}>Digital Order Receipt 🧾</Text>
+                  <Text style={styles.receiptSectionSubtitle}>
+                    {isReceiptExpanded
+                      ? 'Official itemized tax invoice & payment details'
+                      : 'Tap to view official itemized tax invoice & share receipt'}
+                  </Text>
+                </View>
+                <TouchableOpacity
+                  style={styles.receiptToggleBtn}
+                  onPress={() => setIsReceiptExpanded((prev) => !prev)}
+                  activeOpacity={0.85}
+                  accessibilityRole="button"
+                  accessibilityLabel={isReceiptExpanded ? 'Hide full receipt' : 'View full receipt'}
+                  testID="tracking-toggle-receipt-btn"
+                >
+                  <Text style={styles.receiptToggleBtnText}>
+                    {isReceiptExpanded ? 'Hide Receipt ▲' : 'View Full Receipt ▼'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+
+              {isReceiptExpanded && (
+                <View style={styles.fullReceiptContainer} testID="tracking-full-receipt-container">
+                  {/* Brand Header */}
+                  <View style={styles.receiptCardHeader}>
+                    <Image source={BrandLogo} style={styles.receiptBrandLogo} resizeMode="contain" />
+                    <Text style={styles.receiptBrandTitle}>{Brand.officialWordmark}</Text>
+                    <Text style={styles.receiptBrandTagline}>{Brand.officialTagline}</Text>
+                    <Text style={styles.receiptBrandAddress}>{Brand.location.address}</Text>
+                    <Text style={styles.receiptTimestampText}>
+                      Date: {order.createdAt ? new Date(order.createdAt).toLocaleString('en-GB') : 'Just now'}
+                    </Text>
+                  </View>
+
+                  <View style={styles.receiptDivider} />
+
+                  {/* Metadata Rows */}
+                  <View style={styles.receiptMetaRow}>
+                    <Text style={styles.receiptMetaLabel}>Order Number:</Text>
+                    <Text style={styles.receiptMetaValueHighlight}>#{order.orderNumber}</Text>
+                  </View>
+                  <View style={styles.receiptMetaRow}>
+                    <Text style={styles.receiptMetaLabel}>Payment Method:</Text>
+                    <Text style={styles.receiptMetaValue}>Paystack</Text>
+                  </View>
+                  {order.paymentReference ? (
+                    <View style={styles.receiptMetaRow}>
+                      <Text style={styles.receiptMetaLabel}>Payment Ref:</Text>
+                      <Text style={styles.receiptMetaValue}>
+                        {order.paymentReference.length > 20
+                          ? `${order.paymentReference.slice(0, 18)}...`
+                          : order.paymentReference}
+                      </Text>
+                    </View>
+                  ) : null}
+                  <View style={styles.receiptMetaRow}>
+                    <Text style={styles.receiptMetaLabel}>Payment Status:</Text>
+                    <Text style={[styles.receiptMetaValue, styles.receiptStatusPaid]}>
+                      {order.status === 'REFUNDED'
+                        ? 'Refund Confirmed ✅'
+                        : order.status === 'CANCELLED'
+                        ? 'Cancelled 💳'
+                        : 'Verified Paid via Paystack ✅'}
+                    </Text>
+                  </View>
+                  <View style={styles.receiptMetaRow}>
+                    <Text style={styles.receiptMetaLabel}>Customer:</Text>
+                    <Text style={styles.receiptMetaValue}>
+                      {order.guestName || 'Valued Customer'}
+                    </Text>
+                  </View>
+                  <View style={styles.receiptMetaRow}>
+                    <Text style={styles.receiptMetaLabel}>Fulfillment:</Text>
+                    <Text style={styles.receiptMetaValue}>
+                      {isDelivery
+                        ? `Campus Delivery (${order.landmarkName || 'UNILAG Campus'})`
+                        : 'Counter Pickup at King Jaja'}
+                    </Text>
+                  </View>
+                  {isDelivery && order.deliveryAddress ? (
+                    <View style={styles.receiptMetaRow}>
+                      <Text style={styles.receiptMetaLabel}>Delivery Address:</Text>
+                      <Text style={[styles.receiptMetaValue, { flex: 1, textAlign: 'right', marginLeft: 12 }]}>
+                        {order.deliveryAddress}
+                      </Text>
+                    </View>
+                  ) : null}
+
+                  <View style={styles.receiptDivider} />
+
+                  {/* Itemized Items */}
+                  <Text style={styles.receiptItemsTitle}>Purchased Items</Text>
+                  {(order.items || []).map((item, idx) => (
+                    <View key={item.id || idx} style={styles.receiptItemRow}>
+                      <View style={{ flex: 1, paddingRight: 8 }}>
+                        <Text style={styles.receiptItemName}>
+                          {item.quantity}x {item.productName}
+                          {item.sizeName ? ` (${item.sizeName})` : ''}
+                        </Text>
+                        {item.halfSecondaryFlavor && (
+                          <Text style={styles.receiptItemSubtext}>🍕 Half: {item.halfSecondaryFlavor}</Text>
+                        )}
+                        {(item.customizations || [])
+                          .filter((c: any) => !c.optionId || !c.optionId.startsWith('half-'))
+                          .map((c: any, i: number) => (
+                            <Text key={i} style={styles.receiptItemSubtext}>
+                              + {c.optionName}
+                            </Text>
+                          ))}
+                      </View>
+                      <Text style={styles.receiptItemPrice}>
+                        ₦{(item.itemTotal || (item.basePrice * item.quantity)).toLocaleString()}
+                      </Text>
+                    </View>
+                  ))}
+
+                  <View style={styles.receiptDivider} />
+
+                  {/* Financial Summary */}
+                  <View style={styles.receiptSummaryRow}>
+                    <Text style={styles.receiptSummaryLabel}>Subtotal:</Text>
+                    <Text style={styles.receiptSummaryValue}>₦{order.subtotal.toLocaleString()}</Text>
+                  </View>
+                  <View style={styles.receiptSummaryRow}>
+                    <Text style={styles.receiptSummaryLabel}>Delivery Fee:</Text>
+                    <Text style={styles.receiptSummaryValue}>
+                      {order.deliveryFee === 0 ? 'FREE (₦0)' : `₦${order.deliveryFee.toLocaleString()}`}
+                    </Text>
+                  </View>
+                  {order.discountAmount > 0 && (
+                    <View style={styles.receiptSummaryRow}>
+                      <Text style={styles.receiptSummaryLabel}>Discount:</Text>
+                      <Text style={[styles.receiptSummaryValue, { color: Colors.brandRed }]}>
+                        -₦{order.discountAmount.toLocaleString()}
+                      </Text>
+                    </View>
+                  )}
+                  <View style={[styles.receiptSummaryRow, styles.receiptTotalRow]}>
+                    <Text style={styles.receiptTotalLabel}>Total Paid:</Text>
+                    <Text style={styles.receiptTotalValue}>₦{order.total.toLocaleString()}</Text>
+                  </View>
+
+                  {/* Order Timestamps Lifecycle (if present) */}
+                  {(order.acceptedAt || order.preparedAt || order.readyAt || order.inTransitAt || order.completedAt) && (
+                    <>
+                      <View style={styles.receiptDivider} />
+                      <Text style={styles.receiptItemsTitle}>Order Lifecycle Timestamps</Text>
+                      {order.acceptedAt && (
+                        <View style={styles.receiptMetaRow}>
+                          <Text style={styles.receiptMetaLabel}>Kitchen Accepted:</Text>
+                          <Text style={styles.receiptMetaValue}>
+                            {new Date(order.acceptedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                          </Text>
+                        </View>
+                      )}
+                      {order.preparedAt && (
+                        <View style={styles.receiptMetaRow}>
+                          <Text style={styles.receiptMetaLabel}>Oven Baked:</Text>
+                          <Text style={styles.receiptMetaValue}>
+                            {new Date(order.preparedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                          </Text>
+                        </View>
+                      )}
+                      {order.readyAt && (
+                        <View style={styles.receiptMetaRow}>
+                          <Text style={styles.receiptMetaLabel}>Ready for Collection:</Text>
+                          <Text style={styles.receiptMetaValue}>
+                            {new Date(order.readyAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                          </Text>
+                        </View>
+                      )}
+                      {order.inTransitAt && (
+                        <View style={styles.receiptMetaRow}>
+                          <Text style={styles.receiptMetaLabel}>Out for Delivery:</Text>
+                          <Text style={styles.receiptMetaValue}>
+                            {new Date(order.inTransitAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                          </Text>
+                        </View>
+                      )}
+                      {order.completedAt && (
+                        <View style={styles.receiptMetaRow}>
+                          <Text style={styles.receiptMetaLabel}>Completed:</Text>
+                          <Text style={styles.receiptMetaValue}>
+                            {new Date(order.completedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                          </Text>
+                        </View>
+                      )}
+                    </>
+                  )}
+
+                  {/* Share Official Receipt Action */}
+                  <TouchableOpacity
+                    style={[styles.shareReceiptBtn, isGeneratingPdf && styles.btnDisabled]}
+                    onPress={handleShareReceipt}
+                    disabled={isGeneratingPdf}
+                    activeOpacity={0.85}
+                    accessibilityRole="button"
+                    accessibilityLabel="Share digital receipt"
+                    testID="tracking-share-receipt-btn"
+                  >
+                    {isGeneratingPdf ? (
+                      <View style={styles.shareLoadingRow}>
+                        <ActivityIndicator size="small" color="#3E2723" style={{ marginRight: 8 }} />
+                        <Text style={styles.shareReceiptBtnText}>Generating PDF... ⏳</Text>
+                      </View>
+                    ) : (
+                      <Text style={styles.shareReceiptBtnText}>Share Digital Receipt (PDF) 📄</Text>
+                    )}
+                  </TouchableOpacity>
+                </View>
+              )}
             </View>
 
             {/* F. APPEND-ONLY STATUS EVENT AUDIT LOG */}
@@ -1681,5 +2062,293 @@ const styles = StyleSheet.create({
     color: '#1F1F1F',
     fontSize: 15,
     fontWeight: 'bold',
+  },
+  receiptHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  receiptSectionTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#1F1F1F',
+  },
+  receiptSectionSubtitle: {
+    fontSize: 12,
+    color: '#6B5E59',
+    marginTop: 2,
+    lineHeight: 16,
+  },
+  receiptToggleBtn: {
+    backgroundColor: '#F5EFE6',
+    borderWidth: 1,
+    borderColor: '#E6DCB8',
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    minHeight: 40,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  receiptToggleBtnText: {
+    color: '#3E2723',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  fullReceiptContainer: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#E8DFD1',
+    padding: 16,
+    marginTop: 14,
+  },
+  receiptCardHeader: {
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  receiptBrandLogo: {
+    width: 48,
+    height: 48,
+    marginBottom: 6,
+  },
+  receiptBrandTitle: {
+    color: '#B91C1C',
+    fontSize: 15,
+    fontWeight: '900',
+    letterSpacing: 0.6,
+  },
+  receiptBrandTagline: {
+    color: '#6B5E59',
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 0.5,
+    marginTop: 2,
+    textTransform: 'uppercase',
+  },
+  receiptBrandAddress: {
+    color: '#6B5E59',
+    fontSize: 10,
+    marginTop: 2,
+    textAlign: 'center',
+  },
+  receiptTimestampText: {
+    color: '#8D7B68',
+    fontSize: 10,
+    marginTop: 4,
+  },
+  receiptDivider: {
+    height: 1,
+    backgroundColor: '#E8DFD1',
+    marginVertical: 10,
+  },
+  receiptMetaRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 3,
+  },
+  receiptMetaLabel: {
+    color: '#6B5E59',
+    fontSize: 12,
+  },
+  receiptMetaValue: {
+    color: '#1F1F1F',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  receiptMetaValueHighlight: {
+    color: '#B91C1C',
+    fontSize: 13,
+    fontWeight: '900',
+  },
+  receiptStatusPaid: {
+    color: '#16A34A',
+    fontWeight: '800',
+  },
+  receiptItemsTitle: {
+    color: '#1F1F1F',
+    fontSize: 13,
+    fontWeight: '800',
+    marginBottom: 6,
+  },
+  receiptItemRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingVertical: 5,
+  },
+  receiptItemName: {
+    color: '#1F1F1F',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  receiptItemSubtext: {
+    color: '#6B5E59',
+    fontSize: 11,
+    marginTop: 1,
+  },
+  receiptItemPrice: {
+    color: '#1F1F1F',
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  receiptSummaryRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingVertical: 3,
+  },
+  receiptSummaryLabel: {
+    color: '#6B5E59',
+    fontSize: 12,
+  },
+  receiptSummaryValue: {
+    color: '#1F1F1F',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  receiptTotalRow: {
+    borderTopWidth: 1,
+    borderTopColor: '#E8DFD1',
+    marginTop: 6,
+    paddingTop: 6,
+  },
+  receiptTotalLabel: {
+    color: '#1F1F1F',
+    fontSize: 14,
+    fontWeight: '800',
+  },
+  receiptTotalValue: {
+    color: '#B91C1C',
+    fontSize: 16,
+    fontWeight: '900',
+  },
+  shareReceiptBtn: {
+    backgroundColor: '#FFF8EC',
+    borderWidth: 1.5,
+    borderColor: '#3E2723',
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    borderRadius: 10,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 12,
+  },
+  btnDisabled: {
+    opacity: 0.6,
+  },
+  shareLoadingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  shareReceiptBtnText: {
+    color: '#3E2723',
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  deliveryCodeCard: {
+    backgroundColor: '#FFF7E6',
+    borderRadius: 16,
+    padding: 16,
+    marginBottom: 16,
+    borderWidth: 1.5,
+    borderColor: '#F59E0B',
+    shadowColor: '#3E2723',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 6,
+    elevation: 2,
+  },
+  deliveryCodeHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  deliveryCodeLabel: {
+    fontSize: 11,
+    fontWeight: '900',
+    color: '#3E2723',
+    letterSpacing: 1,
+  },
+  deliveryCodePill: {
+    backgroundColor: '#B91C1C',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+  },
+  deliveryCodePillText: {
+    fontSize: 9,
+    fontWeight: '900',
+    color: '#FFFFFF',
+    letterSpacing: 0.6,
+  },
+  deliveryCodeBodyRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E8DFD1',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    marginBottom: 8,
+  },
+  deliveryCodeDigits: {
+    fontSize: 28,
+    fontWeight: '900',
+    color: '#B91C1C',
+    letterSpacing: 6,
+    fontVariant: ['tabular-nums'],
+  },
+  deliveryCodeCopyBtn: {
+    backgroundColor: '#FFF7E6',
+    borderWidth: 1,
+    borderColor: '#3E2723',
+    borderRadius: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    minHeight: 38,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  deliveryCodeCopyBtnActive: {
+    backgroundColor: '#166534',
+    borderColor: '#166534',
+  },
+  deliveryCodeCopyText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#3E2723',
+  },
+  deliveryCodeCopyTextActive: {
+    color: '#FFFFFF',
+  },
+  deliveryCodeHint: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#3E2723',
+    lineHeight: 17,
+  },
+  deliveryCodeVerifiedCard: {
+    backgroundColor: '#DCFCE7',
+    borderRadius: 14,
+    padding: 12,
+    marginBottom: 16,
+    borderWidth: 1,
+    borderColor: '#86EFAC',
+  },
+  deliveryCodeVerifiedTitle: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#166534',
+  },
+  deliveryCodeVerifiedSubtitle: {
+    fontSize: 11,
+    fontWeight: '500',
+    color: '#14532D',
+    marginTop: 2,
   },
 });

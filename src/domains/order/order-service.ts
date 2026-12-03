@@ -386,6 +386,82 @@ export class OrderService {
   }
 
   /**
+   * Retrieves the customer's active delivery verification code via dedicated authorized RPC.
+   */
+  async getDeliveryVerificationCode(
+    orderId: string,
+    receiptToken?: string
+  ): Promise<{
+    success: boolean;
+    verificationCode?: string | null;
+    codeStatus?: string | null;
+    expiresAt?: string | null;
+    verifiedAt?: string | null;
+    code?: string;
+    error?: string;
+  }> {
+    if (!orderId) {
+      return { success: false, code: 'INVALID_ORDER_ID', error: 'Order ID is required.' };
+    }
+
+    let effectiveToken = receiptToken ? receiptToken.trim() : '';
+    if (!effectiveToken) {
+      try {
+        const stored = await GuestReceiptStore.getReceipt(orderId);
+        if (stored?.receiptToken) {
+          effectiveToken = stored.receiptToken.trim();
+        }
+      } catch {
+        // Fallback to authenticated session check
+      }
+    }
+
+    if (!effectiveToken) {
+      try {
+        const { data } = await supabase.auth.getSession();
+        if (!data?.session?.user?.id) {
+          return { success: false, code: 'UNAUTHORIZED', error: 'Authorization required.' };
+        }
+      } catch {
+        return { success: false, code: 'UNAUTHORIZED', error: 'Authorization required.' };
+      }
+    }
+
+    try {
+      const { data, error } = await (supabase.rpc as any)('get_delivery_verification_code', {
+        p_order_id: orderId,
+        p_receipt_token: effectiveToken || null,
+      });
+
+      if (error) {
+        return { success: false, code: error.code || 'RPC_ERROR', error: error.message };
+      }
+
+      if (data?.success) {
+        return {
+          success: true,
+          verificationCode: data.verification_code ?? null,
+          codeStatus: data.code_status ?? null,
+          expiresAt: data.expires_at ?? null,
+          verifiedAt: data.verified_at ?? null,
+        };
+      }
+
+      return {
+        success: false,
+        code: data?.code || 'RETRIEVAL_FAILED',
+        error: data?.message || 'Unable to retrieve delivery verification code.',
+      };
+    } catch (err: any) {
+      return {
+        success: false,
+        code: 'NETWORK_ERROR',
+        error: err?.message || 'Network error retrieving delivery verification code.',
+      };
+    }
+  }
+
+  /**
    * Fetches all orders belonging to an authenticated customer.
    * Scoped strictly by `customer_id` via Supabase RLS policies.
    */
@@ -523,6 +599,10 @@ export function normalizeOrder(raw: any): Order {
     staffNotes: raw.staff_notes || raw.staffNotes || null,
     assignedStaffId: raw.assigned_staff_id || raw.assignedStaffId || null,
     paymentReference: raw.payment_reference || raw.paymentReference || null,
+    deliveryVerificationCode: raw.delivery_verification_code ?? raw.deliveryVerificationCode ?? null,
+    deliveryCodeStatus: raw.delivery_code_status ?? raw.deliveryCodeStatus ?? null,
+    deliveryCodeExpiresAt: raw.delivery_code_expires_at ?? raw.deliveryCodeExpiresAt ?? null,
+    deliveryVerifiedAt: raw.delivery_verified_at ?? raw.deliveryVerifiedAt ?? null,
     items: (raw.items || []).map((item: any) => ({
       id: item.id,
       productId: item.product_id || item.productId,
