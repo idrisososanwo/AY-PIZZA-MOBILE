@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import {
   StyleSheet,
   View,
@@ -21,35 +21,46 @@ import {
   signUpCustomer,
   sendPasswordResetEmail,
   resendVerificationEmail,
+  updateCustomerPassword,
 } from '../domains/auth/auth-service';
 import { AYModalCloseButton } from './common/AYModalCloseButton';
 
-type AuthMode = 'signin' | 'signup' | 'forgot' | 'verification';
+type AuthMode = 'signin' | 'signup' | 'forgot' | 'verification' | 'recovery';
 
 interface AuthModalProps {
   visible: boolean;
   initialMode?: AuthMode;
+  hasRecoverySession?: boolean;
+  initialRecoveryError?: string | null;
   onClose: () => void;
   onSuccess: () => void | Promise<void>;
+  onRecoveryCompleted?: () => void | Promise<void>;
+  onRecoveryAbandoned?: () => void | Promise<void>;
   onNavigateHome?: () => void;
 }
 
 export const AuthModal: React.FC<AuthModalProps> = ({
   visible,
   initialMode = 'signin',
+  hasRecoverySession = false,
+  initialRecoveryError = null,
   onClose,
   onSuccess,
+  onRecoveryCompleted,
+  onRecoveryAbandoned,
   onNavigateHome,
 }) => {
   const insets = useSafeAreaInsets();
   const [mode, setMode] = useState<AuthMode>(initialMode);
+  const recoveryCompletedRef = useRef(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
   const [loading, setLoading] = useState(false);
   const [resending, setResending] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(initialRecoveryError);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [isEmailUnconfirmed, setIsEmailUnconfirmed] = useState(false);
   const [isAlreadyRegistered, setIsAlreadyRegistered] = useState(false);
@@ -58,6 +69,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const resetForm = () => {
     setEmail('');
     setPassword('');
+    setConfirmPassword('');
     setFullName('');
     setPhone('');
     setErrorMessage(null);
@@ -67,13 +79,29 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     setShowPassword(false);
   };
 
-  const handleSwitchMode = (newMode: AuthMode) => {
+  const handleSwitchMode = async (newMode: AuthMode) => {
+    const shouldAbandon =
+      mode === 'recovery' && hasRecoverySession && !recoveryCompletedRef.current && newMode !== 'recovery';
+    setPassword('');
+    setConfirmPassword('');
     setErrorMessage(null);
     setSuccessMessage(null);
     setIsEmailUnconfirmed(false);
     setIsAlreadyRegistered(false);
     setShowPassword(false);
+    if (shouldAbandon) {
+      await onRecoveryAbandoned?.();
+    }
     setMode(newMode);
+  };
+
+  const handleCloseModal = async () => {
+    const shouldAbandon = mode === 'recovery' && hasRecoverySession && !recoveryCompletedRef.current;
+    resetForm();
+    if (shouldAbandon) {
+      await onRecoveryAbandoned?.();
+    }
+    onClose();
   };
 
   const handleSignIn = async () => {
@@ -192,8 +220,36 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     }
   };
 
+  const handleUpdatePassword = async () => {
+    Keyboard.dismiss();
+    try {
+      setLoading(true);
+      setErrorMessage(null);
+      setSuccessMessage(null);
+
+      const res = await updateCustomerPassword({
+        newPassword: password,
+        confirmPassword,
+        hasRecoverySession: Boolean(hasRecoverySession),
+      });
+
+      if (res.success) {
+        recoveryCompletedRef.current = true;
+        setPassword('');
+        setConfirmPassword('');
+        setSuccessMessage('Password updated! You can continue with your account.');
+        await onRecoveryCompleted?.();
+        onClose();
+      } else {
+        setErrorMessage(res.error || 'Could not update your password.');
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
+    <Modal visible={visible} animationType="slide" transparent onRequestClose={handleCloseModal}>
       <KeyboardAvoidingView
         style={styles.overlay}
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
@@ -211,11 +267,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 {mode === 'signin' && 'Sign in to access your orders & saved addresses'}
                 {mode === 'signup' && 'Create your customer account'}
                 {mode === 'forgot' && 'Reset your account password'}
+                {mode === 'recovery' && 'Create a new password for your account'}
                 {mode === 'verification' && 'Verify your email to activate your account'}
               </Text>
             </View>
             <AYModalCloseButton
-              onPress={onClose}
+              onPress={handleCloseModal}
               variant="neutral"
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
               accessibilityLabel="Close auth"
@@ -224,7 +281,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           </View>
 
           {/* Tab Selector (Sign In vs Create Account) */}
-          {mode !== 'forgot' && mode !== 'verification' && (
+          {mode !== 'forgot' && mode !== 'verification' && mode !== 'recovery' && (
             <View style={styles.tabSelector}>
               <TouchableOpacity
                 style={[styles.tabButton, mode === 'signin' && styles.tabButtonActive]}
@@ -256,10 +313,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
           >
-            {/* Error Banner */}
-            {errorMessage && (
-              <View style={styles.errorBanner}>
-                <Text style={styles.errorText}>⚠️ {errorMessage}</Text>
+            {/* Error Banner (and invalid/expired recovery notice when no recovery session exists) */}
+            {(errorMessage || (mode === 'recovery' && !hasRecoverySession)) && (
+              <View style={styles.errorBanner} testID="recovery-error-banner">
+                <Text style={styles.errorText}>
+                  ⚠️{' '}
+                  {errorMessage ||
+                    'This password recovery link is invalid or has expired. Please request a new recovery link.'}
+                </Text>
                 {isEmailUnconfirmed && (
                   <TouchableOpacity
                     style={styles.resendInlineBtn}
@@ -281,6 +342,16 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     activeOpacity={0.85}
                   >
                     <Text style={styles.resendInlineBtnText}>Sign In to Your Account →</Text>
+                  </TouchableOpacity>
+                )}
+                {mode === 'recovery' && !hasRecoverySession && (
+                  <TouchableOpacity
+                    style={styles.resendInlineBtn}
+                    onPress={() => handleSwitchMode('forgot')}
+                    activeOpacity={0.85}
+                    testID="btn-request-new-recovery"
+                  >
+                    <Text style={styles.resendInlineBtnText}>Request New Recovery Link →</Text>
                   </TouchableOpacity>
                 )}
               </View>
@@ -344,7 +415,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 {/* Continue as Guest */}
                 <TouchableOpacity
                   style={styles.guestDismissBtn}
-                  onPress={onClose}
+                  onPress={handleCloseModal}
                   activeOpacity={0.8}
                 >
                   <Text style={styles.guestDismissText}>Continue as Guest 🍕</Text>
@@ -380,24 +451,30 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   </>
                 )}
 
-                {/* Form Fields: Email (All Modes) */}
-                <Text style={styles.fieldLabel}>Email Address *</Text>
-                <TextInput
-                  style={styles.input}
-                  placeholder="e.g. adebayo@unilag.edu.ng"
-                  placeholderTextColor={Colors.textMuted}
-                  selectionColor={Colors.primaryRed}
-                  value={email}
-                  onChangeText={setEmail}
-                  keyboardType="email-address"
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                />
-
-                {/* Form Fields: Password (Sign In & Sign Up) */}
-                {mode !== 'forgot' && (
+                {/* Form Fields: Email (All Non-Recovery Modes) */}
+                {mode !== 'recovery' && (
                   <>
-                    <Text style={styles.fieldLabel}>Password *</Text>
+                    <Text style={styles.fieldLabel}>Email Address *</Text>
+                    <TextInput
+                      style={styles.input}
+                      placeholder="e.g. adebayo@unilag.edu.ng"
+                      placeholderTextColor={Colors.textMuted}
+                      selectionColor={Colors.primaryRed}
+                      value={email}
+                      onChangeText={setEmail}
+                      keyboardType="email-address"
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                    />
+                  </>
+                )}
+
+                {/* Form Fields: Password (Sign In, Sign Up, or Valid Recovery Session) */}
+                {mode !== 'forgot' && (mode !== 'recovery' || hasRecoverySession) && (
+                  <>
+                    <Text style={styles.fieldLabel}>
+                      {mode === 'recovery' ? 'New Password *' : 'Password *'}
+                    </Text>
                     <View style={styles.passwordFieldWrap}>
                       <TextInput
                         style={styles.passwordInput}
@@ -436,6 +513,27 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   </>
                 )}
 
+                {/* Confirm New Password (Valid Recovery Session Only) */}
+                {mode === 'recovery' && hasRecoverySession && (
+                  <>
+                    <Text style={styles.fieldLabel}>Confirm New Password *</Text>
+                    <View style={styles.passwordFieldWrap}>
+                      <TextInput
+                        style={styles.passwordInput}
+                        placeholder="Re-enter your new password"
+                        placeholderTextColor={Colors.textMuted}
+                        selectionColor={Colors.primaryRed}
+                        value={confirmPassword}
+                        onChangeText={setConfirmPassword}
+                        secureTextEntry={!showPassword}
+                        autoCapitalize="none"
+                        autoCorrect={false}
+                        testID="input-confirm-password"
+                      />
+                    </View>
+                  </>
+                )}
+
                 {/* Forgot Password Link */}
                 {mode === 'signin' && (
                   <TouchableOpacity
@@ -447,32 +545,38 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   </TouchableOpacity>
                 )}
 
-                {/* Primary Action Button */}
-                <TouchableOpacity
-                  style={[styles.primaryActionBtn, loading && styles.btnDisabled]}
-                  onPress={
-                    mode === 'signin'
-                      ? handleSignIn
-                      : mode === 'signup'
-                      ? handleSignUp
-                      : handleForgotPassword
-                  }
-                  disabled={loading}
-                  activeOpacity={0.85}
-                >
-                  {loading ? (
-                    <ActivityIndicator color="#FFFFFF" />
-                  ) : (
-                    <Text style={styles.primaryActionText}>
-                      {mode === 'signin' && 'Sign In to AY Pizza'}
-                      {mode === 'signup' && 'Create Account'}
-                      {mode === 'forgot' && 'Send Recovery Email'}
-                    </Text>
-                  )}
-                </TouchableOpacity>
+                {/* Primary Action Button (hidden when recovery lacks an active session) */}
+                {(mode !== 'recovery' || hasRecoverySession) && (
+                  <TouchableOpacity
+                    style={[styles.primaryActionBtn, loading && styles.btnDisabled]}
+                    onPress={
+                      mode === 'signin'
+                        ? handleSignIn
+                        : mode === 'signup'
+                        ? handleSignUp
+                        : mode === 'recovery'
+                        ? handleUpdatePassword
+                        : handleForgotPassword
+                    }
+                    disabled={loading}
+                    activeOpacity={0.85}
+                    testID="auth-primary-submit-btn"
+                  >
+                    {loading ? (
+                      <ActivityIndicator color="#FFFFFF" />
+                    ) : (
+                      <Text style={styles.primaryActionText}>
+                        {mode === 'signin' && 'Sign In to AY Pizza'}
+                        {mode === 'signup' && 'Create Account'}
+                        {mode === 'forgot' && 'Send Recovery Email'}
+                        {mode === 'recovery' && 'Update Password'}
+                      </Text>
+                    )}
+                  </TouchableOpacity>
+                )}
 
-                {/* Back to sign in link for forgot mode */}
-                {mode === 'forgot' && (
+                {/* Back to sign in link for forgot / recovery mode */}
+                {(mode === 'forgot' || mode === 'recovery') && (
                   <TouchableOpacity
                     style={styles.backToSignInBtn}
                     onPress={() => handleSwitchMode('signin')}
@@ -485,7 +589,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 {/* Guest Dismissal */}
                 <TouchableOpacity
                   style={styles.guestDismissBtn}
-                  onPress={onClose}
+                  onPress={handleCloseModal}
                   activeOpacity={0.8}
                 >
                   <Text style={styles.guestDismissText}>Continue as Guest 🍕</Text>

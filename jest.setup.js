@@ -217,6 +217,8 @@ jest.mock('react-native', () => ({
     openURL: jest.fn(async () => true),
     canOpenURL: jest.fn(async () => true),
     openSettings: jest.fn(async () => true),
+    getInitialURL: jest.fn(async () => null),
+    addEventListener: jest.fn(() => ({ remove: jest.fn() })),
   },
   Keyboard: {
     dismiss: jest.fn(),

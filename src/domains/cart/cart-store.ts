@@ -249,6 +249,29 @@ export class CartStore {
   }
 
   /**
+   * Completely clears in-memory cart state (including delivery address/notes)
+   * and removes the persisted cart storage key on account deletion.
+   */
+  async clearAllLocalData(): Promise<{ success: boolean; error?: string }> {
+    await this.ensureLoaded();
+    this.state = {
+      ...INITIAL_CART_STATE,
+      items: [],
+      storageError: null,
+    };
+    this.recomputeTotals();
+    try {
+      await AsyncStorage.removeItem(CART_STORAGE_KEY);
+      return { success: true };
+    } catch (err: any) {
+      const errMsg = err?.message || 'Failed to remove local cart storage.';
+      this.state.storageError = errMsg;
+      this.notify();
+      return { success: false, error: errMsg };
+    }
+  }
+
+  /**
    * Comprehensive Catalog Reconciliation
    * Checks base prices, availability, sizes, topping availability & prices,
    * Half & Half secondary flavors, and selection bounds.

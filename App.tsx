@@ -9,6 +9,7 @@ import {
   ActivityIndicator,
   Alert,
   Image,
+  Linking,
   Platform,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
@@ -63,6 +64,11 @@ import {
   signOutUser,
   subscribeAuthState,
   subscribeCustomerProfile,
+  createPasswordRecoveryDeduplicator,
+  completePasswordRecoveryFromUrl,
+  hasActiveCustomerAuthSession,
+  abandonTemporaryRecoverySession,
+  subscribePasswordRecovery,
 } from './src/domains/auth/auth-service';
 import { UserRole } from './src/types/auth';
 import { DeliveryLandmark } from './src/types/delivery';
@@ -71,6 +77,13 @@ import { notificationService } from './src/domains/notifications/notification-se
 import { isOperationsApp } from './src/config/app-variant';
 import { OperationsApp } from './src/components/ops/OperationsApp';
 import { filterProducts } from './src/utils/productSearch';
+import {
+  clearPendingPaymentContext,
+  createPaystackCallbackDeduplicator,
+  doesActiveCheckoutMatchCallback,
+  handleExternalPaystackCallbackUrl,
+  type ActiveCheckoutPaymentContext,
+} from './src/domains/payment/paystack-deep-link';
 
 const BrandLogo = require('./assets/brand-logo.png');
 
@@ -98,7 +111,11 @@ export function CustomerApp() {
   const [supportModalVisible, setSupportModalVisible] = useState<boolean>(false);
   const [promotionsModalVisible, setPromotionsModalVisible] = useState<boolean>(false);
   const [authModalVisible, setAuthModalVisible] = useState<boolean>(false);
-  const [authModalMode, setAuthModalMode] = useState<'signin' | 'signup'>('signin');
+  const [authModalMode, setAuthModalMode] = useState<'signin' | 'signup' | 'recovery'>('signin');
+  const [authModalSessionKey, setAuthModalSessionKey] = useState<number>(0);
+  const [hasRecoverySession, setHasRecoverySession] = useState<boolean>(false);
+  const [recoveryErrorBanner, setRecoveryErrorBanner] = useState<string | null>(null);
+  const passwordRecoveryDeduplicatorRef = useRef(createPasswordRecoveryDeduplicator());
   const menuScrollViewRef = useRef<any>(null);
 
   // Auto-advance homepage promotional hero banner (Carousel A) every 5 seconds when active on Home tab
@@ -140,6 +157,24 @@ export function CustomerApp() {
   } | null>(null);
   const trackingTransitioningOrderIdRef = useRef<string | null>(null);
   const completedTrackingOrderIdsRef = useRef<Set<string>>(new Set());
+  const [externalPaymentCallback, setExternalPaymentCallback] = useState<{
+    nonce: number;
+    reference: string | null;
+  } | null>(null);
+  const paystackCallbackDeduplicatorRef = useRef(createPaystackCallbackDeduplicator());
+  const checkoutVisibleRef = useRef(false);
+  const activeCheckoutPaymentRef = useRef<ActiveCheckoutPaymentContext | null>(null);
+  const hasAuthenticatedSessionRef = useRef(false);
+  const hasRecoverySessionRef = useRef(false);
+  const isTemporaryRecoverySessionRef = useRef(false);
+  const handlePaymentSuccessRef = useRef<
+    ((result: {
+      orderId: string;
+      orderNumber: string;
+      paymentReference: string;
+      receiptToken?: string;
+    }) => Promise<boolean>) | null
+  >(null);
 
   // Cart subscription state
   const [cartState, setCartState] = useState<CartState>(INITIAL_CART_STATE);
@@ -233,6 +268,39 @@ export function CustomerApp() {
       }
     });
 
+    // Track raw auth session independently of CustomerProfile loading state (P427)
+    hasActiveCustomerAuthSession().then((hasSession) => {
+      if (isMounted && hasSession) {
+        hasAuthenticatedSessionRef.current = true;
+      }
+    });
+
+    const recoverySub = subscribePasswordRecovery({
+      onRecoveryEvent: () => {
+        if (!isMounted) return;
+        isTemporaryRecoverySessionRef.current = !hasAuthenticatedSessionRef.current;
+        hasRecoverySessionRef.current = true;
+        setHasRecoverySession(true);
+        setRecoveryErrorBanner(null);
+        setAuthModalMode('recovery');
+        setAuthModalSessionKey((k) => k + 1);
+        setAuthModalVisible(true);
+      },
+      onSignedOut: () => {
+        if (!isMounted) return;
+        hasAuthenticatedSessionRef.current = false;
+        hasRecoverySessionRef.current = false;
+        isTemporaryRecoverySessionRef.current = false;
+        setHasRecoverySession(false);
+        setRecoveryErrorBanner(null);
+      },
+      onSessionStateChange: (hasSession) => {
+        if (isMounted) {
+          hasAuthenticatedSessionRef.current = hasSession;
+        }
+      },
+    });
+
     // Subscribe to persistent cart store
     const unsubscribeCart = cartStore.subscribe((newState) => {
       if (isMounted) {
@@ -246,6 +314,7 @@ export function CustomerApp() {
       unsubscribeCart();
       authSub.unsubscribe();
       profSub.unsubscribe();
+      recoverySub.unsubscribe();
     };
   }, [refreshCustomer]);
 
@@ -395,6 +464,7 @@ export function CustomerApp() {
       // 6. Close checkout/payment overlays & clear cart before opening tracking
       setPaystackParams(null);
       setCheckoutVisible(false);
+      await clearPendingPaymentContext();
       await cartStore.clearCart();
       setIsCartOpen(false);
 
@@ -414,6 +484,130 @@ export function CustomerApp() {
       }
     }
   };
+
+  useEffect(() => {
+    checkoutVisibleRef.current = checkoutVisible;
+    handlePaymentSuccessRef.current = handlePaymentSuccess;
+  });
+
+  const handleActiveCheckoutPaymentContextChange = useCallback(
+    (context: ActiveCheckoutPaymentContext | null) => {
+      activeCheckoutPaymentRef.current = context;
+    },
+    []
+  );
+
+  const handleAbandonRecoverySession = useCallback(async () => {
+    const shouldSignOut = isTemporaryRecoverySessionRef.current;
+    hasRecoverySessionRef.current = false;
+    isTemporaryRecoverySessionRef.current = false;
+    setHasRecoverySession(false);
+    setRecoveryErrorBanner(null);
+    if (shouldSignOut) {
+      await abandonTemporaryRecoverySession(true);
+      hasAuthenticatedSessionRef.current = false;
+      await refreshCustomer();
+    }
+  }, [refreshCustomer]);
+
+  // Global deep-link recovery listener (handles external Paystack Safari cold-start & foreground callbacks)
+  useEffect(() => {
+    let isMounted = true;
+
+    const processIncomingUrl = async (incomingUrl?: string | null) => {
+      if (!isMounted || !incomingUrl) return;
+
+      // 1. Check password recovery deep link (`aypizza://reset-password`)
+      const recoveryResult = await completePasswordRecoveryFromUrl(
+        incomingUrl,
+        passwordRecoveryDeduplicatorRef.current,
+        { hadPreExistingSession: hasAuthenticatedSessionRef.current }
+      );
+      if (recoveryResult.matched) {
+        if (!isMounted || recoveryResult.duplicate) return;
+        if (recoveryResult.isRecoverySession) {
+          hasAuthenticatedSessionRef.current = true;
+        }
+        isTemporaryRecoverySessionRef.current =
+          recoveryResult.isRecoverySession && recoveryResult.isTemporaryRecoverySession;
+        hasRecoverySessionRef.current = recoveryResult.isRecoverySession;
+        setHasRecoverySession(recoveryResult.isRecoverySession);
+        setRecoveryErrorBanner(recoveryResult.error || null);
+        setAuthModalMode('recovery');
+        setAuthModalSessionKey((k) => k + 1);
+        setAuthModalVisible(true);
+        return;
+      }
+
+      // 2. Check Paystack payment callback deep link (`aypizza://payment-callback`)
+      const outcome = await handleExternalPaystackCallbackUrl({
+        rawUrl: incomingUrl,
+        deduplicator: paystackCallbackDeduplicatorRef.current,
+        isActiveCheckoutHandling: (callbackReference) =>
+          doesActiveCheckoutMatchCallback(
+            checkoutVisibleRef.current ? activeCheckoutPaymentRef.current : null,
+            callbackReference
+          ),
+        isOrderAlreadyCompleted: (orderId) => completedTrackingOrderIdsRef.current.has(orderId),
+        onActiveCheckoutSignal: (signal) => {
+          if (isMounted) {
+            setExternalPaymentCallback(signal);
+          }
+        },
+        onPaymentConfirmed: async (result) => {
+          if (!isMounted || !handlePaymentSuccessRef.current) return false;
+          return handlePaymentSuccessRef.current(result);
+        },
+      });
+
+      if (!isMounted || !outcome.handled) return;
+
+      if (
+        outcome.reason === 'PENDING_SETTLEMENT' ||
+        outcome.reason === 'FAILED_OR_CANCELLED' ||
+        outcome.reason === 'AMBIGUOUS_OR_NETWORK_ERROR'
+      ) {
+        setActiveTab('orders');
+        if (outcome.message) {
+          showToast(outcome.message);
+        }
+      }
+    };
+
+    if (typeof Linking?.getInitialURL === 'function') {
+      Linking.getInitialURL()
+        .then((initialUrl) => {
+          if (initialUrl) {
+            void processIncomingUrl(initialUrl);
+          }
+        })
+        .catch(() => {});
+    }
+
+    const urlSub =
+      typeof Linking?.addEventListener === 'function'
+        ? Linking.addEventListener('url', (event: { url?: string }) => {
+            void processIncomingUrl(event?.url);
+          })
+        : null;
+
+    return () => {
+      isMounted = false;
+      urlSub?.remove?.();
+    };
+  }, []);
+
+  const handleAccountDeleted = useCallback(async () => {
+    hasRecoverySessionRef.current = false;
+    isTemporaryRecoverySessionRef.current = false;
+    setHasRecoverySession(false);
+    setRecoveryErrorBanner(null);
+    setAuthModalVisible(false);
+    setAuthModalMode('signin');
+    const remainingReceipts = await GuestReceiptStore.getAllReceipts();
+    setGuestOrders(remainingReceipts);
+    await refreshCustomer();
+  }, [refreshCustomer]);
 
   const handleDrawerSignOut = useCallback(() => {
     Alert.alert(
@@ -688,6 +882,7 @@ export function CustomerApp() {
             <AccountScreen
               customer={customerProfile}
               onRefreshProfile={refreshCustomer}
+              onAccountDeleted={handleAccountDeleted}
               onOpenKitchenDisplay={() => setIsKitchenMode(true)}
               onNavigateToOrders={() => setActiveTab('orders')}
               onNavigateToHome={() => setActiveTab('home')}
@@ -768,6 +963,8 @@ export function CustomerApp() {
           onClose={() => setCheckoutVisible(false)}
           onProceedToPayment={handleProceedToPayment}
           onPaymentSuccess={handlePaymentSuccess}
+          externalPaymentCallback={externalPaymentCallback}
+          onActivePaymentContextChange={handleActiveCheckoutPaymentContextChange}
         />
 
         {/* PAYSTACK PAYMENT MODAL */}
@@ -824,7 +1021,12 @@ export function CustomerApp() {
           onOpenSupport={() => setSupportModalVisible(true)}
           onOpenPromotions={() => setPromotionsModalVisible(true)}
           onOpenAuth={(mode) => {
+            hasRecoverySessionRef.current = false;
+            isTemporaryRecoverySessionRef.current = false;
+            setHasRecoverySession(false);
+            setRecoveryErrorBanner(null);
             setAuthModalMode(mode);
+            setAuthModalSessionKey((k) => k + 1);
             setAuthModalVisible(true);
           }}
           onSignOut={handleDrawerSignOut}
@@ -872,10 +1074,23 @@ export function CustomerApp() {
 
         {/* 5. GLOBAL AUTHENTICATION MODAL (Accessible from Drawer & Top Header) */}
         <AuthModal
+          key={`auth-modal-${authModalMode}-${authModalSessionKey}`}
           visible={authModalVisible}
           initialMode={authModalMode}
-          onClose={() => setAuthModalVisible(false)}
+          hasRecoverySession={hasRecoverySession}
+          initialRecoveryError={recoveryErrorBanner}
+          onClose={() => {
+            setAuthModalVisible(false);
+            hasRecoverySessionRef.current = false;
+            isTemporaryRecoverySessionRef.current = false;
+            setHasRecoverySession(false);
+            setRecoveryErrorBanner(null);
+          }}
           onSuccess={async () => {
+            hasRecoverySessionRef.current = false;
+            isTemporaryRecoverySessionRef.current = false;
+            setHasRecoverySession(false);
+            setRecoveryErrorBanner(null);
             const prof = await refreshCustomer();
             if (prof?.fullName) {
               showToast(`Welcome back, ${prof.fullName}! 🍕`);
@@ -883,6 +1098,15 @@ export function CustomerApp() {
               showToast('Welcome to AY Pizza! 🍕');
             }
           }}
+          onRecoveryCompleted={async () => {
+            hasRecoverySessionRef.current = false;
+            isTemporaryRecoverySessionRef.current = false;
+            setHasRecoverySession(false);
+            setRecoveryErrorBanner(null);
+            await refreshCustomer();
+            showToast('Password updated successfully! 🔐');
+          }}
+          onRecoveryAbandoned={handleAbandonRecoverySession}
           onNavigateHome={() => {
             setActiveTab('home');
             setIsCartOpen(false);

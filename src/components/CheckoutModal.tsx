@@ -44,6 +44,12 @@ import {
   APPSTATE_VERIFY_COOLDOWN_MS,
   SILENT_VERIFY_HEARTBEAT_INTERVAL_MS,
 } from '../domains/payment/payment-monitoring';
+import {
+  savePendingPaymentContext,
+  clearPendingPaymentContext,
+  prepareExternalBrowserPaymentHandoff,
+  type ActiveCheckoutPaymentContext,
+} from '../domains/payment/paystack-deep-link';
 import { SavedAddressesModal } from './SavedAddressesModal';
 import { LandmarkPickerModal } from './LandmarkPickerModal';
 import { PaystackWebViewModal } from './PaystackWebViewModal';
@@ -71,6 +77,8 @@ export interface CheckoutModalProps {
     paymentReference: string;
     receiptToken?: string;
   }) => void | boolean | Promise<boolean | void>;
+  externalPaymentCallback?: { nonce: number; reference: string | null } | null;
+  onActivePaymentContextChange?: (context: ActiveCheckoutPaymentContext | null) => void;
 }
 
 export interface CreatedOrderParams {
@@ -91,6 +99,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   onClose,
   onProceedToPayment,
   onPaymentSuccess,
+  externalPaymentCallback,
+  onActivePaymentContextChange,
 }) => {
   const insets = useSafeAreaInsets();
 
@@ -132,6 +142,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   const isTransitioningToTrackingRef = useRef(false);
   const isVerifyInFlightRef = useRef(false);
   const lastVerifyAttemptAtRef = useRef(0);
+  const handledExternalCallbackNonceRef = useRef(0);
 
   // Address selection helper
   const handleSelectAddress = useCallback(async (addr: CustomerAddress) => {
@@ -154,6 +165,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       isTransitioningToTrackingRef.current = false;
       isVerifyInFlightRef.current = false;
       lastVerifyAttemptAtRef.current = 0;
+      handledExternalCallbackNonceRef.current = 0;
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setCheckoutStep(1);
       setCreatedOrderParams(null);
@@ -287,6 +299,18 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       if (initResult.success) {
         setPaymentReference(initResult.reference);
         setAuthorizationUrl(initResult.authorizationUrl || '');
+        if (initResult.reference) {
+          const ctxSaveRes = await savePendingPaymentContext({
+            orderId: params.orderId,
+            orderNumber: params.orderNumber,
+            reference: initResult.reference,
+          });
+          if (!ctxSaveRes.success) {
+            setAmbiguousPaymentNotice(
+              'Notice: External-browser payment recovery storage is unavailable on this device. Please complete payment inside the in-app Paystack view or verify status here.'
+            );
+          }
+        }
       } else {
         setPaymentInitError(initResult.error || 'Failed to initialize Paystack session.');
       }
@@ -485,6 +509,18 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     }
 
     try {
+      const handoff = await prepareExternalBrowserPaymentHandoff({
+        orderId: createdOrderParams?.orderId,
+        orderNumber: createdOrderParams?.orderNumber,
+        reference: paymentReference,
+      });
+      if (!handoff.allowed) {
+        const noticeMsg =
+          'Could not save local payment recovery context before leaving the app. To prevent unrecoverable payments, external browser checkout was stopped — please complete payment inside the in-app Paystack view.';
+        setAmbiguousPaymentNotice(noticeMsg);
+        Alert.alert('External Browser Checkout Blocked', noticeMsg);
+        return;
+      }
       setIsWebViewVisible(false);
       setIsPaystackLaunched(true);
       await Linking.openURL(urlToOpen);
@@ -494,7 +530,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
         err.message || 'Could not open Paystack checkout. Please verify device internet access.'
       );
     }
-  }, [authorizationUrl]);
+  }, [authorizationUrl, createdOrderParams, paymentReference]);
 
   // Unified transition helper: confirms authoritative handoff, closes WebView first, then closes CheckoutModal
   const completePaidOrderTransition = useCallback(
@@ -536,6 +572,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
         }
 
         paymentSucceededRef.current = true;
+        onActivePaymentContextChange?.(null);
+        await clearPendingPaymentContext();
         onClose();
         return true;
       } catch {
@@ -547,7 +585,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
         isTransitioningToTrackingRef.current = false;
       }
     },
-    [createdOrderParams, onPaymentSuccess, onClose, paymentReference]
+    [createdOrderParams, onPaymentSuccess, onClose, paymentReference, onActivePaymentContextChange]
   );
 
   // Authoritative Paystack verification (supports both foreground explicit mode and silent non-disruptive mode)
@@ -671,6 +709,10 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
         if (paymentSucceededRef.current) return;
 
         if (isPaystackLaunched) {
+          // Deduplicate against simultaneous deep-link callback or active in-flight verification
+          if (isVerifyInFlightRef.current || Date.now() - lastVerifyAttemptAtRef.current < 2000) {
+            return;
+          }
           // Customer returned from external Paystack checkout browser: automatically verify
           handleCheckPaymentStatus();
           return;
@@ -711,6 +753,64 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     performAuthoritativeVerify,
     completePaidOrderTransition,
     paymentReference,
+  ]);
+
+  // Publish active Stage 3 payment context to App.tsx for strict callback routing (P426-1)
+  useEffect(() => {
+    if (!onActivePaymentContextChange) return;
+    if (!visible || checkoutStep !== 3 || !createdOrderParams?.orderId || !paymentReference) {
+      onActivePaymentContextChange(null);
+      return;
+    }
+    onActivePaymentContextChange({
+      visible: true,
+      checkoutStep,
+      orderId: createdOrderParams.orderId,
+      paymentReference,
+    });
+    return () => {
+      onActivePaymentContextChange(null);
+    };
+  }, [
+    visible,
+    checkoutStep,
+    createdOrderParams,
+    paymentReference,
+    onActivePaymentContextChange,
+  ]);
+
+  // Consume external Safari deep-link callback routed from App.tsx
+  useEffect(() => {
+    if (!visible || checkoutStep !== 3 || !createdOrderParams || !paymentReference || !externalPaymentCallback) {
+      return;
+    }
+    if (externalPaymentCallback.nonce === handledExternalCallbackNonceRef.current) {
+      return;
+    }
+    if (paymentSucceededRef.current || isTransitioningToTrackingRef.current) {
+      return;
+    }
+    if (
+      externalPaymentCallback.reference &&
+      externalPaymentCallback.reference !== paymentReference
+    ) {
+      return;
+    }
+
+    handledExternalCallbackNonceRef.current = externalPaymentCallback.nonce;
+    const verifyTimer = setTimeout(() => {
+      void performAuthoritativeVerify({ silent: false });
+    }, 0);
+    return () => {
+      clearTimeout(verifyTimer);
+    };
+  }, [
+    visible,
+    checkoutStep,
+    createdOrderParams,
+    externalPaymentCallback,
+    paymentReference,
+    performAuthoritativeVerify,
   ]);
 
   // Tiered background settlement monitoring while Stage 3 is active:

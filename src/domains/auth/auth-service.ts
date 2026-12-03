@@ -466,3 +466,36 @@ export async function signOutUser(): Promise<void> {
     console.warn('Error during signOut:', err);
   }
 }
+
+export {
+  MIN_CUSTOMER_PASSWORD_LENGTH,
+  parsePasswordRecoveryUrl,
+  createPasswordRecoveryDeduplicator,
+  completePasswordRecoveryFromUrl,
+  validateRecoveryPassword,
+  updateCustomerPassword,
+  hasActiveCustomerAuthSession,
+  abandonTemporaryRecoverySession,
+  subscribePasswordRecovery,
+  type ParsedPasswordRecoveryUrl,
+  type PasswordRecoveryCompletionResult,
+  type PasswordRecoveryDeduplicator,
+} from './password-recovery';
+
+export {
+  GUEST_ADDRESSES_STORAGE_KEY,
+  ACCOUNT_DELETION_PROGRESS_KEY,
+  AY_PIZZA_STORAGE_INVENTORY,
+  getAccountDeletionProgress,
+  clearAccountDeletionProgress,
+  inspectCustomerLocalDataImpact,
+  verifyPendingPaymentBeforeAccountDeletion,
+  clearCustomerLocalDataOnAccountDeletion,
+  requestAccountDeletionWithCleanup,
+  type AccountDeletionProgressState,
+  type LocalDataCleanupImpact,
+  type PendingPaymentPrecheckResult,
+  type AccountDeletionWithCleanupOptions,
+  type LocalDataCleanupResult,
+  type AccountDeletionWithCleanupResult,
+} from './local-data-cleanup';

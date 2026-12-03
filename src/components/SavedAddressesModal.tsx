@@ -22,8 +22,7 @@ import { deliveryPricingEngine } from '../domains/delivery/delivery-pricing-engi
 import { locationService, Coordinates } from '../domains/delivery/location-service';
 import { DeliveryLandmark } from '../types/delivery';
 import { AYModalCloseButton } from './common/AYModalCloseButton';
-
-const GUEST_ADDRESSES_STORAGE_KEY = '@aypizza_guest_addresses';
+import { GUEST_ADDRESSES_STORAGE_KEY } from '../domains/auth/local-data-cleanup';
 
 interface SavedAddressesModalProps {
   visible: boolean;

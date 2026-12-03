@@ -386,7 +386,7 @@ export class CustomerService {
 
     try {
       // Record in audit log
-      await (supabase.from('audit_logs') as any).insert({
+      const insertResult = await (supabase.from('audit_logs') as any).insert({
         action: 'CUSTOMER_ACCOUNT_DELETION_REQUESTED' as any,
         performed_by: userId,
         target_type: 'CUSTOMER_PROFILE',
@@ -396,6 +396,13 @@ export class CustomerService {
           requestedAt: new Date().toISOString(),
         },
       });
+
+      if (insertResult?.error) {
+        return {
+          success: false,
+          error: insertResult.error.message || 'Failed to process deletion request.',
+        };
+      }
 
       return { success: true };
     } catch (err: any) {

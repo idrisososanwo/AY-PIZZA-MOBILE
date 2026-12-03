@@ -24,6 +24,7 @@ import { AccountDeletionModal } from './AccountDeletionModal';
 interface AccountScreenProps {
   customer: CustomerProfile | null;
   onRefreshProfile: () => void;
+  onAccountDeleted?: () => void | Promise<void>;
   onOpenKitchenDisplay: () => void;
   onNavigateToOrders: () => void;
   onNavigateToHome?: () => void;
@@ -32,6 +33,7 @@ interface AccountScreenProps {
 export const AccountScreen: React.FC<AccountScreenProps> = ({
   customer,
   onRefreshProfile,
+  onAccountDeleted,
   onOpenKitchenDisplay,
   onNavigateToOrders,
   onNavigateToHome,
@@ -387,7 +389,13 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
           visible={deletionVisible}
           userId={customer.id}
           onClose={() => setDeletionVisible(false)}
-          onSuccess={() => onRefreshProfile()}
+          onSuccess={async () => {
+            if (onAccountDeleted) {
+              await onAccountDeleted();
+            } else {
+              await onRefreshProfile();
+            }
+          }}
         />
       )}
     </ScrollView>

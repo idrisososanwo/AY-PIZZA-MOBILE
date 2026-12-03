@@ -31,9 +31,9 @@ Notifications.setNotificationHandler({
   }),
 });
 
-const STORED_PUSH_TOKEN_KEY = 'ay_pizza_device_push_token_v1';
-const PERMISSION_EXPLAINED_KEY = 'ay_pizza_notif_permission_explained_v1';
-const GUEST_DEVICE_ID_KEY = 'ay_pizza_guest_device_id_v1';
+export const STORED_PUSH_TOKEN_KEY = 'ay_pizza_device_push_token_v1';
+export const PERMISSION_EXPLAINED_KEY = 'ay_pizza_notif_permission_explained_v1';
+export const GUEST_DEVICE_ID_KEY = 'ay_pizza_guest_device_id_v1';
 export const EAS_PROJECT_ID = 'a0aaa783-3f92-4b05-b32f-e44ccc7bfd38';
 
 export type NotificationPermissionState = 'undetermined' | 'granted' | 'denied' | 'unsupported';
