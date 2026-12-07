@@ -83,7 +83,8 @@ describe('Phase 1.5: Order Tracking, Order History & Account Redesign Verificati
       expect(ordersScreenContent).toContain("from '../theme'");
       expect(ordersScreenContent).toContain('Palette.canvasCream');
       expect(ordersScreenContent).toContain('Palette.primaryRed');
-      expect(ordersScreenContent).toContain('Palette.cardWhite');
+      expect(ordersScreenContent).toContain('Palette.cardWarmIvory');
+      expect(ordersScreenContent).toContain('Palette.chocolateBrown');
       expect(ordersScreenContent).toContain('Radius.lg');
     });
 
@@ -108,8 +109,8 @@ describe('Phase 1.5: Order Tracking, Order History & Account Redesign Verificati
     });
 
     it('presents clear manager refund status callouts for cancelled orders', () => {
-      expect(ordersScreenContent).toContain('Refund Processing — Manager Review in Progress ⏳');
-      expect(ordersScreenContent).toContain('Refund Confirmed ✅');
+      expect(ordersScreenContent).toContain('Refund Processing — Manager Review in Progress');
+      expect(ordersScreenContent).toContain('Refund Confirmed');
     });
   });
 
@@ -158,11 +159,11 @@ describe('Phase 1.5: Order Tracking, Order History & Account Redesign Verificati
     const receiptPath = path.resolve(__dirname, '../components/OrderReceiptModal.tsx');
     const receiptContent = fs.readFileSync(receiptPath, 'utf-8');
 
-    it('adopts warm cream canvas and high-contrast charcoal typography', () => {
-      expect(receiptContent).toContain('Colors.warmCream');
-      expect(receiptContent).toContain('Colors.primaryRed');
-      expect(receiptContent).toContain('Colors.charcoal');
-      expect(receiptContent).toContain('#FFFFFF');
+    it('adopts Stitch warm cream canvas, dark chocolate masthead, and design tokens', () => {
+      expect(receiptContent).toContain('Palette.canvasCream');
+      expect(receiptContent).toContain('Palette.cardWarmIvory');
+      expect(receiptContent).toContain('Palette.chocolateBrown');
+      expect(receiptContent).toContain('Palette.primaryRed');
     });
 
     it('guarantees minHeight 48dp on primary and secondary action buttons', () => {

@@ -11,8 +11,9 @@ import {
   Platform,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Colors } from '../constants/colors';
+import { Palette, Radius, Typography, FontFamilies } from '../theme';
 import { AYModalCloseButton } from './common/AYModalCloseButton';
+import { AYIcon } from './ui';
 
 interface CancelOrderConfirmationModalProps {
   visible: boolean;
@@ -57,7 +58,14 @@ export const CancelOrderConfirmationModal: React.FC<CancelOrderConfirmationModal
   };
 
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
+    <Modal
+      visible={visible}
+      animationType="slide"
+      transparent
+      onRequestClose={() => {
+        if (!isCancelling) onClose();
+      }}
+    >
       <KeyboardAvoidingView
         style={styles.overlay}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -65,8 +73,11 @@ export const CancelOrderConfirmationModal: React.FC<CancelOrderConfirmationModal
         <View style={[styles.sheetContainer, { paddingBottom: Math.max(insets.bottom, 24) }]}>
           {/* Header */}
           <View style={styles.sheetHeader}>
-            <View>
-              <Text style={styles.title}>Cancel Order? 🚫</Text>
+            <View style={styles.headerTextCol}>
+              <View style={styles.titleRow}>
+                <AYIcon name="block" size={20} color={Palette.primaryRed} />
+                <Text style={styles.title}>Cancel Order?</Text>
+              </View>
               <Text style={styles.subtitle}>Order #{orderNumber} • ₦{orderTotal.toLocaleString()}</Text>
             </View>
             <AYModalCloseButton
@@ -81,7 +92,9 @@ export const CancelOrderConfirmationModal: React.FC<CancelOrderConfirmationModal
           <View style={styles.body}>
             {/* Warning Callout */}
             <View style={styles.warningBox}>
-              <Text style={styles.warningIcon}>⚠️</Text>
+              <View style={styles.warningIconBox}>
+                <AYIcon name="error_outline" size={18} color={Palette.tertiaryText} />
+              </View>
               <View style={{ flex: 1 }}>
                 <Text style={styles.warningTitle}>Cancellation is Final</Text>
                 <Text style={styles.warningText}>
@@ -92,7 +105,10 @@ export const CancelOrderConfirmationModal: React.FC<CancelOrderConfirmationModal
 
             {errorMsg && (
               <View style={styles.errorBanner}>
-                <Text style={styles.errorText}>⚠️ {errorMsg}</Text>
+                <View style={styles.errorRow}>
+                  <AYIcon name="error_outline" size={16} color={Palette.primaryRed} />
+                  <Text style={styles.errorText}>{errorMsg}</Text>
+                </View>
               </View>
             )}
 
@@ -108,12 +124,16 @@ export const CancelOrderConfirmationModal: React.FC<CancelOrderConfirmationModal
                     onPress={() => setSelectedReason(reason)}
                     activeOpacity={0.8}
                     disabled={isCancelling}
+                    accessibilityRole="button"
                   >
-                    <Text
-                      style={[styles.reasonPillText, isSelected && styles.reasonPillTextSelected]}
-                    >
-                      {isSelected ? '✓ ' : ''}{reason}
-                    </Text>
+                    <View style={styles.reasonInner}>
+                      {isSelected && <AYIcon name="check" size={14} color={Palette.primaryRed} />}
+                      <Text
+                        style={[styles.reasonPillText, isSelected && styles.reasonPillTextSelected]}
+                      >
+                        {reason}
+                      </Text>
+                    </View>
                   </TouchableOpacity>
                 );
               })}
@@ -124,8 +144,8 @@ export const CancelOrderConfirmationModal: React.FC<CancelOrderConfirmationModal
               <TextInput
                 style={styles.customInput}
                 placeholder="Please describe why you are cancelling..."
-                placeholderTextColor={Colors.textMuted}
-                selectionColor={Colors.primaryRed}
+                placeholderTextColor={Palette.textMuted}
+                selectionColor={Palette.primaryRed}
                 value={customReason}
                 onChangeText={setCustomReason}
                 maxLength={200}
@@ -142,8 +162,10 @@ export const CancelOrderConfirmationModal: React.FC<CancelOrderConfirmationModal
                 onPress={onClose}
                 disabled={isCancelling}
                 activeOpacity={0.85}
+                accessibilityRole="button"
               >
-                <Text style={styles.keepOrderBtnText}>Keep Order 🍕</Text>
+                <AYIcon name="local_pizza" size={16} color={Palette.chocolateBrown} />
+                <Text style={styles.keepOrderBtnText}>Keep Order</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
@@ -169,15 +191,15 @@ export const CancelOrderConfirmationModal: React.FC<CancelOrderConfirmationModal
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(31, 31, 31, 0.65)',
+    backgroundColor: 'rgba(62, 39, 35, 0.55)',
     justifyContent: 'flex-end',
   },
   sheetContainer: {
-    backgroundColor: '#FFFFFF',
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
+    backgroundColor: Palette.cardWarmIvory,
+    borderTopLeftRadius: Radius.xl,
+    borderTopRightRadius: Radius.xl,
     borderWidth: 1,
-    borderColor: 'rgba(31, 31, 31, 0.08)',
+    borderColor: Palette.hairlineWarm,
     paddingBottom: 24,
   },
   sheetHeader: {
@@ -187,78 +209,102 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingVertical: 18,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(31, 31, 31, 0.06)',
+    borderBottomColor: Palette.hairlineWarm,
+  },
+  headerTextCol: {
+    flex: 1,
+    marginRight: 10,
+  },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
   title: {
-    fontSize: 18,
-    fontWeight: '900',
-    color: Colors.charcoal,
+    ...Typography.headlineMd,
+    fontSize: 20,
+    lineHeight: 26,
+    color: Palette.chocolateBrown,
   },
   subtitle: {
     fontSize: 13,
-    color: Colors.textSecondary,
+    color: Palette.textSecondary,
     marginTop: 2,
     fontWeight: '600',
+    fontVariant: FontFamilies.tabularVariant,
   },
   closeBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: 'rgba(31, 31, 31, 0.06)',
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: Palette.surfaceContainer,
     justifyContent: 'center',
     alignItems: 'center',
   },
   closeBtnText: {
     fontSize: 16,
     fontWeight: '700',
-    color: Colors.charcoal,
+    color: Palette.chocolateBrown,
   },
   body: {
     padding: 20,
   },
   warningBox: {
     flexDirection: 'row',
-    backgroundColor: '#FFFBEB',
-    borderRadius: 12,
+    backgroundColor: Palette.amberSoft,
+    borderRadius: Radius.md,
     padding: 14,
     borderWidth: 1,
-    borderColor: '#FDE68A',
+    borderColor: Palette.borderGold,
     marginBottom: 16,
     alignItems: 'flex-start',
     gap: 10,
   },
-  warningIcon: {
-    fontSize: 18,
+  warningIconBox: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: Palette.cardWarmIvory,
+    borderWidth: 1,
+    borderColor: Palette.borderGold,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   warningTitle: {
     fontSize: 13,
     fontWeight: '800',
-    color: '#92400E',
+    color: Palette.tertiaryText,
     marginBottom: 4,
   },
   warningText: {
     fontSize: 12,
     lineHeight: 17,
-    color: '#78350F',
+    color: Palette.chocolateBrown,
     fontWeight: '500',
   },
   errorBanner: {
-    backgroundColor: Colors.softTomato,
-    padding: 10,
-    borderRadius: 10,
+    backgroundColor: Palette.primaryRedSoft,
+    padding: 12,
+    borderRadius: Radius.md,
     marginBottom: 14,
     borderWidth: 1,
-    borderColor: 'rgba(185, 28, 28, 0.2)',
+    borderColor: Palette.borderBrandRed,
+  },
+  errorRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
   errorText: {
+    flex: 1,
     fontSize: 12,
-    color: Colors.primaryRed,
+    color: Palette.primaryRed,
     fontWeight: '600',
   },
   fieldLabel: {
     fontSize: 13,
     fontWeight: '700',
-    color: Colors.charcoal,
+    color: Palette.chocolateBrown,
     marginBottom: 10,
   },
   reasonsContainer: {
@@ -268,35 +314,42 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   reasonPill: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 20,
-    backgroundColor: Colors.warmCream,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    minHeight: 44,
+    justifyContent: 'center',
+    borderRadius: Radius.pill,
+    backgroundColor: Palette.canvasCream,
     borderWidth: 1,
-    borderColor: 'rgba(31, 31, 31, 0.1)',
+    borderColor: Palette.hairlineWarm,
   },
   reasonPillSelected: {
-    backgroundColor: '#FEE2E2',
-    borderColor: Colors.primaryRed,
+    backgroundColor: Palette.primaryRedSoft,
+    borderColor: Palette.primaryRed,
+  },
+  reasonInner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
   },
   reasonPillText: {
     fontSize: 12,
     fontWeight: '600',
-    color: Colors.charcoal,
+    color: Palette.chocolateBrown,
   },
   reasonPillTextSelected: {
-    color: Colors.primaryRed,
+    color: Palette.primaryRed,
     fontWeight: '800',
   },
   customInput: {
-    backgroundColor: Colors.warmCream,
-    borderRadius: 10,
+    backgroundColor: Palette.canvasCream,
+    borderRadius: Radius.md,
     paddingHorizontal: 14,
     paddingVertical: 10,
     fontSize: 13,
-    color: Colors.charcoal,
+    color: Palette.chocolateBrown,
     borderWidth: 1,
-    borderColor: 'rgba(31, 31, 31, 0.12)',
+    borderColor: Palette.hairlineWarm,
     marginBottom: 16,
     minHeight: 56,
     textAlignVertical: 'top',
@@ -308,29 +361,31 @@ const styles = StyleSheet.create({
   },
   keepOrderBtn: {
     flex: 1,
-    backgroundColor: Colors.warmCream,
+    flexDirection: 'row',
+    gap: 6,
+    backgroundColor: Palette.surfaceContainer,
     paddingVertical: 14,
-    borderRadius: 12,
+    borderRadius: Radius.md,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: 'rgba(31, 31, 31, 0.12)',
+    borderColor: Palette.hairlineWarm,
     minHeight: 48,
   },
   keepOrderBtnText: {
     fontSize: 14,
     fontWeight: '800',
-    color: Colors.charcoal,
+    color: Palette.chocolateBrown,
   },
   confirmCancelBtn: {
     flex: 1,
-    backgroundColor: Colors.primaryRed,
+    backgroundColor: Palette.primaryRed,
     paddingVertical: 14,
-    borderRadius: 12,
+    borderRadius: Radius.md,
     alignItems: 'center',
     justifyContent: 'center',
     minHeight: 48,
-    shadowColor: Colors.primaryRed,
+    shadowColor: Palette.primaryRed,
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.25,
     shadowRadius: 4,

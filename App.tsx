@@ -14,7 +14,8 @@ import {
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
-import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { useFonts } from 'expo-font';
+import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 // Keep native splash screen visible until initial app data is ready
 SplashScreen.preventAutoHideAsync().catch(() => {
@@ -53,7 +54,8 @@ import { SavedAddressesModal } from './src/components/SavedAddressesModal';
 import { SupportModal } from './src/components/SupportModal';
 import { PromotionsModal } from './src/components/PromotionsModal';
 import { BrandedLaunchScreen } from './src/components/BrandedLaunchScreen';
-import { Palette, Radius, Shadows, Spacing } from './src/theme';
+import { FontFamilies, Palette, Radius, Shadows, Spacing, Typography } from './src/theme';
+import { AYIcon } from './src/components/ui';
 import { isProductDirectAddEligible } from './src/domains/catalog/catalog-repository';
 import { initializeCustomizerState, toCartItem } from './src/domains/customizer/customizer-engine';
 import { GuestReceiptStore, GuestReceiptRecord } from './src/domains/order/guest-receipt-store';
@@ -87,8 +89,83 @@ import {
 
 const BrandLogo = require('./assets/brand-logo.png');
 
+export const BOTTOM_TAB_BAR_BASE_HEIGHT = 65; // paddingTop (8dp) + tab stack (~57dp incl. label & indicator)
+export const FLOATING_CART_BAR_CLEARANCE = 8; // visual clearance above BottomTabBar top border
+
+/**
+ * Computes the dynamic `bottom` offset for the docked cart bar inside SafeAreaView
+ * (whose bottom edge is excluded so BottomTabBar owns Math.max(insets.bottom, 12)).
+ * Prevents double-counting safe-area padding while ensuring zero overlap on Android
+ * gesture bars and deep home-indicator devices.
+ */
+export function getFloatingCartBarBottom(bottomInset: number): number {
+  const safeBottomInset = Number.isFinite(bottomInset) ? Math.max(0, bottomInset) : 0;
+  const tabBarHeight = BOTTOM_TAB_BAR_BASE_HEIGHT + Math.max(safeBottomInset, 12);
+  return tabBarHeight + FLOATING_CART_BAR_CLEARANCE;
+}
+
+export interface DockedFloatingCartBarProps {
+  itemCount: number;
+  estimatedTotal: number;
+  onPress: () => void;
+}
+
+export const DockedFloatingCartBar: React.FC<DockedFloatingCartBarProps> = ({
+  itemCount,
+  estimatedTotal,
+  onPress,
+}) => {
+  const insets = useSafeAreaInsets();
+  const bottomOffset = getFloatingCartBarBottom(insets.bottom);
+
+  return (
+    <View
+      style={[styles.floatingCartBarContainer, { bottom: bottomOffset }]}
+      pointerEvents="box-none"
+      testID="floating-cart-bar-container"
+    >
+      <TouchableOpacity
+        style={styles.floatingCartBar}
+        onPress={onPress}
+        activeOpacity={0.9}
+        accessibilityRole="button"
+        accessibilityLabel={`View cart with ${itemCount} items, total ₦${estimatedTotal.toLocaleString()}`}
+        testID="floating-cart-bar"
+      >
+        <View style={styles.floatingCartLeft}>
+          <View style={styles.floatingCartBadge}>
+            <Text style={styles.floatingCartBadgeText}>
+              {itemCount}
+            </Text>
+          </View>
+          <Text style={styles.floatingCartLabel}>View Cart</Text>
+        </View>
+        <View style={styles.floatingCartRight}>
+          <Text style={styles.floatingCartTotal}>
+            ₦{estimatedTotal.toLocaleString()}
+          </Text>
+          <AYIcon name="arrow_forward" size={16} color={Palette.goldenOrange} />
+        </View>
+      </TouchableOpacity>
+    </View>
+  );
+};
+
+export function resolveRuntimeFontsReady(
+  fontsLoaded: boolean,
+  fontError: Error | null | undefined,
+  fontLoadTimedOut: boolean
+): boolean {
+  return Boolean(fontsLoaded || fontError || fontLoadTimedOut);
+}
+
 export function CustomerApp() {
+  const [fontsLoaded, fontError] = useFonts({
+    [FontFamilies.displaySemiBold]: require('./assets/fonts/PlayfairDisplay-SemiBold.ttf'),
+  });
+  const [fontLoadTimedOut, setFontLoadTimedOut] = useState<boolean>(false);
   const [activeTab, setActiveTab] = useState<CustomerTab>('home');
+  const [searchFocusRequestId, setSearchFocusRequestId] = useState<number>(0);
   const [isCartOpen, setIsCartOpen] = useState<boolean>(false);
   const [isKitchenMode, setIsKitchenMode] = useState<boolean>(
     () => typeof window !== 'undefined' && window.location?.pathname === '/kitchen'
@@ -117,6 +194,41 @@ export function CustomerApp() {
   const [recoveryErrorBanner, setRecoveryErrorBanner] = useState<string | null>(null);
   const passwordRecoveryDeduplicatorRef = useRef(createPasswordRecoveryDeduplicator());
   const menuScrollViewRef = useRef<any>(null);
+  const menuSearchInputRef = useRef<any>(null);
+  const lastHandledSearchFocusIdRef = useRef<number>(0);
+
+  // Fail-open runtime font timeout so splash transition never stalls if font loading errors/hangs
+  useEffect(() => {
+    if (fontsLoaded || fontError) return;
+    const timer = setTimeout(() => {
+      setFontLoadTimedOut(true);
+    }, 2500);
+    return () => clearTimeout(timer);
+  }, [fontsLoaded, fontError]);
+
+  const areFontsReady = resolveRuntimeFontsReady(fontsLoaded, fontError, fontLoadTimedOut);
+
+  // Focus Menu search input only when explicitly triggered from a Search entry interaction
+  useEffect(() => {
+    if (
+      activeTab !== 'menu' ||
+      isCartOpen ||
+      searchFocusRequestId === 0 ||
+      searchFocusRequestId === lastHandledSearchFocusIdRef.current
+    ) {
+      return;
+    }
+
+    lastHandledSearchFocusIdRef.current = searchFocusRequestId;
+    const focusTimer = setTimeout(
+      () => {
+        menuSearchInputRef.current?.focus?.();
+      },
+      Platform.OS === 'android' ? 80 : 40
+    );
+
+    return () => clearTimeout(focusTimer);
+  }, [activeTab, isCartOpen, searchFocusRequestId]);
 
   // Auto-advance homepage promotional hero banner (Carousel A) every 5 seconds when active on Home tab
   useEffect(() => {
@@ -703,7 +815,7 @@ export function CustomerApp() {
                   hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
                   testID="hamburger-menu-btn"
                 >
-                  <Text style={styles.hamburgerIcon}>☰</Text>
+                  <AYIcon name="menu" size={20} color={Palette.chocolateBrown} />
                 </TouchableOpacity>
 
                 {/* 2. Official Brand Identity with Brand Logo */}
@@ -751,7 +863,7 @@ export function CustomerApp() {
                 </TouchableOpacity>
               )}
 
-              {/* Prominent Cart Button with Count Badge on Right (>= 44dp touch target) */}
+              {/* Compact Header Cart Button with Tabular Count Badge on Right (>= 44dp touch target) */}
               <TouchableOpacity
                 style={[styles.cartBadgeBtn, isCartOpen && styles.cartBadgeBtnActive]}
                 onPress={() => setIsCartOpen(!isCartOpen)}
@@ -761,9 +873,11 @@ export function CustomerApp() {
                 hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
                 testID="cart-header-btn"
               >
-                <Text style={[styles.cartIcon, isCartOpen && styles.cartIconActive]}>
-                  {isCartOpen ? '✕' : '🛒'}
-                </Text>
+                <AYIcon
+                  name={isCartOpen ? 'close' : 'shopping_bag'}
+                  size={19}
+                  color={Palette.chocolateBrown}
+                />
                 {!isCartOpen && cartState.itemCount > 0 && (
                   <View style={styles.cartCountCircle}>
                     <Text style={styles.cartCountText}>{cartState.itemCount}</Text>
@@ -816,7 +930,11 @@ export function CustomerApp() {
                 handleSelectCategory(slug);
                 setActiveTab('menu');
               }}
-              onOpenSearch={() => setActiveTab('menu')}
+              onOpenSearch={() => {
+                setIsCartOpen(false);
+                setSearchFocusRequestId((prev) => prev + 1);
+                setActiveTab('menu');
+              }}
               onOpenProductDetail={handleOpenProductSheet}
               onOpenCustomizer={handleActionOnProduct}
               onTrackOrder={(orderId, receiptToken) =>
@@ -868,6 +986,7 @@ export function CustomerApp() {
               onOpenProductDetail={handleOpenProductSheet}
               onOpenCustomizer={handleActionOnProduct}
               scrollViewRef={menuScrollViewRef}
+              searchInputRef={menuSearchInputRef}
             />
           ) : activeTab === 'orders' ? (
             /* TAB 3: CUSTOMER ORDERS SCREEN */
@@ -890,33 +1009,13 @@ export function CustomerApp() {
           )}
         </View>
 
-        {/* CHOWDECK-INSPIRED STREAMLINED FLOATING CART BAR (Docked above BottomTabBar) */}
+        {/* COMPACT DOCKED CART BAR (Safe-area aware above BottomTabBar without bulky FAB) */}
         {!isCartOpen && cartState.itemCount > 0 && (
-          <View style={styles.floatingCartBarContainer} pointerEvents="box-none">
-            <TouchableOpacity
-              style={styles.floatingCartBar}
-              onPress={() => setIsCartOpen(true)}
-              activeOpacity={0.9}
-              accessibilityRole="button"
-              accessibilityLabel={`View cart with ${cartState.itemCount} items, total ₦${cartState.estimatedTotal.toLocaleString()}`}
-              testID="floating-cart-bar"
-            >
-              <View style={styles.floatingCartLeft}>
-                <View style={styles.floatingCartBadge}>
-                  <Text style={styles.floatingCartBadgeText}>
-                    {cartState.itemCount}
-                  </Text>
-                </View>
-                <Text style={styles.floatingCartLabel}>View Cart</Text>
-              </View>
-              <View style={styles.floatingCartRight}>
-                <Text style={styles.floatingCartTotal}>
-                  ₦{cartState.estimatedTotal.toLocaleString()}
-                </Text>
-                <Text style={styles.floatingCartArrow}>→</Text>
-              </View>
-            </TouchableOpacity>
-          </View>
+          <DockedFloatingCartBar
+            itemCount={cartState.itemCount}
+            estimatedTotal={cartState.estimatedTotal}
+            onPress={() => setIsCartOpen(true)}
+          />
         )}
 
         {/* 3. PERSISTENT CUSTOMER BOTTOM NAVIGATION BAR */}
@@ -1117,7 +1216,7 @@ export function CustomerApp() {
       {/* STAGE 2: CUSTOM ANIMATED AY PIZZA BRAND INTRODUCTION */}
       {isLaunchScreenActive && (
         <BrandedLaunchScreen
-          isAppReady={isAppReady}
+          isAppReady={isAppReady && areFontsReady}
           onAnimationComplete={() => setIsLaunchScreenActive(false)}
         />
       )}
@@ -1131,13 +1230,12 @@ const styles = StyleSheet.create({
     backgroundColor: Palette.canvasCream,
   },
   topHeader: {
-    backgroundColor: Palette.cardWhite,
+    backgroundColor: Palette.cardWarmIvory,
     paddingHorizontal: Spacing.lg,
-    paddingTop: Platform.select({ ios: Spacing.sm, android: Spacing.sm + 2, default: Spacing.sm }),
-    paddingBottom: Spacing.sm + 2,
+    paddingTop: Platform.select({ ios: Spacing.xs + 2, android: Spacing.sm, default: Spacing.xs + 2 }),
+    paddingBottom: Spacing.sm,
     borderBottomWidth: 1,
-    borderBottomColor: Palette.borderSubtle,
-    ...Shadows.subtle,
+    borderBottomColor: Palette.hairlineWarm,
   },
   brandRow: {
     flexDirection: 'row',
@@ -1153,12 +1251,12 @@ const styles = StyleSheet.create({
   hamburgerBtn: {
     width: 44,
     height: 44,
-    borderRadius: Radius.md,
-    backgroundColor: Palette.surfaceCream,
+    borderRadius: Radius.smTight,
+    backgroundColor: Palette.surfaceContainer,
     justifyContent: 'center',
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: Palette.borderGold,
+    borderColor: Palette.hairlineWarm,
     marginRight: Spacing.sm,
   },
   hamburgerIcon: {
@@ -1228,46 +1326,38 @@ const styles = StyleSheet.create({
   cartBadgeBtn: {
     width: 44,
     height: 44,
-    borderRadius: Radius.pill,
-    backgroundColor: Palette.surfaceCream,
+    borderRadius: Radius.smTight,
+    backgroundColor: Palette.surfaceContainer,
     justifyContent: 'center',
     alignItems: 'center',
-    borderWidth: 1.5,
-    borderColor: Palette.borderGold,
+    borderWidth: 1,
+    borderColor: Palette.hairlineWarm,
     position: 'relative',
   },
   cartBadgeBtnActive: {
-    backgroundColor: 'rgba(62, 39, 35, 0.08)',
-    borderColor: 'rgba(62, 39, 35, 0.15)',
-  },
-  cartIcon: {
-    fontSize: 19,
-    color: Palette.chocolateBrown,
-  },
-  cartIconActive: {
-    color: Palette.chocolateBrown,
-    fontSize: 16,
-    fontWeight: '700',
-    textAlign: 'center',
+    backgroundColor: Palette.surfaceContainerHigh,
+    borderColor: Palette.outline,
   },
   cartCountCircle: {
     position: 'absolute',
-    top: -3,
-    right: -3,
+    top: -4,
+    right: -4,
     backgroundColor: Palette.primaryRed,
     borderRadius: Radius.pill,
-    minWidth: 20,
-    height: 20,
+    minWidth: 19,
+    height: 19,
     justifyContent: 'center',
     alignItems: 'center',
     paddingHorizontal: 4,
-    borderWidth: 2,
-    borderColor: Palette.cardWhite,
+    borderWidth: 1.5,
+    borderColor: Palette.cardWarmIvory,
   },
   cartCountText: {
+    ...Typography.monoSm,
     fontSize: 10,
-    fontWeight: '900',
+    fontWeight: '800',
     color: '#FFFFFF',
+    includeFontPadding: false,
   },
   staffHeaderBadge: {
     backgroundColor: Palette.statusSuccessBg,
@@ -1391,17 +1481,17 @@ const styles = StyleSheet.create({
   },
   floatingCartBarContainer: {
     position: 'absolute',
-    bottom: 68,
-    left: 14,
-    right: 14,
+    bottom: 85, // Base fallback overridden dynamically by DockedFloatingCartBar via useSafeAreaInsets
+    left: Spacing.lg,
+    right: Spacing.lg,
     zIndex: 99,
   },
   floatingCartBar: {
-    backgroundColor: Palette.primaryRed,
-    borderRadius: Radius.pill,
-    minHeight: 48,
-    paddingVertical: 10,
-    paddingHorizontal: 16,
+    backgroundColor: Palette.chocolateBrown,
+    borderRadius: Radius.button,
+    minHeight: 46,
+    paddingVertical: Spacing.sm,
+    paddingHorizontal: Spacing.lg,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
@@ -1411,46 +1501,45 @@ const styles = StyleSheet.create({
     shadowRadius: 6,
     elevation: 4,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.2)',
+    borderColor: 'rgba(245, 158, 11, 0.35)',
   },
   floatingCartLeft: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: Spacing.sm,
   },
   floatingCartBadge: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    backgroundColor: '#FFFFFF',
+    minWidth: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: Palette.primaryRed,
+    paddingHorizontal: 5,
     justifyContent: 'center',
     alignItems: 'center',
   },
   floatingCartBadgeText: {
-    fontSize: 12,
-    fontWeight: '900',
-    color: Palette.primaryRed,
+    ...Typography.monoSm,
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#FFFFFF',
     includeFontPadding: false,
   },
   floatingCartLabel: {
-    color: '#FFFFFF',
-    fontSize: 14,
-    fontWeight: '800',
+    ...Typography.labelLg,
+    color: Palette.canvasCream,
+    fontSize: 13.5,
+    fontWeight: '700',
   },
   floatingCartRight: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: Spacing.sm,
   },
   floatingCartTotal: {
+    ...Typography.pricePrimary,
     color: '#FFFFFF',
-    fontSize: 15,
-    fontWeight: '900',
-  },
-  floatingCartArrow: {
-    color: '#FFFFFF',
-    fontSize: 16,
-    fontWeight: '800',
+    fontSize: 14.5,
+    fontWeight: '700',
   },
   accessDeniedContainer: {
     flex: 1,

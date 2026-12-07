@@ -175,7 +175,23 @@ describe('Phase 1.2: Customer Home & Menu Redesign — MenuScreen & Product Disc
   });
 
   describe('5. Product Card Callbacks & Catalog Integrity', () => {
-    it('renders all filtered products using ProductCard with exact detail and customizer callbacks', () => {
+    function collectProductCards(node: any, out: any[] = []): any[] {
+      if (!node) return out;
+      if (Array.isArray(node)) {
+        node.forEach((child) => collectProductCards(child, out));
+        return out;
+      }
+      if (node.props && node.props.product && typeof node.props.onPress === 'function') {
+        out.push(node);
+        return out;
+      }
+      if (node.props?.children) {
+        collectProductCards(node.props.children, out);
+      }
+      return out;
+    }
+
+    it('renders all filtered products using ProductCard across 2-column grid sections with exact detail and customizer callbacks', () => {
       const onOpenProductDetail = jest.fn();
       const onOpenCustomizer = jest.fn();
 
@@ -187,7 +203,7 @@ describe('Phase 1.2: Customer Home & Menu Redesign — MenuScreen & Product Disc
       });
 
       const scrollView = menu.props.children[3];
-      const renderedCards = scrollView.props.children;
+      const renderedCards = collectProductCards(scrollView.props.children);
 
       expect(renderedCards).toHaveLength(3);
 

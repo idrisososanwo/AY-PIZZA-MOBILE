@@ -61,26 +61,26 @@ describe('Phase 5.4.3 / Step 1: Critical Contrast & Theming Remediation', () => 
     });
 
     it('ensures status and error text use high-contrast dark semantic colors', () => {
-      expect(modalSource).toContain("loadingText: {\n    color: '#6B5E59'");
-      expect(modalSource).toContain("errorTitle: {\n    color: '#B91C1C'");
-      expect(modalSource).toContain("errorText: {\n    color: '#6B5E59'");
+      expect(modalSource).toMatch(/loadingText:\s*\{[\s\S]*?color:\s*Palette\.textSecondary/);
+      expect(modalSource).toMatch(/errorTitle:\s*\{[\s\S]*?color:\s*Palette\.primaryRed/);
+      expect(modalSource).toMatch(/errorText:\s*\{[\s\S]*?color:\s*Palette\.textSecondary/);
     });
 
     it('ensures stepper timeline active stage uses high-contrast brand red (#B91C1C)', () => {
-      expect(modalSource).toContain("stepLabelCurrent: {\n    color: '#B91C1C'");
+      expect(modalSource).toMatch(/stepLabelCurrent:\s*\{[\s\S]*?color:\s*Palette\.primaryRed/);
     });
 
     it('ensures tracking modal buttons have readable high-contrast foregrounds', () => {
-      expect(modalSource).toContain("retryBtn: {\n    backgroundColor: '#B91C1C'");
-      expect(modalSource).toContain("retryBtnText: {\n    color: '#FFFFFF'");
-      expect(modalSource).toContain("closeErrorBtnText: {\n    color: '#1F1F1F'");
-      expect(modalSource).toContain("closeBtnText: {\n    color: '#1F1F1F'");
+      expect(modalSource).toMatch(/retryBtn:\s*\{[\s\S]*?backgroundColor:\s*Palette\.primaryRed/);
+      expect(modalSource).toMatch(/retryBtnText:\s*\{[\s\S]*?color:\s*'#FFFFFF'/);
+      expect(modalSource).toMatch(/closeErrorBtnText:\s*\{[\s\S]*?color:\s*Palette\.chocolateBrown/);
+      expect(modalSource).toMatch(/closeBtnText:\s*\{[\s\S]*?color:\s*Palette\.chocolateBrown/);
     });
 
-    it('ensures ordered items and totals render with readable brand red and charcoal text', () => {
-      expect(modalSource).toContain("itemPrice: {\n    color: '#B91C1C'");
-      expect(modalSource).toContain("totalValue: {\n    color: '#B91C1C'");
-      expect(modalSource).toContain("totalLabel: {\n    color: '#1F1F1F'");
+    it('ensures ordered items and totals render with readable brand red and dark chocolate text', () => {
+      expect(modalSource).toMatch(/itemPrice:\s*\{[\s\S]*?color:\s*Palette\.primaryRed/);
+      expect(modalSource).toMatch(/totalValue:\s*\{[\s\S]*?color:\s*Palette\.primaryRed/);
+      expect(modalSource).toMatch(/totalLabel:\s*\{[\s\S]*?color:\s*Palette\.chocolateBrown/);
     });
   });
 

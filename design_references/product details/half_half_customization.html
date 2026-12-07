@@ -1,0 +1,240 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AY Pizza — Half &amp; Half Customisation</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'ay-red': '#B91C1C',
+        'ay-chocolate': '#3E2723',
+        'ay-cream': '#FFF7E6',
+        'ay-gold': '#F59E0B',
+        'ay-charcoal': '#1F1F1F',
+        'primary': '#3E2723',
+        'on-primary': '#FFF7E6',
+        'primary-container': '#F8F0DF',
+        'on-primary-container': '#2B1613',
+        'secondary': '#B91C1C',
+        'on-secondary': '#FFFFFF',
+        'secondary-container': '#FFEDEA',
+        'on-secondary-container': '#410002',
+        'tertiary': '#855300',
+        'on-tertiary': '#FFFFFF',
+        'tertiary-container': '#FFEEDE',
+        'on-tertiary-container': '#2A1700',
+        'surface': '#FFF7E6',
+        'on-surface': '#1F1F1F',
+        'surface-variant': '#F8F0DF',
+        'on-surface-variant': '#504442',
+        'surface-container-low': '#FFFBF2',
+        'surface-container': '#F8F0DF',
+        'surface-container-high': '#E9E2D1',
+        'outline': '#827472',
+        'outline-variant': '#D3C3C0',
+        'error': '#BA1A1A',
+        'on-error': '#FFFFFF',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '10px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        '2xl': '24px',
+        '3xl': '32px',
+      },
+      fontFamily: {
+        'display': ['"Playfair Display"', 'sans-serif'],
+        'headline': ['"Playfair Display"', 'sans-serif'],
+        'title': ['"Poppins"', 'sans-serif'],
+        'body': ['"Poppins"', 'sans-serif'],
+        'label': ['"Poppins"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['40px', { lineHeight: '46px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['30px', { lineHeight: '34px', letterSpacing: '-0.4px', fontWeight: '700' }],
+        'headline-lg': ['34px', { lineHeight: '40px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'headline-lg-mobile': ['24px', { lineHeight: '30px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-sm': ['13px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'body-lg': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['13px', { lineHeight: '19px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['11px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-md': ['11px', { lineHeight: '15px', letterSpacing: '0.3px', fontWeight: '500' }],
+        'label-sm': ['10px', { lineHeight: '14px', letterSpacing: '0.6px', fontWeight: '600' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['11px', { lineHeight: '15px', letterSpacing: '0.2px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'tap': '120ms',
+        'surface-enter': '240ms',
+      },
+      transitionDelay: {
+        'tap': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'tap': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;0,700;1,600&amp;family=Poppins:wght@400;500;600;700&amp;family=Spline+Sans+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased">
+  <div class="min-h-[884px] max-w-[390px] mx-auto bg-surface flex flex-col pb-[88px]" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Contextual Header -->
+    <header class="sticky top-0 z-30 bg-surface border-b border-outline-variant px-lg pt-md pb-sm flex items-center justify-between gap-sm">
+      <div class="flex items-center gap-sm min-w-0">
+        <a href="../product-detail/ProductDetail.html" aria-label="Back to Product Details" class="inline-flex items-center justify-center w-9 h-9 rounded-sm bg-surface-container-low border border-outline-variant text-primary hover:bg-surface-container transition-colors duration-tap ease-tap shrink-0">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">arrow_back</span>
+        </a>
+        <div class="flex flex-col min-w-0">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-secondary uppercase tracking-wider">AY Pizza</span>
+          <h1 data-design-text-token="title-md" class="font-headline text-title-md text-primary truncate">Half &amp; Half Pizza</h1>
+        </div>
+      </div>
+
+      <span data-design-text-token="mono-md" class="font-mono text-mono-md text-primary tabular-nums shrink-0">₦—</span>
+    </header>
+
+    <!-- Main Half & Half Builder -->
+    <main class="flex flex-col gap-2xl px-lg pt-lg">
+
+      <!-- Split Visual Preview -->
+      <section aria-label="Half and half visual preview" class="rounded-lg bg-primary text-on-primary overflow-hidden">
+        <div class="grid grid-cols-2 gap-xs bg-surface-container-high">
+          <div class="relative">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrAMltwRaLFKLg4MoVj1iET7p-5XkPlscSy3ttEDb75sU7shCD-waAIa-Pytz-wkCWyBV5o9T89ihQY1C4JmWSbUwRWlmIDjaD6XrExEm8uMwJUTxhx6qG7LLcY2siRRWDii7PJvXbN1DP47FIDEZsEUXD-prmYlBYuBaf-mgLsVKU2ZToJMt_NZNzmbg2a0_KqmIk9YNHZAjbJ3hw5cFbcQzriakpenKH05Ibt3CnvwDalsC3v6UlecmOhPxtVy" alt="Left half selection" class="w-full aspect-square object-cover">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm absolute bottom-sm left-sm px-sm py-xs rounded-sm bg-primary text-ay-gold uppercase">Left Half</span>
+          </div>
+          <div class="relative">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrCrR5oH58cTN5Raq78PSWerM8pLcBHyHkyQf6iEJQexZ6NWEJxZdVOLI6XDa8htRHUDKeHRrwmBc00-wK9d-NRmHYyYk_vBuFiWGGknEd5nmKxDGXTW6QZei-B4r1FHRDrkSQEcEV52x39QwXbOWmycwZRCv3ei7ZOhXdA5rGhsguik_AlQRqc2KgmweDI7wQeHXKKab3UfqtNHJjSZRGeSnfVUls-0Iq5bvY7HCYHgRdmkoGpdaWX0S64YTj3HxFLn" alt="Right half selection" class="w-full aspect-square object-cover">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm absolute bottom-sm right-sm px-sm py-xs rounded-sm bg-primary text-ay-gold uppercase">Right Half</span>
+          </div>
+        </div>
+        <div class="px-lg py-md flex items-center justify-between gap-md">
+          <div class="flex flex-col gap-xs min-w-0">
+            <span data-design-text-token="title-sm" class="font-title text-title-sm text-on-primary truncate" id="half-summary-text">Lagos Suya + Pepperoni &amp; Chili</span>
+            <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-primary">Catalogue Half &amp; Half pricing rules apply</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Left & Right Half Selector Tabs -->
+      <section aria-label="Select pizza halves" class="flex flex-col gap-md">
+        <div role="tablist" aria-label="Choose which half to configure" class="grid grid-cols-2 p-xs rounded-sm bg-surface-container border border-outline-variant">
+          <button role="tab" type="button" aria-selected="true" onclick="selectHalfTab(&#39;left&#39;, this)" class="half-tab py-sm rounded-sm bg-primary text-on-primary transition-colors duration-tap ease-tap">
+            <span data-design-text-token="label-md" class="font-label text-label-md">1. Left Half</span>
+          </button>
+          <button role="tab" type="button" aria-selected="false" onclick="selectHalfTab(&#39;right&#39;, this)" class="half-tab py-sm rounded-sm text-on-surface-variant transition-colors duration-tap ease-tap">
+            <span data-design-text-token="label-md" class="font-label text-label-md">2. Right Half</span>
+          </button>
+        </div>
+
+        <!-- Flavour Options for Active Half -->
+        <div class="flex flex-col gap-sm">
+          <button type="button" class="flex items-center justify-between gap-md p-sm rounded-md bg-surface-container-low border border-secondary text-left">
+            <div class="flex items-center gap-md min-w-0">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrAMltwRaLFKLg4MoVj1iET7p-5XkPlscSy3ttEDb75sU7shCD-waAIa-Pytz-wkCWyBV5o9T89ihQY1C4JmWSbUwRWlmIDjaD6XrExEm8uMwJUTxhx6qG7LLcY2siRRWDii7PJvXbN1DP47FIDEZsEUXD-prmYlBYuBaf-mgLsVKU2ZToJMt_NZNzmbg2a0_KqmIk9YNHZAjbJ3hw5cFbcQzriakpenKH05Ibt3CnvwDalsC3v6UlecmOhPxtVy" alt="Lagos Suya Special" class="w-12 h-12 rounded-sm object-cover shrink-0">
+              <div class="flex flex-col min-w-0">
+                <span data-design-text-token="title-sm" class="font-title text-title-sm text-primary truncate">Lagos Suya Special</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Selected for Left Half</span>
+              </div>
+            </div>
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-primary shrink-0">₦—</span>
+          </button>
+
+          <button type="button" class="flex items-center justify-between gap-md p-sm rounded-md bg-surface-container-low border border-outline-variant hover:border-primary text-left">
+            <div class="flex items-center gap-md min-w-0">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrCrR5oH58cTN5Raq78PSWerM8pLcBHyHkyQf6iEJQexZ6NWEJxZdVOLI6XDa8htRHUDKeHRrwmBc00-wK9d-NRmHYyYk_vBuFiWGGknEd5nmKxDGXTW6QZei-B4r1FHRDrkSQEcEV52x39QwXbOWmycwZRCv3ei7ZOhXdA5rGhsguik_AlQRqc2KgmweDI7wQeHXKKab3UfqtNHJjSZRGeSnfVUls-0Iq5bvY7HCYHgRdmkoGpdaWX0S64YTj3HxFLn" alt="Pepperoni and Chili" class="w-12 h-12 rounded-sm object-cover shrink-0">
+              <div class="flex flex-col min-w-0">
+                <span data-design-text-token="title-sm" class="font-title text-title-sm text-primary truncate">Pepperoni &amp; Chili</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Selected for Right Half</span>
+              </div>
+            </div>
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-primary shrink-0">₦—</span>
+          </button>
+
+          <button type="button" class="flex items-center justify-between gap-md p-sm rounded-md bg-surface-container-low border border-outline-variant hover:border-primary text-left">
+            <div class="flex items-center gap-md min-w-0">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrBscQPiaq1daHRGZg9vzyL7CvNEinvliLLUeQu3kkX6k3lE5RU0ACkJI9bCIPdlzqMnNYY373VEUrgbChrwLlPwRU-w-zY3-Jkrtrotvs7I2Z2E-40JOMwAX0haXP5dZoGzvF5ycvlF22in9nsf9aKnav462tX73g5DZynaJDpVyBvtdt1DQxunOb2LTM98v-zaHb8HaisjdexHhG-41Oc1p8ZmpKF2m4nWhzxS6yLxfx-U3tLR8ZU5oSxgig" alt="Margherita Classica" class="w-12 h-12 rounded-sm object-cover shrink-0">
+              <div class="flex flex-col min-w-0">
+                <span data-design-text-token="title-sm" class="font-title text-title-sm text-primary truncate">Margherita Classica</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Short description slot</span>
+              </div>
+            </div>
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-primary shrink-0">₦—</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Shared Size & Crust Rules -->
+      <section aria-label="Shared size and crust" class="pt-lg border-t border-outline-variant flex flex-col gap-md">
+        <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-primary">Shared Size &amp; Crust</h2>
+        <div class="rounded-md bg-surface-container-low border border-outline-variant p-md flex flex-col gap-sm">
+          <div class="flex items-center justify-between">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface-variant">Supported Size</span>
+            <span data-design-text-token="title-sm" class="font-title text-title-sm text-primary" data-catalogue-slot="half-size">Half &amp; Half Size Slot</span>
+          </div>
+          <div class="flex items-center justify-between pt-xs border-t border-outline-variant">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface-variant">Shared Crust</span>
+            <span data-design-text-token="title-sm" class="font-title text-title-sm text-primary" data-catalogue-slot="half-crust">Crust Slot 01</span>
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- Confirmation Footer -->
+    <footer class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[390px] z-40 bg-surface-container-low border-t border-outline-variant px-lg py-md flex items-center justify-between gap-md">
+      <div class="flex flex-col">
+        <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant uppercase">Estimated Total</span>
+        <span data-design-text-token="title-md" class="font-mono text-title-md text-primary tabular-nums">₦—</span>
+      </div>
+
+      <a href="../product-review/ProductReview.html" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" class="inline-flex items-center justify-center gap-sm px-xl py-sm rounded-sm bg-secondary text-on-secondary hover:bg-primary transition-colors duration-tap ease-tap">
+        <span data-design-text-token="label-lg" class="font-label text-label-lg">Confirm &amp; Review</span>
+      </a>
+    </footer>
+
+  </div>
+
+  <script>
+    function selectHalfTab(side, btn) {
+      document.querySelectorAll('.half-tab').forEach(t => {
+        t.setAttribute('aria-selected', 'false');
+        t.classList.remove('bg-primary', 'text-on-primary');
+        t.classList.add('text-on-surface-variant');
+      });
+      btn.setAttribute('aria-selected', 'true');
+      btn.classList.add('bg-primary', 'text-on-primary');
+      btn.classList.remove('text-on-surface-variant');
+    }
+  </script>
+
+
+</body></html>

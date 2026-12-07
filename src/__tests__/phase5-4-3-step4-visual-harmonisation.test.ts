@@ -66,20 +66,20 @@ describe('Phase 5.4.3 / Step 4: Wider Visual Harmonisation', () => {
       expect(receiptFile).not.toContain('Colors.lava');
     });
 
-    it('uses light brand palette for container, cards, and text hierarchy', () => {
-      expect(receiptFile).toContain('backgroundColor: Colors.warmCream');
-      expect(receiptFile).toContain('backgroundColor: \'#FFFFFF\'');
-      expect(receiptFile).toContain('color: Colors.primaryRed');
-      expect(receiptFile).toContain('color: Colors.charcoal');
-      expect(receiptFile).toContain('color: Colors.textSecondary');
+    it('uses Stitch light brand palette for container, cards, and text hierarchy', () => {
+      expect(receiptFile).toContain('backgroundColor: Palette.canvasCream');
+      expect(receiptFile).toContain('backgroundColor: Palette.cardWarmIvory');
+      expect(receiptFile).toContain('color: Palette.primaryRed');
+      expect(receiptFile).toContain('color: Palette.chocolateBrown');
+      expect(receiptFile).toContain('color: Palette.textSecondary');
     });
 
     it('fixes the secondary button white-on-white text contrast failure', () => {
       expect(receiptFile).toContain('secondaryBtn: {');
       expect(receiptFile).toContain('secondaryBtnText: {');
-      expect(receiptFile).toContain('color: Colors.charcoal');
-      // Verify contrast of charcoal on white button background
-      const contrast = getContrastRatio('#27211F', '#FFFFFF');
+      expect(receiptFile).toContain('color: Palette.chocolateBrown');
+      // Verify contrast of dark chocolate (#3E2723) on warm ivory (#FFFBF2) button background
+      const contrast = getContrastRatio('#3E2723', '#FFFBF2');
       expect(contrast).toBeGreaterThanOrEqual(10.0); // WCAG AAA is 7:1
     });
 
@@ -133,7 +133,7 @@ describe('Phase 5.4.3 / Step 4: Wider Visual Harmonisation', () => {
     });
 
     it('ensures topping cards meet >= 44dp minimum height', () => {
-      expect(customizerFile).toContain('minHeight: 44');
+      expect(customizerFile).toContain('minHeight: 48');
     });
 
     it('ensures close button has accessible touch target via hitSlop', () => {
@@ -146,7 +146,7 @@ describe('Phase 5.4.3 / Step 4: Wider Visual Harmonisation', () => {
 
     it('utilizes savedAddresses state to render address count and prevent unused state warnings', () => {
       expect(checkoutFile).toContain('savedAddresses.length > 0');
-      expect(checkoutFile).toContain('`Saved (${savedAddresses.length}) 📍`');
+      expect(checkoutFile).toContain('`Saved (${savedAddresses.length})`');
     });
 
     it('harmonises thumbnail container background from dark #27211F to surfaceCream', () => {

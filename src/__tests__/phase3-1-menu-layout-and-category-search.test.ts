@@ -75,7 +75,7 @@ describe('Phase 3.1: Menu Screen Layout & Category/Search Harmonization', () => 
       expect(allPill.props.accessibilityLabel).not.toContain('selected');
     });
 
-    it('applies brand palette colors to active and inactive pill states', () => {
+    it('applies Stitch underline accent and brand palette ink to active and inactive category tabs', () => {
       const tree: any = CategoryBar({
         categories: SEEDED_CATEGORIES,
         selectedCategorySlug: 'pizza',
@@ -84,25 +84,28 @@ describe('Phase 3.1: Menu Screen Layout & Category/Search Harmonization', () => 
       });
 
       const scrollView = tree.props.children;
-      const pillsContainer = scrollView.props.children;
-      const pizzaPill = pillsContainer.find(
+      const tabs = scrollView.props.children;
+      const pizzaTab = tabs.find(
         (p: any) => p.props.testID === 'category-pill-pizza'
       );
-      const drinksPill = pillsContainer.find(
+      const drinksTab = tabs.find(
         (p: any) => p.props.testID === 'category-pill-drinks'
       );
 
-      // Active pill style includes primary red background
-      const pizzaStyle = Array.isArray(pizzaPill.props.style)
-        ? Object.assign({}, ...pizzaPill.props.style)
-        : pizzaPill.props.style;
-      expect(pizzaStyle.backgroundColor).toBe(Palette.primaryRed);
+      // Active tab uses 2.5dp primaryRed underline indicator
+      const pizzaStyle = Array.isArray(pizzaTab.props.style)
+        ? Object.assign({}, ...pizzaTab.props.style)
+        : pizzaTab.props.style;
+      expect(pizzaStyle.borderBottomColor).toBe(Palette.primaryRed);
+      expect(pizzaStyle.borderBottomWidth).toBeGreaterThanOrEqual(2);
+      expect(pizzaTab.props.accessibilityState).toEqual({ selected: true });
 
-      // Inactive pill style includes card white background with subtle border
-      const drinksStyle = Array.isArray(drinksPill.props.style)
-        ? Object.assign({}, ...drinksPill.props.style)
-        : drinksPill.props.style;
-      expect(drinksStyle.backgroundColor).toBe(Palette.cardWhite);
+      // Inactive tab leaves underline transparent
+      const drinksStyle = Array.isArray(drinksTab.props.style)
+        ? Object.assign({}, ...drinksTab.props.style)
+        : drinksTab.props.style;
+      expect(drinksStyle.borderBottomColor).toBe('transparent');
+      expect(drinksTab.props.accessibilityState).toEqual({ selected: false });
     });
   });
 

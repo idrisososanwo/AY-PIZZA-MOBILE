@@ -1,0 +1,227 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AY Pizza — Fulfilment Selection</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'ay-red': '#B91C1C',
+        'ay-chocolate': '#3E2723',
+        'ay-cream': '#FFF7E6',
+        'ay-gold': '#F59E0B',
+        'ay-charcoal': '#1F1F1F',
+        'primary': '#3E2723',
+        'on-primary': '#FFF7E6',
+        'primary-container': '#F8F0DF',
+        'on-primary-container': '#2B1613',
+        'secondary': '#B91C1C',
+        'on-secondary': '#FFFFFF',
+        'secondary-container': '#FFEDEA',
+        'on-secondary-container': '#410002',
+        'tertiary': '#855300',
+        'on-tertiary': '#FFFFFF',
+        'tertiary-container': '#FFEEDE',
+        'on-tertiary-container': '#2A1700',
+        'surface': '#FFF7E6',
+        'on-surface': '#1F1F1F',
+        'surface-variant': '#F8F0DF',
+        'on-surface-variant': '#504442',
+        'surface-container-low': '#FFFBF2',
+        'surface-container': '#F8F0DF',
+        'surface-container-high': '#E9E2D1',
+        'outline': '#827472',
+        'outline-variant': '#D3C3C0',
+        'error': '#BA1A1A',
+        'on-error': '#FFFFFF',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '10px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        '2xl': '24px',
+        '3xl': '32px',
+      },
+      fontFamily: {
+        'display': ['"Playfair Display"', 'sans-serif'],
+        'headline': ['"Playfair Display"', 'sans-serif'],
+        'title': ['"Poppins"', 'sans-serif'],
+        'body': ['"Poppins"', 'sans-serif'],
+        'label': ['"Poppins"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['40px', { lineHeight: '46px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['30px', { lineHeight: '34px', letterSpacing: '-0.4px', fontWeight: '700' }],
+        'headline-lg': ['34px', { lineHeight: '40px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'headline-lg-mobile': ['24px', { lineHeight: '30px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-sm': ['13px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'body-lg': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['13px', { lineHeight: '19px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['11px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-md': ['11px', { lineHeight: '15px', letterSpacing: '0.3px', fontWeight: '500' }],
+        'label-sm': ['10px', { lineHeight: '14px', letterSpacing: '0.6px', fontWeight: '600' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['11px', { lineHeight: '15px', letterSpacing: '0.2px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'tap': '120ms',
+        'surface-enter': '240ms',
+      },
+      transitionDelay: {
+        'tap': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'tap': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;0,700;1,600&amp;family=Poppins:wght@400;500;600;700&amp;family=Spline+Sans+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased">
+  <div class="min-h-[884px] max-w-[390px] mx-auto bg-surface flex flex-col pb-[88px]" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Contextual Header -->
+    <header class="sticky top-0 z-30 bg-surface border-b border-outline-variant px-lg pt-md pb-sm flex items-center justify-between gap-sm">
+      <div class="flex items-center gap-sm min-w-0">
+        <a href="../cart/Cart.html" aria-label="Back to Cart" class="inline-flex items-center justify-center w-9 h-9 rounded-sm bg-surface-container-low border border-outline-variant text-primary hover:bg-surface-container transition-colors duration-tap ease-tap shrink-0">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">arrow_back</span>
+        </a>
+        <div class="flex flex-col min-w-0">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-secondary uppercase tracking-wider">Step 1 of 3</span>
+          <h1 data-design-text-token="headline-md" class="font-headline text-headline-md text-primary leading-tight tracking-tight">Fulfilment</h1>
+        </div>
+      </div>
+
+      <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant">AY PIZZA</span>
+    </header>
+
+    <!-- Fulfilment Choices -->
+    <main class="flex flex-col gap-2xl px-lg pt-lg">
+
+      <!-- Delivery vs Pickup Selector -->
+      <section aria-label="Choose fulfilment method" class="flex flex-col gap-md">
+        <h2 data-design-text-token="title-md" class="font-title text-title-md text-primary">How would you like your order?</h2>
+
+        <div role="radiogroup" aria-label="Fulfilment method" class="grid grid-cols-2 gap-md">
+          <button type="button" role="radio" aria-checked="true" id="opt-delivery" onclick="setFulfilment(&#39;delivery&#39;)" class="p-md rounded-md bg-primary text-on-primary border border-primary flex flex-col items-start gap-xs text-left transition-colors duration-tap ease-tap">
+            <span class="material-symbols-outlined text-[20px] text-ay-gold" aria-hidden="true">local_shipping</span>
+            <span data-design-text-token="title-sm" class="font-title text-title-sm">Delivery</span>
+            <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-primary">To your address</span>
+          </button>
+
+          <button type="button" role="radio" aria-checked="false" id="opt-pickup" onclick="setFulfilment(&#39;pickup&#39;)" class="p-md rounded-md bg-surface-container-low text-primary border border-outline-variant hover:border-primary flex flex-col items-start gap-xs text-left transition-colors duration-tap ease-tap">
+            <span class="material-symbols-outlined text-[20px] text-primary" aria-hidden="true">storefront</span>
+            <span data-design-text-token="title-sm" class="font-title text-title-sm">Pickup</span>
+            <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">At AY Pizza UNILAG</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Delivery Details Section -->
+      <section id="panel-delivery" aria-label="Delivery address" class="pt-lg border-t border-outline-variant flex flex-col gap-md">
+        <div class="flex items-center justify-between">
+          <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-primary">Delivery Address</h2>
+          <a href="#manage-addresses" data-design-text-token="label-md" class="font-label text-label-md text-secondary underline underline-offset-4">Manage</a>
+        </div>
+
+        <div class="rounded-md bg-surface-container-low border border-primary p-md flex items-start gap-md">
+          <span class="material-symbols-outlined text-[20px] text-secondary shrink-0 mt-0.5" aria-hidden="true">location_on</span>
+          <div class="flex flex-col gap-xs min-w-0">
+            <span data-design-text-token="title-sm" class="font-title text-title-sm text-primary" data-catalogue-slot="address-label">Saved Address Slot</span>
+            <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant" data-catalogue-slot="address-line">
+              Select a saved address or enter delivery street and landmark.
+            </span>
+          </div>
+        </div>
+
+        <div class="flex flex-col gap-xs">
+          <label for="delivery-notes" data-design-text-token="label-md" class="font-label text-label-md text-primary">Delivery Instructions</label>
+          <textarea id="delivery-notes" rows="2" placeholder="Gate code, estate name, or call-on-arrival note" class="w-full rounded-sm bg-surface-container-low border border-outline-variant px-md py-sm text-body-sm font-body text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:ring-1 focus:ring-primary"></textarea>
+        </div>
+      </section>
+
+      <!-- Pickup Location Section (Actual UNILAG Location) -->
+      <section id="panel-pickup" aria-label="Pickup location" class="hidden pt-lg border-t border-outline-variant flex flex-col gap-md">
+        <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-primary">Pickup Location</h2>
+
+        <div class="rounded-md bg-primary text-on-primary p-md flex items-start gap-md">
+          <span class="material-symbols-outlined text-[20px] text-ay-gold shrink-0 mt-0.5" aria-hidden="true">storefront</span>
+          <div class="flex flex-col gap-xs">
+            <span data-design-text-token="title-sm" class="font-title text-title-sm text-on-primary">AY Pizza — UNILAG</span>
+            <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-primary">
+              Opposite King Jaja Hall, University of Lagos, Akoka, Lagos
+            </span>
+          </div>
+        </div>
+
+        <div class="flex flex-col gap-xs">
+          <label for="pickup-notes" data-design-text-token="label-md" class="font-label text-label-md text-primary">Pickup Instructions</label>
+          <textarea id="pickup-notes" rows="2" placeholder="Optional note for counter pickup" class="w-full rounded-sm bg-surface-container-low border border-outline-variant px-md py-sm text-body-sm font-body text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:ring-1 focus:ring-primary"></textarea>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- Continue to Checkout Footer -->
+    <footer class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[390px] z-40 bg-surface-container-low border-t border-outline-variant px-lg py-md flex items-center justify-end">
+      <a href="../checkout/Checkout.html" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" class="w-full inline-flex items-center justify-center gap-sm px-xl py-sm rounded-sm bg-secondary text-on-secondary hover:bg-primary transition-colors duration-tap ease-tap">
+        <span data-design-text-token="label-lg" class="font-label text-label-lg">Continue to Checkout</span>
+        <span class="material-symbols-outlined text-[16px]" aria-hidden="true">arrow_forward</span>
+      </a>
+    </footer>
+
+  </div>
+
+  <script>
+    function setFulfilment(mode) {
+      const delBtn = document.getElementById('opt-delivery');
+      const picBtn = document.getElementById('opt-pickup');
+      const delPanel = document.getElementById('panel-delivery');
+      const picPanel = document.getElementById('panel-pickup');
+
+      if (mode === 'pickup') {
+        delBtn.setAttribute('aria-checked', 'false');
+        delBtn.className = 'p-md rounded-md bg-surface-container-low text-primary border border-outline-variant hover:border-primary flex flex-col items-start gap-xs text-left transition-colors duration-tap ease-tap';
+        picBtn.setAttribute('aria-checked', 'true');
+        picBtn.className = 'p-md rounded-md bg-primary text-on-primary border border-primary flex flex-col items-start gap-xs text-left transition-colors duration-tap ease-tap';
+        delPanel.classList.add('hidden');
+        picPanel.classList.remove('hidden');
+      } else {
+        picBtn.setAttribute('aria-checked', 'false');
+        picBtn.className = 'p-md rounded-md bg-surface-container-low text-primary border border-outline-variant hover:border-primary flex flex-col items-start gap-xs text-left transition-colors duration-tap ease-tap';
+        delBtn.setAttribute('aria-checked', 'true');
+        delBtn.className = 'p-md rounded-md bg-primary text-on-primary border border-primary flex flex-col items-start gap-xs text-left transition-colors duration-tap ease-tap';
+        picPanel.classList.add('hidden');
+        delPanel.classList.remove('hidden');
+      }
+    }
+  </script>
+
+
+</body></html>

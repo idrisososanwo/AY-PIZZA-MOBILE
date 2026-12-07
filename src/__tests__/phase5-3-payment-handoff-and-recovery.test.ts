@@ -79,18 +79,18 @@ describe('Phase 5.3 — Payment Hand-off Polish & Architecture Cleanup', () => {
 
     it('displays distinct pending banner when payment is processing with bank or Paystack', () => {
       expect(checkoutModalSource).toContain('pendingNoticeBanner');
-      expect(checkoutModalSource).toContain('⏳ Payment Processing with Bank');
+      expect(checkoutModalSource).toContain('Awaiting Payment Confirmation');
       expect(checkoutModalSource).toContain('Helpline:');
     });
 
     it('displays distinct incomplete/cancellation banner when payment is cancelled or declined', () => {
       expect(checkoutModalSource).toContain('ambiguousNoticeBanner');
-      expect(checkoutModalSource).toContain('⚠️ Payment Incomplete or Cancelled');
+      expect(checkoutModalSource).toContain('Payment Incomplete or Cancelled');
     });
 
     it('displays active hand-off banner while user is in external Paystack browser', () => {
       expect(checkoutModalSource).toContain('testID="paystack-handoff-banner"');
-      expect(checkoutModalSource).toContain('🌐 Payment Launched in Browser');
+      expect(checkoutModalSource).toContain('Payment Launched in Browser');
       expect(checkoutModalSource).toContain('Please complete your payment on the secure Paystack checkout page');
     });
 
@@ -196,7 +196,7 @@ describe('Phase 5.3 — Payment Hand-off Polish & Architecture Cleanup', () => {
       expect(checkoutModalSource).toContain('testID="verifying-payment-banner"');
       expect(checkoutModalSource).toContain('Verifying transaction with Paystack & bank...');
       expect(checkoutModalSource).toContain('testID="btn-check-payment-status"');
-      expect(checkoutModalSource).toContain('I Have Paid — Check Payment Status 🔄');
+      expect(checkoutModalSource).toContain('I Have Paid — Check Payment Status');
     });
   });
 });

@@ -38,11 +38,12 @@ describe('Phase 1.3: Product Details & Customisation Redesign', () => {
       expect(detailModalContent).toContain('Palette.brandCharcoal');
     });
 
-    it('integrates AYBadge for culinary and promotion badges', () => {
+    it('integrates AYBadge for culinary and availability badges', () => {
       expect(detailModalContent).toContain("import { AYBadge } from './ui/AYBadge'");
       expect(detailModalContent).toContain('AYBadge');
       expect(detailModalContent).toContain('variant="culinary"');
-      expect(detailModalContent).toContain('variant="promo"');
+      expect(detailModalContent).toContain("'promo'");
+      expect(detailModalContent).toContain("'outOfStock'");
     });
 
     it('provides accessible touch targets meeting or exceeding 44dp', () => {
@@ -108,31 +109,27 @@ describe('Phase 1.3: Product Details & Customisation Redesign', () => {
 
     it('ensures touch targets meet or exceed 44dp across size cards, toppings, steppers, and save button', () => {
       expect(customizerContent).toContain('minHeight: 52'); // sizeCard
-      expect(customizerContent).toContain('minHeight: 44'); // toppingCard
-      expect(customizerContent).toContain('minHeight: 48'); // saveButton
+      expect(customizerContent).toContain('minHeight: 48'); // toppingCard & saveButton (>= 44dp)
+      expect(customizerContent).toContain('width: 44,'); // stepperButton
+      expect(customizerContent).toContain('height: 44,');
       expect(customizerContent).toContain('hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}'); // Stepper buttons
       expect(customizerContent).toContain('hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}'); // Modal close & save
     });
 
-    it('preserves the interactive Half-and-Half split visualizer', () => {
+    it('preserves the interactive Half-and-Half split visualizer with anchored Left Half', () => {
+      expect(customizerContent).toContain('HalfHalfSplitPreview');
       expect(customizerContent).toContain('testID="pizza-split-preview"');
-      expect(customizerContent).toContain('splitCircleContainer');
-      expect(customizerContent).toContain('splitHalfLeft');
-      expect(customizerContent).toContain('splitHalfRight');
-      expect(customizerContent).toContain('splitDividerLine');
-      expect(customizerContent).toContain('Left 🍕');
-      expect(customizerContent).toContain('Right 🍕');
-      expect(customizerContent).toContain('HALF 1 (LEFT)');
-      expect(customizerContent).toContain('Base Flavor (Locked)');
-      expect(customizerContent).toContain('HALF 2 (RIGHT)');
-      expect(customizerContent).toContain('✓ Flavor Selected');
-      expect(customizerContent).toContain('⚠️ Pick Flavor Below');
+      expect(customizerContent).toContain('1. LEFT HALF (ANCHORED)');
+      expect(customizerContent).toContain('Primary base flavour');
+      expect(customizerContent).toContain('2. RIGHT HALF');
+      expect(customizerContent).toContain('Flavour selected');
+      expect(customizerContent).toContain('Choose flavour below');
     });
 
     it('filters out base flavor in secondary tray to prevent duplicate selection', () => {
-      expect(customizerContent).toContain('filter((p) => p.id !== product.id && p.isAvailable)');
-      expect(customizerContent).toContain('Choose Second Pizza Flavor:');
-      expect(customizerContent).toContain('clearSecondFlavorText');
+      expect(customizerContent).toContain('allPizzaProducts.filter((p) => p.id !== product.id && p.isAvailable)');
+      expect(customizerContent).toContain('Choose Right Half Flavour:');
+      expect(customizerContent).toContain('clearSecondFlavorBtn');
     });
 
     it('enforces kitchen instructions input styling and brand cursor selectionColor', () => {

@@ -1,0 +1,374 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AY Pizza — Account &amp; Profile</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'ay-red': '#B91C1C',
+        'ay-chocolate': '#3E2723',
+        'ay-cream': '#FFF7E6',
+        'ay-gold': '#F59E0B',
+        'ay-charcoal': '#1F1F1F',
+        'primary': '#3E2723',
+        'on-primary': '#FFF7E6',
+        'primary-container': '#F8F0DF',
+        'on-primary-container': '#2B1613',
+        'secondary': '#B91C1C',
+        'on-secondary': '#FFFFFF',
+        'secondary-container': '#FFEDEA',
+        'on-secondary-container': '#410002',
+        'tertiary': '#855300',
+        'on-tertiary': '#FFFFFF',
+        'tertiary-container': '#FFEEDE',
+        'on-tertiary-container': '#2A1700',
+        'surface': '#FFF7E6',
+        'on-surface': '#1F1F1F',
+        'surface-variant': '#F8F0DF',
+        'on-surface-variant': '#504442',
+        'surface-container-low': '#FFFBF2',
+        'surface-container': '#F8F0DF',
+        'surface-container-high': '#E9E2D1',
+        'outline': '#827472',
+        'outline-variant': '#D3C3C0',
+        'error': '#BA1A1A',
+        'on-error': '#FFFFFF',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '10px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        '2xl': '24px',
+        '3xl': '32px',
+      },
+      fontFamily: {
+        'display': ['"Playfair Display"', 'sans-serif'],
+        'headline': ['"Playfair Display"', 'sans-serif'],
+        'title': ['"Poppins"', 'sans-serif'],
+        'body': ['"Poppins"', 'sans-serif'],
+        'label': ['"Poppins"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['40px', { lineHeight: '46px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['30px', { lineHeight: '34px', letterSpacing: '-0.4px', fontWeight: '700' }],
+        'headline-lg': ['34px', { lineHeight: '40px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'headline-lg-mobile': ['24px', { lineHeight: '30px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-sm': ['13px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'body-lg': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['13px', { lineHeight: '19px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['11px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-md': ['11px', { lineHeight: '15px', letterSpacing: '0.3px', fontWeight: '500' }],
+        'label-sm': ['10px', { lineHeight: '14px', letterSpacing: '0.6px', fontWeight: '600' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['11px', { lineHeight: '15px', letterSpacing: '0.2px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'tap': '120ms',
+        'surface-enter': '240ms',
+      },
+      transitionDelay: {
+        'tap': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'tap': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;0,700;1,600&amp;family=Poppins:wght@400;500;600;700&amp;family=Spline+Sans+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased">
+  <div class="min-h-[884px] max-w-[390px] mx-auto bg-surface flex flex-col pb-[88px]" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Brand Header (Matches Sibling Destination Screens) -->
+    <header class="sticky top-0 z-30 bg-surface border-b border-outline-variant px-lg pt-md pb-md flex items-center justify-between gap-sm">
+      <div class="flex items-center gap-sm">
+        <div class="w-8 h-8 rounded-sm bg-primary text-on-primary flex items-center justify-center shrink-0">
+          <span data-design-text-token="title-sm" class="font-headline text-title-sm tracking-tight">AY</span>
+        </div>
+        <div class="flex flex-col">
+          <h1 data-design-text-token="headline-md" class="font-headline text-headline-md text-primary leading-tight tracking-tight">Account</h1>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-secondary uppercase tracking-wider">Profile &amp; Settings</span>
+        </div>
+      </div>
+
+      <a href="../auth/Auth.html" class="inline-flex items-center justify-center h-11 px-md rounded-sm bg-surface-container-low border border-outline-variant text-primary hover:bg-surface-container transition-colors duration-tap ease-tap">
+        <span data-design-text-token="label-sm" class="font-label text-label-sm">Switch Account</span>
+      </a>
+    </header>
+
+    <main class="flex flex-col gap-2xl px-lg pt-lg">
+
+      <!-- Account Overview Card -->
+      <section aria-label="Account overview" class="rounded-md bg-primary text-on-primary p-lg flex flex-col gap-md">
+        <div class="flex items-center gap-md">
+          <div class="w-12 h-12 rounded-full bg-surface-container text-primary flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-[24px]" aria-hidden="true">person</span>
+          </div>
+          <div class="flex flex-col gap-xs min-w-0">
+            <span data-design-text-token="headline-md" class="font-headline text-headline-md text-on-primary text-balance" id="overview-name">Tunde Adeyemi</span>
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-ay-gold" id="overview-email">tunde.adeyemi@unilag.edu.ng</span>
+          </div>
+        </div>
+        <div class="pt-sm border-t border-outline flex items-center justify-between gap-sm">
+          <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-primary">Signed-in Customer Session</span>
+          <a href="../order-history/OrderHistory.html" class="inline-flex items-center gap-xs h-11 px-md rounded-sm bg-secondary text-on-secondary hover:bg-surface-container hover:text-primary transition-colors duration-tap ease-tap">
+            <span data-design-text-token="label-md" class="font-label text-label-md">View Orders</span>
+          </a>
+        </div>
+      </section>
+
+      <!-- Editable Personal Information -->
+      <section aria-label="Personal information" class="flex flex-col gap-md">
+        <div class="flex items-center justify-between gap-sm">
+          <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-primary">Personal Information</h2>
+          <button type="button" id="toggle-edit-btn" onclick="toggleProfileEdit()" class="h-11 px-md rounded-sm border border-outline-variant bg-surface-container-low text-primary hover:bg-surface-container inline-flex items-center gap-xs transition-colors duration-tap ease-tap">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">edit</span>
+            <span data-design-text-token="label-md" class="font-label text-label-md" id="toggle-edit-label">Edit</span>
+          </button>
+        </div>
+
+        <form id="profile-form" onsubmit="saveProfile(event)" class="rounded-md bg-surface-container-low border border-outline-variant p-md flex flex-col gap-md">
+          <div class="flex flex-col gap-xs">
+            <label for="profile-name" data-design-text-token="label-md" class="font-label text-label-md text-primary">Full Name</label>
+            <input id="profile-name" type="text" value="Tunde Adeyemi" readonly class="w-full h-11 rounded-sm bg-surface-container border border-outline-variant px-md text-body-md font-body text-on-surface focus:border-primary focus:ring-1 focus:ring-primary">
+          </div>
+
+          <div class="flex flex-col gap-xs">
+            <label for="profile-email" data-design-text-token="label-md" class="font-label text-label-md text-primary">Email Address</label>
+            <input id="profile-email" type="email" value="tunde.adeyemi@unilag.edu.ng" readonly class="w-full h-11 rounded-sm bg-surface-container border border-outline-variant px-md text-body-md font-body text-on-surface-variant">
+            <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Used for Paystack receipts and password recovery.</span>
+          </div>
+
+          <div class="flex flex-col gap-xs">
+            <label for="profile-phone" data-design-text-token="label-md" class="font-label text-label-md text-primary">Phone Number</label>
+            <input id="profile-phone" type="tel" value="0803 000 0000" readonly class="w-full h-11 rounded-sm bg-surface-container border border-outline-variant px-md text-body-md font-body text-on-surface tabular-nums focus:border-primary focus:ring-1 focus:ring-primary">
+          </div>
+
+          <div id="profile-save-row" class="hidden pt-xs flex items-center gap-sm">
+            <button type="submit" class="flex-1 h-11 px-lg rounded-sm bg-secondary text-on-secondary hover:bg-primary inline-flex items-center justify-center transition-colors duration-tap ease-tap">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg">Save Changes</span>
+            </button>
+          </div>
+
+          <p id="profile-saved-msg" class="hidden text-body-sm font-body text-primary bg-tertiary-container px-md py-sm rounded-sm">
+            Profile details updated.
+          </p>
+        </form>
+      </section>
+
+      <!-- Account Settings & Shortcuts -->
+      <section aria-label="Account settings" class="flex flex-col gap-md">
+        <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-primary">Settings &amp; Access</h2>
+
+        <div class="rounded-md bg-surface-container-low border border-outline-variant divide-y divide-outline-variant overflow-hidden">
+          <a href="../account-addresses/AccountAddresses.html" class="min-h-11 px-md py-md flex items-center justify-between gap-md hover:bg-surface-container transition-colors duration-tap ease-tap">
+            <div class="flex items-center gap-md min-w-0">
+              <span class="material-symbols-outlined text-[20px] text-secondary shrink-0" aria-hidden="true">location_on</span>
+              <div class="flex flex-col">
+                <span data-design-text-token="title-sm" class="font-title text-title-sm text-primary">Saved Addresses</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">UNILAG landmarks, hostels &amp; default drop-off</span>
+              </div>
+            </div>
+            <span class="material-symbols-outlined text-[20px] text-on-surface-variant shrink-0" aria-hidden="true">chevron_right</span>
+          </a>
+
+          <a href="../order-history/OrderHistory.html" class="min-h-11 px-md py-md flex items-center justify-between gap-md hover:bg-surface-container transition-colors duration-tap ease-tap">
+            <div class="flex items-center gap-md min-w-0">
+              <span class="material-symbols-outlined text-[20px] text-primary shrink-0" aria-hidden="true">receipt_long</span>
+              <div class="flex flex-col">
+                <span data-design-text-token="title-sm" class="font-title text-title-sm text-primary">Orders &amp; Receipts</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Live tracking, history &amp; guest receipt lookup</span>
+              </div>
+            </div>
+            <span class="material-symbols-outlined text-[20px] text-on-surface-variant shrink-0" aria-hidden="true">chevron_right</span>
+          </a>
+
+          <a href="../auth/Auth.html" class="min-h-11 px-md py-md flex items-center justify-between gap-md hover:bg-surface-container transition-colors duration-tap ease-tap">
+            <div class="flex items-center gap-md min-w-0">
+              <span class="material-symbols-outlined text-[20px] text-primary shrink-0" aria-hidden="true">lock_reset</span>
+              <div class="flex flex-col">
+                <span data-design-text-token="title-sm" class="font-title text-title-sm text-primary">Password &amp; Recovery</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Reset password or manage sign-in session</span>
+              </div>
+            </div>
+            <span class="material-symbols-outlined text-[20px] text-on-surface-variant shrink-0" aria-hidden="true">chevron_right</span>
+          </a>
+
+          <a href="../support/Support.html" class="min-h-11 px-md py-md flex items-center justify-between gap-md hover:bg-surface-container transition-colors duration-tap ease-tap">
+            <div class="flex items-center gap-md min-w-0">
+              <span class="material-symbols-outlined text-[20px] text-primary shrink-0" aria-hidden="true">support_agent</span>
+              <div class="flex flex-col">
+                <span data-design-text-token="title-sm" class="font-title text-title-sm text-primary">Customer Support</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Order help &amp; contact AY Pizza</span>
+              </div>
+            </div>
+            <span class="material-symbols-outlined text-[20px] text-on-surface-variant shrink-0" aria-hidden="true">chevron_right</span>
+          </a>
+        </div>
+      </section>
+
+      <!-- Account Actions (Sign Out & Account Deletion Isolated at Bottom) -->
+      <section aria-label="Account actions" class="pt-md border-t border-outline-variant flex flex-col gap-md">
+        <button type="button" onclick="openSignOutModal()" class="w-full h-11 px-lg rounded-sm border border-primary bg-surface-container-low text-primary hover:bg-surface-container inline-flex items-center justify-center gap-sm transition-colors duration-tap ease-tap">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">logout</span>
+          <span data-design-text-token="label-lg" class="font-label text-label-lg">Sign Out</span>
+        </button>
+
+        <button type="button" onclick="openDeleteAccountModal()" class="w-full h-11 px-lg rounded-sm border border-error bg-surface text-error hover:bg-secondary-container inline-flex items-center justify-center gap-sm transition-colors duration-tap ease-tap">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">delete_forever</span>
+          <span data-design-text-token="label-md" class="font-label text-label-md">Delete Account</span>
+        </button>
+      </section>
+
+    </main>
+
+    <!-- Sign-Out Confirmation Modal -->
+    <div id="signout-modal" role="dialog" aria-modal="true" aria-labelledby="signout-title" class="hidden fixed inset-0 z-50 bg-primary/60 flex items-end sm:items-center justify-center p-lg">
+      <div class="w-full max-w-[358px] rounded-lg bg-surface border border-outline-variant p-lg flex flex-col gap-md">
+        <div class="flex flex-col gap-xs">
+          <h3 id="signout-title" data-design-text-token="headline-md" class="font-headline text-headline-md text-primary">Sign out of AY Pizza?</h3>
+          <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant text-pretty">
+            You can still place guest orders and view guest receipts by order reference without signing in.
+          </p>
+        </div>
+        <div class="grid grid-cols-2 gap-sm pt-xs">
+          <button type="button" onclick="closeModals()" class="h-11 px-md rounded-sm border border-outline-variant bg-surface-container-low text-primary">
+            <span data-design-text-token="label-md" class="font-label text-label-md">Stay Signed In</span>
+          </button>
+          <a href="../auth/Auth.html" class="h-11 px-md rounded-sm bg-secondary text-on-secondary inline-flex items-center justify-center">
+            <span data-design-text-token="label-md" class="font-label text-label-md">Sign Out</span>
+          </a>
+        </div>
+      </div>
+    </div>
+
+    <!-- Account Deletion Confirmation Modal -->
+    <div id="delete-modal" role="dialog" aria-modal="true" aria-labelledby="delete-title" class="hidden fixed inset-0 z-50 bg-primary/60 flex items-end sm:items-center justify-center p-lg">
+      <div class="w-full max-w-[358px] rounded-lg bg-surface border border-outline-variant p-lg flex flex-col gap-md">
+        <div class="flex flex-col gap-xs">
+          <h3 id="delete-title" data-design-text-token="headline-md" class="font-headline text-headline-md text-error">Delete your account?</h3>
+          <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant text-pretty">
+            This permanently removes your saved profile and UNILAG delivery addresses. Completed order records required for receipts remain archived.
+          </p>
+        </div>
+        <div class="grid grid-cols-2 gap-sm pt-xs">
+          <button type="button" onclick="closeModals()" class="h-11 px-md rounded-sm border border-outline-variant bg-surface-container-low text-primary">
+            <span data-design-text-token="label-md" class="font-label text-label-md">Cancel</span>
+          </button>
+          <a href="../auth/Auth.html" class="h-11 px-md rounded-sm bg-error text-on-error inline-flex items-center justify-center">
+            <span data-design-text-token="label-md" class="font-label text-label-md">Confirm Delete</span>
+          </a>
+        </div>
+      </div>
+    </div>
+
+    <!-- Compact Four-Item Bottom Navigation (Matches Sibling Screens) -->
+    <nav aria-label="Primary navigation" class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[390px] z-40 bg-surface-container-low border-t border-outline-variant px-lg pb-sm">
+      <ul class="grid grid-cols-4 items-center">
+        <li>
+          <a href="../concept-b-food-discovery/ConceptBFoodDiscovery.html" class="flex flex-col items-center gap-xs pt-sm border-t-2 border-transparent text-on-surface-variant hover:text-primary">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">home</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">Home</span>
+          </a>
+        </li>
+        <li>
+          <a href="../menu-main/MenuMain.html" class="flex flex-col items-center gap-xs pt-sm border-t-2 border-transparent text-on-surface-variant hover:text-primary">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">restaurant_menu</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">Menu</span>
+          </a>
+        </li>
+        <li>
+          <a href="../order-history/OrderHistory.html" class="flex flex-col items-center gap-xs pt-sm border-t-2 border-transparent text-on-surface-variant hover:text-primary">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">receipt_long</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">Orders</span>
+          </a>
+        </li>
+        <li>
+          <a href="#account" aria-current="page" class="flex flex-col items-center gap-xs pt-sm border-t-2 border-secondary text-secondary">
+            <span class="material-symbols-outlined text-[20px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">person</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">Account</span>
+          </a>
+        </li>
+      </ul>
+    </nav>
+
+  </div>
+
+  <script>
+    let isEditing = false;
+    function toggleProfileEdit() {
+      isEditing = !isEditing;
+      const nameInput = document.getElementById('profile-name');
+      const phoneInput = document.getElementById('profile-phone');
+      const saveRow = document.getElementById('profile-save-row');
+      const label = document.getElementById('toggle-edit-label');
+      const savedMsg = document.getElementById('profile-saved-msg');
+
+      savedMsg.classList.add('hidden');
+      if (isEditing) {
+        nameInput.removeAttribute('readonly');
+        phoneInput.removeAttribute('readonly');
+        nameInput.classList.replace('bg-surface-container', 'bg-surface');
+        phoneInput.classList.replace('bg-surface-container', 'bg-surface');
+        saveRow.classList.remove('hidden');
+        label.textContent = 'Done';
+      } else {
+        nameInput.setAttribute('readonly', true);
+        phoneInput.setAttribute('readonly', true);
+        nameInput.classList.replace('bg-surface', 'bg-surface-container');
+        phoneInput.classList.replace('bg-surface', 'bg-surface-container');
+        saveRow.classList.add('hidden');
+        label.textContent = 'Edit';
+      }
+    }
+
+    function saveProfile(e) {
+      e.preventDefault();
+      document.getElementById('overview-name').textContent = document.getElementById('profile-name').value || 'Tunde Adeyemi';
+      toggleProfileEdit();
+      document.getElementById('profile-saved-msg').classList.remove('hidden');
+    }
+
+    function openSignOutModal() {
+      document.getElementById('signout-modal').classList.remove('hidden');
+    }
+
+    function openDeleteAccountModal() {
+      document.getElementById('delete-modal').classList.remove('hidden');
+    }
+
+    function closeModals() {
+      document.getElementById('signout-modal').classList.add('hidden');
+      document.getElementById('delete-modal').classList.add('hidden');
+    }
+  </script>
+
+
+</body></html>

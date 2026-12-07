@@ -1,0 +1,277 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AY Pizza — Search</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'ay-red': '#B91C1C',
+        'ay-chocolate': '#3E2723',
+        'ay-cream': '#FFF7E6',
+        'ay-gold': '#F59E0B',
+        'ay-charcoal': '#1F1F1F',
+        'primary': '#3E2723',
+        'on-primary': '#FFF7E6',
+        'primary-container': '#F8F0DF',
+        'on-primary-container': '#2B1613',
+        'secondary': '#B91C1C',
+        'on-secondary': '#FFFFFF',
+        'secondary-container': '#FFEDEA',
+        'on-secondary-container': '#410002',
+        'tertiary': '#855300',
+        'on-tertiary': '#FFFFFF',
+        'tertiary-container': '#FFEEDE',
+        'on-tertiary-container': '#2A1700',
+        'surface': '#FFF7E6',
+        'on-surface': '#1F1F1F',
+        'surface-variant': '#F8F0DF',
+        'on-surface-variant': '#504442',
+        'surface-container-low': '#FFFBF2',
+        'surface-container': '#F8F0DF',
+        'surface-container-high': '#E9E2D1',
+        'outline': '#827472',
+        'outline-variant': '#D3C3C0',
+        'error': '#BA1A1A',
+        'on-error': '#FFFFFF',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '10px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        '2xl': '24px',
+        '3xl': '32px',
+      },
+      fontFamily: {
+        'display': ['"Playfair Display"', 'sans-serif'],
+        'headline': ['"Playfair Display"', 'sans-serif'],
+        'title': ['"Poppins"', 'sans-serif'],
+        'body': ['"Poppins"', 'sans-serif'],
+        'label': ['"Poppins"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['40px', { lineHeight: '46px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['30px', { lineHeight: '34px', letterSpacing: '-0.4px', fontWeight: '700' }],
+        'headline-lg': ['34px', { lineHeight: '40px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'headline-lg-mobile': ['24px', { lineHeight: '30px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-sm': ['13px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'body-lg': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['13px', { lineHeight: '19px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['11px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-md': ['11px', { lineHeight: '15px', letterSpacing: '0.3px', fontWeight: '500' }],
+        'label-sm': ['10px', { lineHeight: '14px', letterSpacing: '0.6px', fontWeight: '600' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['11px', { lineHeight: '15px', letterSpacing: '0.2px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'tap': '120ms',
+        'surface-enter': '240ms',
+      },
+      transitionDelay: {
+        'tap': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'tap': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;0,700;1,600&amp;family=Poppins:wght@400;500;600;700&amp;family=Spline+Sans+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased">
+  <div class="min-h-[884px] max-w-[390px] mx-auto bg-surface flex flex-col pb-2xl" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Focused Search Header -->
+    <header class="sticky top-0 z-30 bg-surface border-b border-outline-variant px-lg pt-md pb-md flex flex-col gap-md">
+      <div class="flex items-center gap-sm">
+        <a href="../menu-main/MenuMain.html" aria-label="Back to Menu" class="inline-flex items-center justify-center w-9 h-9 rounded-sm bg-surface-container-low border border-outline-variant text-primary hover:bg-surface-container transition-colors duration-tap ease-tap shrink-0">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">arrow_back</span>
+        </a>
+
+        <div class="relative flex-1 flex items-center">
+          <span class="material-symbols-outlined text-[18px] text-primary absolute left-md pointer-events-none" aria-hidden="true">search</span>
+          <input id="search-input" type="search" value="Suya" placeholder="Search AY Pizza menu" aria-label="Search AY Pizza menu" class="w-full pl-3xl pr-3xl py-sm rounded-sm bg-surface-container-low border border-primary text-body-md font-body text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:ring-1 focus:ring-primary">
+          <button id="clear-search-btn" type="button" aria-label="Clear search" class="absolute right-sm inline-flex items-center justify-center w-7 h-7 rounded-sm text-on-surface-variant hover:text-primary">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Category Filtering -->
+      <div role="tablist" aria-label="Filter search by category" class="flex items-center gap-sm overflow-x-auto pb-xs">
+        <button type="button" data-filter="all" class="search-filter-chip shrink-0 px-md py-xs rounded-sm bg-primary text-on-primary">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm">All Menu</span>
+        </button>
+        <button type="button" data-filter="pizza" class="search-filter-chip shrink-0 px-md py-xs rounded-sm border border-outline-variant bg-surface-container-low text-primary hover:bg-surface-container">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm">Pizza Menu</span>
+        </button>
+        <button type="button" data-filter="icecream" class="search-filter-chip shrink-0 px-md py-xs rounded-sm border border-outline-variant bg-surface-container-low text-primary hover:bg-surface-container">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm">Ice Cream &amp; Shakes</span>
+        </button>
+        <button type="button" data-filter="fastfood" class="search-filter-chip shrink-0 px-md py-xs rounded-sm border border-outline-variant bg-surface-container-low text-primary hover:bg-surface-container">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm">Fast Food &amp; Sides</span>
+        </button>
+        <button type="button" data-filter="drinks" class="search-filter-chip shrink-0 px-md py-xs rounded-sm border border-outline-variant bg-surface-container-low text-primary hover:bg-surface-container">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm">Cold Beverages</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Search Body -->
+    <main class="flex flex-col gap-xl px-lg pt-lg flex-1">
+
+      <!-- View State Switcher (for previewing Results, Empty, and No-Results states) -->
+      <div class="flex items-center justify-between gap-sm pb-sm border-b border-outline-variant">
+        <span id="results-count" data-design-text-token="label-md" class="font-label text-label-md text-on-surface-variant">Showing matching items</span>
+        <div class="flex items-center gap-xs">
+          <button type="button" onclick="setSearchState(&#39;results&#39;)" class="px-sm py-xs rounded-sm bg-surface-container text-primary">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">Results</span>
+          </button>
+          <button type="button" onclick="setSearchState(&#39;empty&#39;)" class="px-sm py-xs rounded-sm bg-surface-container text-on-surface-variant">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">Empty</span>
+          </button>
+          <button type="button" onclick="setSearchState(&#39;none&#39;)" class="px-sm py-xs rounded-sm bg-surface-container text-on-surface-variant">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">No Match</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- State 1: Search Results (Same product-card design as Menu) -->
+      <section id="state-results" aria-label="Search results" class="grid grid-cols-2 gap-md items-stretch">
+        <article data-component-id="card-action" data-component-type="card" data-component-variant="action" data-category="pizza" class="search-card h-full rounded-md bg-surface-container-low border border-outline-variant overflow-hidden flex flex-col justify-between">
+          <div>
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrAWdIEtCloL-9rPESDicXORxIQug8C1uH0o4eohVWDYIezyUuoPPojxSAJFUkvfqPKxF_p5ef9uCOB0PmjbHyZ_IH-KhzBBOnHLFps-4OKapsHjNSq7qcAsXNAxlAAZIQ7mKRshFB8VszeVW1zy18izzrIGqfUFFJOPeWu9yTD4M_jT4zRmFO575cW8vpO-Vin2_ugs79MaBkcbsAMFFcISF5PsXC8oG5G4kkpABhiyJ9XU9lOWI9gaCrN59xCm" alt="Lagos Suya Special" class="w-full aspect-[4/3] object-cover">
+            <div class="p-md flex flex-col gap-xs">
+              <h2 data-design-text-token="title-sm" class="font-title text-title-sm text-primary">Lagos Suya Special</h2>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Short description slot</p>
+            </div>
+          </div>
+          <footer class="px-md pb-md pt-xs flex items-center justify-between gap-xs">
+            <span data-design-text-token="mono-md" class="font-mono text-mono-md text-primary tabular-nums">₦—</span>
+            <button type="button" aria-label="Add item" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" class="w-7 h-7 rounded-sm bg-surface border border-outline-variant text-primary inline-flex items-center justify-center hover:bg-secondary hover:text-on-secondary hover:border-secondary transition-colors duration-tap ease-tap">
+              <span class="material-symbols-outlined text-[16px]" aria-hidden="true">add</span>
+            </button>
+          </footer>
+        </article>
+
+        <article data-component-id="card-action" data-component-type="card" data-component-variant="action" data-category="pizza" class="search-card h-full rounded-md bg-surface-container-low border border-outline-variant overflow-hidden flex flex-col justify-between">
+          <div>
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrB4OlZtxtyBAxpQTNGsLutJtERaw2x_kNo1_vc-Gb0pduJU4gwFmRO77YqL1g-mAQWPGZ3l4YoTG2gmocvL6Al3dx3pZCDOuQjKT2B0hAPNs0XLO2KLhFNk57lcWAQ9gnwpNUgWcaTSc6ty2djv74pBIOTwRek6Bk3JPqVw2nrYxf9xhE9QK2tO8q_vuw2eI5PCHtHt6cA5iOD-5DBxQG2U36_qTkprLPBAk0X5G87cMf-v7OR4m1T1_jyZYLFBVnOS" alt="Pepperoni and Chili" class="w-full aspect-[4/3] object-cover">
+            <div class="p-md flex flex-col gap-xs">
+              <h2 data-design-text-token="title-sm" class="font-title text-title-sm text-primary">Pepperoni &amp; Chili</h2>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Short description slot</p>
+            </div>
+          </div>
+          <footer class="px-md pb-md pt-xs flex items-center justify-between gap-xs">
+            <span data-design-text-token="mono-md" class="font-mono text-mono-md text-primary tabular-nums">₦—</span>
+            <button type="button" aria-label="Add item" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" class="w-7 h-7 rounded-sm bg-surface border border-outline-variant text-primary inline-flex items-center justify-center hover:bg-secondary hover:text-on-secondary hover:border-secondary transition-colors duration-tap ease-tap">
+              <span class="material-symbols-outlined text-[16px]" aria-hidden="true">add</span>
+            </button>
+          </footer>
+        </article>
+      </section>
+
+      <!-- State 2: Thoughtful Empty-Search State -->
+      <section id="state-empty" aria-label="Empty search state" class="hidden flex-1 flex flex-col items-center justify-center text-center px-lg py-3xl gap-md rounded-lg bg-surface-container-low border border-outline-variant">
+        <div class="w-12 h-12 rounded-md bg-surface-container text-primary flex items-center justify-center">
+          <span class="material-symbols-outlined text-[24px]" aria-hidden="true">menu_book</span>
+        </div>
+        <div class="flex flex-col gap-xs max-w-[260px]">
+          <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-primary">Find Your Next Order</h2>
+          <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant text-pretty">
+            Search by dish name or ingredient across our pizzas, soft-serve, sides, and cold beverages.
+          </p>
+        </div>
+        <a href="../menu-category/MenuCategory.html" class="inline-flex items-center gap-xs px-lg py-sm rounded-sm bg-primary text-on-primary hover:bg-secondary transition-colors duration-tap ease-tap">
+          <span data-design-text-token="label-md" class="font-label text-label-md">Browse Categories</span>
+        </a>
+      </section>
+
+      <!-- State 3: Useful No-Results State -->
+      <section id="state-none" aria-label="No search results" class="hidden flex-1 flex flex-col items-center justify-center text-center px-lg py-3xl gap-md rounded-lg bg-surface-container-low border border-outline-variant">
+        <div class="w-12 h-12 rounded-md bg-secondary-container text-secondary flex items-center justify-center">
+          <span class="material-symbols-outlined text-[24px]" aria-hidden="true">search_off</span>
+        </div>
+        <div class="flex flex-col gap-xs max-w-[260px]">
+          <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-primary">No Matching Dishes</h2>
+          <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant text-pretty">
+            Try a different keyword or clear your category filter to view the full AY Pizza menu.
+          </p>
+        </div>
+        <button type="button" onclick="setSearchState(&#39;results&#39;)" class="inline-flex items-center gap-xs px-lg py-sm rounded-sm bg-secondary text-on-secondary hover:bg-primary transition-colors duration-tap ease-tap">
+          <span data-design-text-token="label-md" class="font-label text-label-md">Clear Search</span>
+        </button>
+      </section>
+
+    </main>
+
+  </div>
+
+  <script>
+    const searchInput = document.getElementById('search-input');
+    const clearBtn = document.getElementById('clear-search-btn');
+    const stateResults = document.getElementById('state-results');
+    const stateEmpty = document.getElementById('state-empty');
+    const stateNone = document.getElementById('state-none');
+    const resultsCount = document.getElementById('results-count');
+
+    function setSearchState(mode) {
+      stateResults.classList.add('hidden');
+      stateEmpty.classList.add('hidden');
+      stateNone.classList.add('hidden');
+      if (mode === 'empty') {
+        searchInput.value = '';
+        stateEmpty.classList.remove('hidden');
+        resultsCount.textContent = 'Enter a search term';
+      } else if (mode === 'none') {
+        stateNone.classList.remove('hidden');
+        resultsCount.textContent = '0 matching items';
+      } else {
+        if (!searchInput.value) searchInput.value = 'Suya';
+        stateResults.classList.remove('hidden');
+        resultsCount.textContent = 'Showing matching items';
+      }
+    }
+
+    clearBtn.addEventListener('click', () => setSearchState('empty'));
+
+    const filterChips = document.querySelectorAll('.search-filter-chip');
+    filterChips.forEach(chip => {
+      chip.addEventListener('click', () => {
+        filterChips.forEach(c => {
+          c.classList.remove('bg-primary', 'text-on-primary');
+          c.classList.add('border', 'border-outline-variant', 'bg-surface-container-low', 'text-primary');
+        });
+        chip.classList.add('bg-primary', 'text-on-primary');
+        chip.classList.remove('border', 'border-outline-variant', 'bg-surface-container-low', 'text-primary');
+      });
+    });
+  </script>
+
+
+</body></html>

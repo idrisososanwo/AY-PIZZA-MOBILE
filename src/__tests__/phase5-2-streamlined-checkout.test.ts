@@ -61,7 +61,7 @@ describe('Phase 5.2 — Streamlined Single-Sheet Checkout Experience', () => {
 
     it('renders the primary payment CTA directly on the unified checkout sheet', () => {
       expect(checkoutModalSource).toContain('testID="btn-proceed-to-payment"');
-      expect(checkoutModalSource).toContain('Proceed to Payment (₦{cartState.estimatedTotal.toLocaleString()}) 💳');
+      expect(checkoutModalSource).toContain('Proceed to Payment (₦{cartState.estimatedTotal.toLocaleString()})');
     });
 
     it('retains progress indicator compatibility while reflecting streamlined review', () => {
@@ -100,7 +100,7 @@ describe('Phase 5.2 — Streamlined Single-Sheet Checkout Experience', () => {
     });
 
     it('renders profile pre-fill badge for authenticated customers and guest badge for guests', () => {
-      expect(checkoutModalSource).toContain('✓ Pre-filled from profile');
+      expect(checkoutModalSource).toContain('Pre-filled from profile');
       expect(checkoutModalSource).toContain('Guest Checkout');
     });
 
@@ -122,8 +122,8 @@ describe('Phase 5.2 — Streamlined Single-Sheet Checkout Experience', () => {
     it('provides segmented toggle between delivery and pickup', () => {
       expect(checkoutModalSource).toContain('testID="checkout-select-delivery"');
       expect(checkoutModalSource).toContain('testID="checkout-select-pickup"');
-      expect(checkoutModalSource).toContain('🛵 Campus Delivery');
-      expect(checkoutModalSource).toContain('🏬 King Jaja Pickup');
+      expect(checkoutModalSource).toContain('Campus Delivery');
+      expect(checkoutModalSource).toContain('King Jaja Pickup');
     });
 
     it('displays saved addresses shortcut and landmark picker trigger', () => {
@@ -145,7 +145,7 @@ describe('Phase 5.2 — Streamlined Single-Sheet Checkout Experience', () => {
     });
 
     it('displays King Jaja Kitchen Stand pickup details when pickup is selected', () => {
-      expect(checkoutModalSource).toContain('🏬 AY Pizza King Jaja Kitchen Stand');
+      expect(checkoutModalSource).toContain('AY Pizza King Jaja Kitchen Stand');
       expect(checkoutModalSource).toContain('Fulfillment Fee: FREE (₦0)');
       expect(checkoutModalSource).toContain('Ready in ~15 mins');
     });
@@ -248,12 +248,12 @@ describe('Phase 5.2 — Streamlined Single-Sheet Checkout Experience', () => {
     it('includes non-production internal staging simulation button', () => {
       expect(checkoutModalSource).toContain('!Config.isProduction');
       expect(checkoutModalSource).toContain('testID="btn-simulate-payment-success"');
-      expect(checkoutModalSource).toContain('QA: Settle Staging Payment ⚙️');
+      expect(checkoutModalSource).toContain('QA: Settle Staging Payment');
     });
 
     it('provides cancel checkout button in Stage 3 preserving order as pending payment', () => {
       expect(checkoutModalSource).toContain('testID="btn-simulate-payment-cancel"');
-      expect(checkoutModalSource).toContain('Cancel / Close ✕');
+      expect(checkoutModalSource).toContain('Cancel / Close');
       expect(checkoutModalSource).toContain('Your order is saved as pending payment.');
     });
 

@@ -19,6 +19,7 @@ export interface AYInputProps extends TextInputProps {
   leftIcon?: React.ReactNode;
   rightIcon?: React.ReactNode;
   containerStyle?: StyleProp<ViewStyle>;
+  inputRef?: React.Ref<any>;
   onClear?: () => void;
 }
 
@@ -28,6 +29,7 @@ export const AYInput: React.FC<AYInputProps> = ({
   leftIcon,
   rightIcon,
   containerStyle,
+  inputRef,
   onClear,
   value,
   style,
@@ -64,6 +66,7 @@ export const AYInput: React.FC<AYInputProps> = ({
       >
         {leftIcon ? <View style={styles.iconLeft}>{leftIcon}</View> : null}
         <TextInput
+          ref={inputRef}
           placeholderTextColor={Palette.textSecondary}
           selectionColor={Palette.primaryRed}
           returnKeyType="done"

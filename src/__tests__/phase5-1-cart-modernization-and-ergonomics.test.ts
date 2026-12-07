@@ -97,9 +97,9 @@ describe('Phase 5.1 — Cart Screen Modernization & 360dp Ergonomics', () => {
 
     it('displays complete customization options (Half & Half, Flavors, Toppings, Instructions)', () => {
       expect(cartViewSource).toContain('item.halfSecondaryFlavor');
-      expect(cartViewSource).toContain('🍕 Half & Half:');
+      expect(cartViewSource).toContain('Half & Half:');
       expect(cartViewSource).toContain('item.flavors');
-      expect(cartViewSource).toContain('🍨 Flavors:');
+      expect(cartViewSource).toContain('Flavors:');
       expect(cartViewSource).toContain('item.customizations');
       expect(cartViewSource).toContain('item.specialInstructions');
       expect(cartViewSource).toContain('styles.instructionsText');
@@ -123,22 +123,22 @@ describe('Phase 5.1 — Cart Screen Modernization & 360dp Ergonomics', () => {
     it('renders delivery and pickup segmented selector with testIDs', () => {
       expect(cartViewSource).toContain('testID="cart-fulfillment-delivery-btn"');
       expect(cartViewSource).toContain('testID="cart-fulfillment-pickup-btn"');
-      expect(cartViewSource).toContain('🛵 Campus Delivery');
-      expect(cartViewSource).toContain('🏬 King Jaja Pickup');
+      expect(cartViewSource).toContain('Campus Delivery');
+      expect(cartViewSource).toContain('King Jaja Pickup');
     });
 
     it('provides inline visual feedback when delivery details are missing', () => {
       expect(cartViewSource).toContain('!cartState.selectedLandmark && styles.inputWarningBorder');
-      expect(cartViewSource).toContain('⚠️ Please select a UNILAG delivery landmark');
+      expect(cartViewSource).toContain('Please select a UNILAG delivery landmark');
       expect(cartViewSource).toContain('!cartState.deliveryAddress.trim() && styles.inputWarningBorder');
-      expect(cartViewSource).toContain('⚠️ Room number or hostel block is required for delivery');
+      expect(cartViewSource).toContain('Room number or hostel block is required for delivery');
     });
 
     it('highlights free pickup stand details when pickup is selected', () => {
       expect(cartViewSource).toContain('testID="cart-pickup-notice"');
-      expect(cartViewSource).toContain('🏬 Free Pickup at AY Pizza Stand');
-      expect(cartViewSource).toContain('⚡ Free Pickup (₦0)');
-      expect(cartViewSource).toContain('⏱️ Ready in ~15 mins');
+      expect(cartViewSource).toContain('Free Pickup at AY Pizza Stand');
+      expect(cartViewSource).toContain('Free Pickup (₦0)');
+      expect(cartViewSource).toContain('Ready in ~15 mins');
     });
   });
 
@@ -160,8 +160,8 @@ describe('Phase 5.1 — Cart Screen Modernization & 360dp Ergonomics', () => {
 
     it('renders the readiness / blocker checklist card inside cost breakdown', () => {
       expect(cartViewSource).toContain('testID="cart-readiness-card"');
-      expect(cartViewSource).toContain('✅ Ready for Checkout');
-      expect(cartViewSource).toContain('⚠️ Checkout Requirements');
+      expect(cartViewSource).toContain('Ready for Checkout');
+      expect(cartViewSource).toContain('Checkout Requirements');
     });
   });
 

@@ -209,6 +209,20 @@ describe('Phase 3.4.2: Empty-Search Recovery Accessibility & Keyboard Scrollabil
   });
 
   describe('4. Mutual Exclusion & Zero Nested Scroll Views', () => {
+    function findFirstProductCard(node: any): any {
+      if (!node) return null;
+      if (Array.isArray(node)) {
+        for (const child of node) {
+          const found = findFirstProductCard(child);
+          if (found) return found;
+        }
+        return null;
+      }
+      if (node.props?.product) return node;
+      if (node.props?.children) return findFirstProductCard(node.props.children);
+      return null;
+    }
+
     it('renders standard catalog product scroll when filteredProducts has items', () => {
       const propsWithItems = createDefaultProps({ filteredProducts: allProducts });
       const tree: any = MenuScreen(propsWithItems);
@@ -216,9 +230,10 @@ describe('Phase 3.4.2: Empty-Search Recovery Accessibility & Keyboard Scrollabil
       expect(tree.props.children.length).toBe(4);
       const productScroll = tree.props.children[3];
 
-      // productScroll renders ProductCards, not empty view
-      const firstChild = productScroll.props.children[0];
-      expect(firstChild.props.product).toBeDefined();
+      // productScroll renders ProductCards inside 2-column grid rows, not empty view
+      const firstCard = findFirstProductCard(productScroll.props.children);
+      expect(firstCard).not.toBeNull();
+      expect(firstCard.props.product).toBeDefined();
     });
   });
 });

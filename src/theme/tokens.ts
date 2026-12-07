@@ -33,10 +33,21 @@ export const Palette = {
   // Surfaces & Backgrounds
   canvasCream: '#FFF7E6',
   cardWhite: '#FFFFFF',
+  cardWarmIvory: '#FFFBF2',
   surfaceCream: '#FFF3DD',
+  surfaceContainer: '#F8F0DF',
+  surfaceContainerHigh: '#E9E2D1',
   surfaceMuted: '#F8F6F2',
   surfaceDark: '#1F1F1F',
   surfaceScrim: 'rgba(31, 31, 31, 0.72)',
+
+  // Editorial Soft Highlights & Banners
+  primaryRedSoft: '#FFEDEA',
+  onRedSoft: '#410002',
+  amberSoft: '#FFEEDE',
+  tertiaryText: '#855300',
+  successBannerBg: '#FEF3C7',
+  onPrimaryContainer: '#2B1613',
 
   // Typography
   textPrimary: '#1F1F1F',
@@ -48,6 +59,8 @@ export const Palette = {
   textGold: '#996500',
 
   // Borders & Dividers
+  hairlineWarm: '#D3C3C0',
+  outline: '#827472',
   borderSubtle: 'rgba(62, 39, 35, 0.08)',
   borderLight: 'rgba(62, 39, 35, 0.12)',
   borderMedium: 'rgba(62, 39, 35, 0.20)',
@@ -79,14 +92,31 @@ export const Spacing = {
 
 export const Radius = {
   xs: 4,
+  smTight: 6,
   sm: 8,
   button: 10,
   md: 12,
+  card: 12,
   lg: 16,
   xl: 20,
   xxl: 28,
   pill: 9999,
 } as const;
+
+/**
+ * Runtime font families for the approved Hybrid Typography system:
+ * - Display/Editorial Headings: PlayfairDisplay-SemiBold (static 600 TTF; omit fontWeight to avoid faux-bolding)
+ * - Body, UI, Labels & Naira (₦) Currency: Native system typography (Android Roboto / iOS SF Pro)
+ */
+export const FontFamilies = {
+  displaySemiBold: 'PlayfairDisplay-SemiBold',
+  displayFallback: Platform.select({ ios: 'Georgia', android: 'serif', default: 'serif' }),
+  tabularVariant: ['tabular-nums'] as ('tabular-nums')[],
+} as const;
+
+export function getDisplayFontFamily(fontsLoaded: boolean): string | undefined {
+  return fontsLoaded ? FontFamilies.displaySemiBold : FontFamilies.displayFallback;
+}
 
 export const Shadows = StyleSheet.create({
   subtle: {
@@ -173,10 +203,36 @@ export const Shadows = StyleSheet.create({
 
 export const Typography = StyleSheet.create({
   display: {
+    fontFamily: FontFamilies.displaySemiBold,
     fontSize: 26,
-    fontWeight: '900',
+    lineHeight: 32,
     color: Palette.brandCharcoal,
-    letterSpacing: -0.5,
+    letterSpacing: -0.4,
+    includeFontPadding: false,
+  },
+  heroTitle: {
+    fontFamily: FontFamilies.displaySemiBold,
+    fontSize: 24,
+    lineHeight: 30,
+    color: Palette.warmCream,
+    letterSpacing: -0.2,
+    includeFontPadding: false,
+  },
+  headlineMd: {
+    fontFamily: FontFamilies.displaySemiBold,
+    fontSize: 20,
+    lineHeight: 26,
+    color: Palette.chocolateBrown,
+    letterSpacing: -0.1,
+    includeFontPadding: false,
+  },
+  receiptMasthead: {
+    fontFamily: FontFamilies.displaySemiBold,
+    fontSize: 22,
+    lineHeight: 28,
+    color: Palette.warmCream,
+    letterSpacing: 0.4,
+    includeFontPadding: false,
   },
   pageTitle: {
     fontSize: 22,
@@ -213,21 +269,74 @@ export const Typography = StyleSheet.create({
     color: Palette.textSecondary,
     lineHeight: 18,
   },
+  bodyLg: {
+    fontSize: 15,
+    fontWeight: '400',
+    color: Palette.brandCharcoal,
+    lineHeight: 22,
+  },
+  bodySm: {
+    fontSize: 11,
+    fontWeight: '400',
+    color: Palette.textSecondary,
+    lineHeight: 16,
+    letterSpacing: 0.1,
+  },
   caption: {
     fontSize: 11,
     fontWeight: '500',
     color: Palette.textMuted,
     lineHeight: 15,
   },
+  labelLg: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: Palette.brandCharcoal,
+    lineHeight: 18,
+    letterSpacing: 0.2,
+  },
+  labelMd: {
+    fontSize: 11,
+    fontWeight: '500',
+    color: Palette.textSecondary,
+    lineHeight: 15,
+    letterSpacing: 0.3,
+  },
+  labelSm: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: Palette.textSecondary,
+    lineHeight: 14,
+    letterSpacing: 0.6,
+    textTransform: 'uppercase',
+    includeFontPadding: false,
+  },
   pricePrimary: {
     fontSize: 16,
     fontWeight: '900',
     color: Palette.primaryRed,
+    fontVariant: ['tabular-nums'],
   },
   priceLarge: {
     fontSize: 22,
     fontWeight: '900',
     color: Palette.primaryRed,
+    fontVariant: ['tabular-nums'],
+  },
+  monoAmount: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: Palette.chocolateBrown,
+    lineHeight: 18,
+    fontVariant: ['tabular-nums'],
+  },
+  monoSm: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: Palette.textSecondary,
+    lineHeight: 15,
+    letterSpacing: 0.2,
+    fontVariant: ['tabular-nums'],
   },
   pricePrefix: {
     fontSize: 10,
@@ -257,5 +366,24 @@ export const LayoutMetrics = {
   screenPadding: 14,
   horizontalShelfCardWidth: 232,
   heroBannerMaxHeight: 138,
+} as const;
+
+export const ComponentMetrics = {
+  minTouchTarget: 44,
+  ctaMinHeight: 48,
+  primaryCtaHeight: 52,
+  inputMinHeight: 44,
+  headerBarHeight: 56,
+  bottomTabMinHeight: 56,
+  twoColPaddingHorizontal: 16,
+  twoColGap: 12,
+} as const;
+
+export const InteractionStates = {
+  pressedOpacity: 0.85,
+  disabledOpacity: 0.55,
+  hairlineBorderWidth: 1,
+  activeBorderWidth: 1.5,
+  focusBorderWidth: 1.5,
 } as const;
 

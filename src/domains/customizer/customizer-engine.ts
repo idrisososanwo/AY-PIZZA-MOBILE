@@ -89,6 +89,11 @@ export function toggleOption(
   const currentList = state.selectedOptions[group.id] || [];
   const exists = currentList.some((opt) => opt.id === option.id);
 
+  // Reject selecting an unavailable option while allowing removal of stale selections
+  if (!exists && option.isAvailable === false) {
+    return state;
+  }
+
   let updatedList: CustomizationOption[];
 
   if (exists) {
@@ -152,6 +157,17 @@ export function toggleFlavor(
   const current = state.selectedFlavors;
   const exists = current.includes(flavorName);
 
+  // Reject selecting a flavor marked unavailable in product groups
+  if (!exists && state.product.customizationGroups) {
+    for (const group of state.product.customizationGroups) {
+      if (!group.name.toLowerCase().includes('flavor')) continue;
+      const matchingOption = group.options.find((opt) => opt.name === flavorName);
+      if (matchingOption && matchingOption.isAvailable === false) {
+        return state;
+      }
+    }
+  }
+
   let updated: string[];
   if (exists) {
     updated = current.filter((f) => f !== flavorName);
@@ -189,16 +205,47 @@ export function setQuantity(state: CustomizerState, quantity: number): Customize
   };
 }
 
+function buildCatalogOptionLookup(product: Product): Map<string, CustomizationOption> {
+  const lookup = new Map<string, CustomizationOption>();
+  if (product.customizationGroups) {
+    for (const group of product.customizationGroups) {
+      for (const opt of group.options) {
+        lookup.set(opt.id, opt);
+      }
+    }
+  }
+  return lookup;
+}
+
+function isOptionAvailable(
+  option: CustomizationOption,
+  lookup: Map<string, CustomizationOption>
+): boolean {
+  const liveOpt = lookup.get(option.id);
+  return option.isAvailable !== false && liveOpt?.isAvailable !== false;
+}
+
+function getFlavorOptions(product: Product): CustomizationOption[] {
+  return (product.customizationGroups || [])
+    .filter((g) => g.name.toLowerCase().includes('flavor'))
+    .flatMap((g) => g.options);
+}
+
 /**
  * Computes live, transparent price breakdown for the current customizer state.
  */
 export function calculateCustomizerPrice(state: CustomizerState): CustomizerPriceBreakdown {
   const unitBasePrice = state.product.basePrice;
   const sizePrice = state.selectedSize ? state.selectedSize.sizeMultiplierPrice : 0;
+  const optionLookup = buildCatalogOptionLookup(state.product);
 
   let customizationsTotal = 0;
   for (const options of Object.values(state.selectedOptions)) {
     for (const opt of options) {
+      // Unavailable options must never contribute to calculated pricing
+      if (!isOptionAvailable(opt, optionLookup)) {
+        continue;
+      }
       customizationsTotal += opt.price;
     }
   }
@@ -242,7 +289,21 @@ export function validateCustomizerState(state: CustomizerState): CustomizerValid
     errors.push('Please select a size.');
   }
 
-  // 3. Customization group selection limits
+  // 3. Customization group selection limits and live option availability
+  const seenUnavailableOptionIds = new Set<string>();
+  const catalogOptionLookup = buildCatalogOptionLookup(state.product);
+
+  for (const options of Object.values(state.selectedOptions)) {
+    for (const opt of options) {
+      if (!isOptionAvailable(opt, catalogOptionLookup)) {
+        if (!seenUnavailableOptionIds.has(opt.id)) {
+          seenUnavailableOptionIds.add(opt.id);
+          errors.push(`Option "${opt.name}" is currently unavailable.`);
+        }
+      }
+    }
+  }
+
   if (state.product.customizationGroups) {
     for (const group of state.product.customizationGroups) {
       // Skip half and half and flavor groups here as they are managed via dedicated flavor states
@@ -253,7 +314,10 @@ export function validateCustomizerState(state: CustomizerState): CustomizerValid
         continue;
       }
 
-      const selectedCount = (state.selectedOptions[group.id] || []).length;
+      const validSelected = (state.selectedOptions[group.id] || []).filter((opt) =>
+        isOptionAvailable(opt, catalogOptionLookup)
+      );
+      const selectedCount = validSelected.length;
       if (selectedCount < group.minSelections) {
         errors.push(`Please select at least ${group.minSelections} option(s) for "${group.name}".`);
       }
@@ -276,7 +340,21 @@ export function validateCustomizerState(state: CustomizerState): CustomizerValid
 
   // 5. Flavor validation for milkshakes / ice cream
   if (['icecream'].includes(state.product.categorySlug)) {
-    if (state.selectedFlavors.length === 0) {
+    const flavorOptions = getFlavorOptions(state.product);
+
+    for (const flavorName of state.selectedFlavors) {
+      const matchingFlavor = flavorOptions.find((opt) => opt.name === flavorName);
+      if (matchingFlavor && matchingFlavor.isAvailable === false) {
+        errors.push(`Flavor "${flavorName}" is currently unavailable.`);
+      }
+    }
+
+    const availableSelectedFlavors = state.selectedFlavors.filter((flavorName) => {
+      const matchingFlavor = flavorOptions.find((opt) => opt.name === flavorName);
+      return matchingFlavor?.isAvailable !== false;
+    });
+
+    if (availableSelectedFlavors.length === 0) {
       errors.push('Please select at least 1 flavor (up to 2).');
     } else if (state.selectedFlavors.length > 2) {
       errors.push('You cannot select more than 2 flavors.');
@@ -348,12 +426,16 @@ export function toCartItem(state: CustomizerState, existingItemId?: string): Car
   const itemHash = generateCustomizerItemHash(state);
   const id = existingItemId || `cart_item_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
 
-  // Flatten selected options into SelectedCustomization array
+  // Flatten available selected options into SelectedCustomization array (excluding stale unavailable options)
+  const optionLookup = buildCatalogOptionLookup(state.product);
   const customizations: SelectedCustomization[] = [];
   const selectedOptionIds: string[] = [];
 
   for (const list of Object.values(state.selectedOptions)) {
     for (const opt of list) {
+      if (!isOptionAvailable(opt, optionLookup)) {
+        continue;
+      }
       customizations.push({
         optionId: opt.id,
         optionName: opt.name,
@@ -372,13 +454,19 @@ export function toCartItem(state: CustomizerState, existingItemId?: string): Car
     });
   }
 
+  const flavorOptions = getFlavorOptions(state.product);
+  const availableFlavors = state.selectedFlavors.filter((flavorName) => {
+    const matchingFlavor = flavorOptions.find((opt) => opt.name === flavorName);
+    return matchingFlavor?.isAvailable !== false;
+  });
+
   const snapshot: CartCustomizerSnapshot = {
     sizeId: state.selectedSize?.id,
     selectedOptionIds,
     isHalfAndHalf: state.isHalfAndHalf,
     halfSecondaryProductId: state.halfSecondaryProduct?.id,
     halfSecondaryFlavor: state.halfSecondaryProduct?.name,
-    flavors: state.selectedFlavors.length > 0 ? [...state.selectedFlavors] : undefined,
+    flavors: availableFlavors.length > 0 ? [...availableFlavors] : undefined,
     specialInstructions: state.specialInstructions || undefined,
   };
 
@@ -395,7 +483,7 @@ export function toCartItem(state: CustomizerState, existingItemId?: string): Car
     sizePrice: breakdown.sizePrice,
     customizations,
     halfSecondaryFlavor: state.halfSecondaryProduct?.name,
-    flavors: state.selectedFlavors.length > 0 ? [...state.selectedFlavors] : undefined,
+    flavors: availableFlavors.length > 0 ? [...availableFlavors] : undefined,
     specialInstructions: state.specialInstructions || undefined,
     quantity: state.quantity,
     unitPrice: breakdown.unitItemTotal,

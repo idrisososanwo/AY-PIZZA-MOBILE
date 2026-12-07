@@ -42,11 +42,11 @@ describe('Phase 4.1: Unified Product Details & Customization Redesign', () => {
       expect(customizerContent).toContain('resizeMode="cover"');
     });
 
-    it('integrates culinary and promo badges directly on the hero banner', () => {
+    it('integrates culinary and availability badges directly on the hero banner', () => {
       expect(customizerContent).toContain('heroBadgeRow');
       expect(customizerContent).toContain('variant="culinary"');
-      expect(customizerContent).toContain('variant="promo"');
-      expect(customizerContent).toContain('🔥 Baked Fresh');
+      expect(customizerContent).toContain("'promo'");
+      expect(customizerContent).toContain("'Available'");
     });
 
     it('displays product title, category subtitle, price and description in details section', () => {
@@ -129,14 +129,11 @@ describe('Phase 4.1: Unified Product Details & Customization Redesign', () => {
     const customizerPath = path.resolve(__dirname, '../components/CustomizerModal.tsx');
     const customizerContent = fs.readFileSync(customizerPath, 'utf-8');
 
-    it('preserves pizza split visualizer with center divider and left/right badges', () => {
+    it('preserves Stitch Half & Half split preview with anchored Left Half and selectable Right Half', () => {
+      expect(customizerContent).toContain('HalfHalfSplitPreview');
       expect(customizerContent).toContain('testID="pizza-split-preview"');
-      expect(customizerContent).toContain('splitCircleContainer');
-      expect(customizerContent).toContain('splitHalfLeft');
-      expect(customizerContent).toContain('splitHalfRight');
-      expect(customizerContent).toContain('splitDividerLine');
-      expect(customizerContent).toContain('Left 🍕');
-      expect(customizerContent).toContain('Right 🍕');
+      expect(customizerContent).toContain('1. LEFT HALF (ANCHORED)');
+      expect(customizerContent).toContain('2. RIGHT HALF');
     });
 
     it('enforces tiered surcharges for Half & Half based on pizza size', () => {
@@ -155,9 +152,9 @@ describe('Phase 4.1: Unified Product Details & Customization Redesign', () => {
     });
 
     it('filters out primary pizza from secondary flavor selection tray', () => {
-      expect(customizerContent).toContain('filter((p) => p.id !== product.id && p.isAvailable)');
-      expect(customizerContent).toContain('Choose Second Pizza Flavor:');
-      expect(customizerContent).toContain('clearSecondFlavorText');
+      expect(customizerContent).toContain('allPizzaProducts.filter((p) => p.id !== product.id && p.isAvailable)');
+      expect(customizerContent).toContain('Choose Right Half Flavour:');
+      expect(customizerContent).toContain('clearSecondFlavorBtn');
     });
   });
 

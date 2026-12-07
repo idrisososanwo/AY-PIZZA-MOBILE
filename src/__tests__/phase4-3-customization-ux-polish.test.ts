@@ -31,9 +31,9 @@ describe('Phase 4.3: Customization UX Polish Verification', () => {
   // =========================================================================
   describe('1. Cart Edit CTA — Authoritative Dynamic Line Total', () => {
     it('formats edit button with Save Changes and dynamic currency total', () => {
-      expect(customizerContent).toContain("existingCartItem");
-      expect(customizerContent).toContain("Save Changes • ₦${priceBreakdown.lineTotal.toLocaleString()} 💾");
-      expect(customizerContent).toContain("Save changes, total ₦${priceBreakdown.lineTotal.toLocaleString()}");
+      expect(customizerContent).toContain('existingCartItem');
+      expect(customizerContent).toContain('Save Changes • ₦${priceBreakdown.lineTotal.toLocaleString()}');
+      expect(customizerContent).toContain('Save changes, total ₦${priceBreakdown.lineTotal.toLocaleString()}');
     });
 
     it('calculates correct initial line total when editing an existing cart item', () => {
@@ -156,7 +156,7 @@ describe('Phase 4.3: Customization UX Polish Verification', () => {
     it('defines flavor limit notice banner with prescribed warning message in source', () => {
       expect(customizerContent).toContain('flavorLimitNotice');
       expect(customizerContent).toContain('flavorLimitBanner');
-      expect(customizerContent).toContain('flavorLimitText');
+      expect(customizerContent).toContain('testID="flavor-limit-banner"');
       expect(customizerContent).toContain('You can choose up to 2 flavours. Remove one to select another.');
     });
 

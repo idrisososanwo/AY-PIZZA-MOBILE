@@ -10,12 +10,16 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Colors } from '../constants/colors';
-import { Shadows, Radius } from '../constants/theme';
+import { Palette, Radius, Typography, FontFamilies } from '../theme';
+import { Shadows } from '../constants/theme';
 import { Brand } from '../constants/brand';
+import { getProductImage } from '../constants/images';
+import { HALF_AND_HALF_OPTION_ID } from '../domains/catalog/catalog-repository';
 import { CartItem } from '../domains/cart/cart-types';
 import { OrderItem, OrderStatus } from '../types/order';
+import { isPaidOrderStatus } from '../domains/order/order-status';
 import { shareReceipt } from '../domains/receipt/receipt-pdf-service';
+import { AYIcon, HalfHalfSplitPreview } from './ui';
 
 // Approved Master Concept 3 Brand Monogram Asset
 const BrandLogo = require('../../assets/brand-logo.png');
@@ -27,6 +31,8 @@ export interface ReceiptItemDisplay {
   lineTotal?: number;
   itemTotal?: number;
   halfSecondaryFlavor?: string;
+  flavors?: string[];
+  specialInstructions?: string;
   customizations?: {
     optionName: string;
     price?: number;
@@ -92,13 +98,24 @@ export function buildSanitizedReceiptText(props: {
     .map((item) => {
       const sizeStr = item.sizeName ? ` (${item.sizeName})` : '';
       const halfStr = item.halfSecondaryFlavor ? `\n   Half: ${item.halfSecondaryFlavor}` : '';
+      const rawFlavors = (item as any).flavors;
+      const flavorsStr =
+        Array.isArray(rawFlavors) && rawFlavors.length > 0
+          ? `\n   Flavors: ${rawFlavors.join(', ')}`
+          : '';
       const customStr = (item.customizations || [])
-        .filter((c) => !c.optionId || !c.optionId.startsWith('half-'))
+        .filter(
+          (c) =>
+            !c.optionId ||
+            (c.optionId !== HALF_AND_HALF_OPTION_ID && !c.optionId.startsWith('half-'))
+        )
         .map((c) => `\n   + ${c.optionName}`)
         .join('');
+      const itemNote = (item as any).specialInstructions;
+      const noteStr = itemNote ? `\n   Note: ${itemNote}` : '';
       const itemPrice = (('lineTotal' in item ? item.lineTotal : (item as any).itemTotal) ?? 0);
       const price = itemPrice.toLocaleString();
-      return `• ${item.quantity}x ${item.productName}${sizeStr} — ₦${price}${halfStr}${customStr}`;
+      return `• ${item.quantity}x ${item.productName}${sizeStr} — ₦${price}${halfStr}${flavorsStr}${customStr}${noteStr}`;
     })
     .join('\n');
 
@@ -158,29 +175,48 @@ export const OrderReceiptModal: React.FC<OrderReceiptModalProps> = ({
   const insets = useSafeAreaInsets();
   const isDelivery = fulfillmentType === 'delivery';
 
-  // Determine authoritative payment status text
-  const isVerifiedPaid = !!orderStatus && [
-    'CONFIRMED',
-    'ACCEPTED',
-    'PREPARING',
-    'READY_FOR_PICKUP',
-    'IN_TRANSIT',
-    'DELIVERED',
-  ].includes(orderStatus);
+  // Determine authoritative payment status text cleanly without inferring paid from absence of failure
+  const isVerifiedPaid = isPaidOrderStatus(orderStatus);
+  const isRefunded = orderStatus === 'REFUNDED' || (orderStatus === 'CANCELLED' && refundStatus === 'REFUNDED');
+  const isCancelledOrder = orderStatus === 'CANCELLED' && !isRefunded;
+  const isPendingOrder =
+    orderStatus === 'PENDING_PAYMENT' ||
+    orderStatus === 'DRAFT' ||
+    (!orderStatus &&
+      !isVerifiedPaid &&
+      (!paymentStatus ||
+        !/\b(paid|verified|refund|cancel)\b/i.test(paymentStatus) ||
+        /\b(pending|unpaid|unverified|draft)\b/i.test(paymentStatus)));
 
   const resolvedPaymentStatus =
     paymentStatus ||
-    (orderStatus === 'REFUNDED'
-      ? 'Refund Confirmed ✅'
-      : orderStatus === 'CANCELLED'
-      ? refundStatus === 'REFUNDED'
-        ? 'Refund Confirmed ✅'
-        : 'Cancelled (Refund Flagged / Pending Review) 💳'
-      : orderStatus === 'PENDING_PAYMENT'
-      ? 'Payment Pending ⏳'
+    (isRefunded
+      ? 'Refund Confirmed'
+      : isCancelledOrder
+      ? refundStatus === 'NOT_APPLICABLE'
+        ? 'Cancelled'
+        : 'Cancelled (Refund Flagged / Pending Review)'
+      : isPendingOrder
+      ? 'Payment Pending'
       : isVerifiedPaid
-      ? 'Verified Paid via Paystack ✅'
-      : 'Payment Verified ✅');
+      ? 'Verified Paid via Paystack'
+      : 'Payment Pending');
+
+  const paymentBadgeMeta = isRefunded
+    ? { label: 'REFUNDED', bg: Palette.statusSuccessBg, text: Palette.statusSuccess }
+    : isCancelledOrder
+    ? { label: 'CANCELLED', bg: Palette.primaryRedSoft, text: Palette.statusDanger }
+    : isPendingOrder
+    ? { label: 'PENDING', bg: Palette.amberSoft, text: Palette.tertiaryText }
+    : { label: 'PAID', bg: Palette.statusSuccessBg, text: Palette.statusSuccess };
+
+  const totalAmountLabel = isRefunded
+    ? 'Amount Refunded:'
+    : isPendingOrder
+    ? 'Amount Due:'
+    : isCancelledOrder
+    ? 'Order Total:'
+    : 'Total Paid:';
 
   const formattedDate =
     orderDate ||
@@ -245,29 +281,56 @@ export const OrderReceiptModal: React.FC<OrderReceiptModalProps> = ({
         <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
           {/* Status Banner */}
           <View style={styles.successBadgeBox}>
-            <Text style={styles.successEmoji}>
-              {orderStatus === 'CANCELLED'
-                ? '🚫'
-                : orderStatus === 'REFUNDED'
-                ? '💳'
-                : orderStatus === 'DELIVERED'
-                ? '✅'
-                : '🍕🎉'}
-            </Text>
+            <View
+              style={[
+                styles.successIconBox,
+                isCancelledOrder && styles.successIconBoxCancelled,
+                isPendingOrder && styles.successIconBoxPending,
+                (orderStatus === 'DELIVERED' || isRefunded) && styles.successIconBoxSuccess,
+              ]}
+            >
+              <AYIcon
+                name={
+                  isRefunded
+                    ? 'credit_card'
+                    : isCancelledOrder
+                    ? 'block'
+                    : isPendingOrder
+                    ? 'hourglass_top'
+                    : orderStatus === 'DELIVERED'
+                    ? 'verified'
+                    : 'check_circle'
+                }
+                size={28}
+                color={
+                  isCancelledOrder
+                    ? Palette.statusDanger
+                    : isPendingOrder
+                    ? Palette.tertiaryText
+                    : orderStatus === 'DELIVERED' || isRefunded
+                    ? Palette.statusSuccess
+                    : Palette.primaryRed
+                }
+              />
+            </View>
             <Text style={styles.successTitle}>
-              {orderStatus === 'CANCELLED'
-                ? 'Order Cancelled'
-                : orderStatus === 'REFUNDED'
+              {isRefunded
                 ? 'Order Refunded'
+                : isCancelledOrder
+                ? 'Order Cancelled'
+                : isPendingOrder
+                ? 'Payment Pending'
                 : orderStatus === 'DELIVERED'
                 ? 'Order Completed'
                 : 'Payment Verified!'}
             </Text>
             <Text style={styles.successSubtitle}>
-              {orderStatus === 'CANCELLED'
-                ? 'This order was cancelled before kitchen acceptance.'
-                : orderStatus === 'REFUNDED'
+              {isRefunded
                 ? 'Refund has been confirmed for this transaction.'
+                : isCancelledOrder
+                ? 'This order was cancelled before kitchen acceptance.'
+                : isPendingOrder
+                ? 'Your order is awaiting Paystack payment confirmation.'
                 : orderStatus === 'DELIVERED'
                 ? 'Order successfully delivered. Hope you enjoyed your meal!'
                 : 'Your order has been authoritatively confirmed and queued at AY Pizza.'}
@@ -285,7 +348,7 @@ export const OrderReceiptModal: React.FC<OrderReceiptModalProps> = ({
               <Text style={styles.receiptTimestamp}>Date: {formattedDate}</Text>
             </View>
 
-            <View style={styles.divider} />
+            <View style={styles.receiptBody}>
 
             {/* Key Order Metadata */}
             <View style={styles.metaRow}>
@@ -306,16 +369,34 @@ export const OrderReceiptModal: React.FC<OrderReceiptModalProps> = ({
                 </Text>
               </View>
             ) : null}
-            <View style={styles.metaRow}>
+            <View style={styles.metaRow} testID="receipt-payment-status-row">
               <Text style={styles.metaLabel}>Payment Status:</Text>
-              <Text
-                style={[
-                  styles.metaValue,
-                  isVerifiedPaid ? styles.statusPaidText : styles.statusNeutralText,
-                ]}
-              >
-                {resolvedPaymentStatus}
-              </Text>
+              <View style={styles.statusRightRow}>
+                <View style={[styles.statusBadgePill, { backgroundColor: paymentBadgeMeta.bg }]}>
+                  <Text
+                    style={[styles.statusBadgePillText, { color: paymentBadgeMeta.text }]}
+                    testID="receipt-payment-badge"
+                  >
+                    {paymentBadgeMeta.label}
+                  </Text>
+                </View>
+                <Text
+                  style={[
+                    styles.metaValue,
+                    styles.statusValueText,
+                    isCancelledOrder
+                      ? styles.statusDangerText
+                      : isVerifiedPaid || isRefunded
+                      ? styles.statusPaidText
+                      : isPendingOrder
+                      ? styles.statusPendingText
+                      : styles.statusNeutralText,
+                  ]}
+                  testID="receipt-payment-status-value"
+                >
+                  {resolvedPaymentStatus}
+                </Text>
+              </View>
             </View>
             <View style={styles.metaRow}>
               <Text style={styles.metaLabel}>Customer Name:</Text>
@@ -325,8 +406,8 @@ export const OrderReceiptModal: React.FC<OrderReceiptModalProps> = ({
               <Text style={styles.metaLabel}>Fulfillment:</Text>
               <Text style={styles.metaValue}>
                 {isDelivery
-                  ? `🛵 Campus Delivery (${landmarkName || 'UNILAG Campus'})`
-                  : '🏬 Counter Pickup at King Jaja'}
+                  ? `Campus Delivery (${landmarkName || 'UNILAG Campus'})`
+                  : 'Counter Pickup at King Jaja'}
               </Text>
             </View>
             {isDelivery && deliveryAddress ? (
@@ -344,24 +425,52 @@ export const OrderReceiptModal: React.FC<OrderReceiptModalProps> = ({
             <Text style={styles.itemsSectionTitle}>Purchased Items</Text>
             {items.map((item, index) => {
               const itemTotal = (('lineTotal' in item ? item.lineTotal : (item as any).itemTotal) ?? 0);
+              const displayCustomizations = (item.customizations || []).filter(
+                (c) =>
+                  !c.optionId ||
+                  (c.optionId !== HALF_AND_HALF_OPTION_ID && !c.optionId.startsWith('half-'))
+              );
+              const itemFlavors = (item as any).flavors;
+              const itemNote = (item as any).specialInstructions;
+
               return (
                 <View key={index} style={styles.itemRow}>
+                  {item.halfSecondaryFlavor ? (
+                    <HalfHalfSplitPreview
+                      variant="thumb"
+                      primaryName={item.productName}
+                      primaryImage={getProductImage(item.productName)}
+                      secondaryName={item.halfSecondaryFlavor}
+                      secondaryImage={getProductImage(item.halfSecondaryFlavor)}
+                      style={styles.itemThumb}
+                      testID={`receipt-half-preview-${index}`}
+                    />
+                  ) : (
+                    <Image
+                      source={getProductImage(item.productName)}
+                      style={styles.itemImageThumb}
+                      resizeMode="cover"
+                    />
+                  )}
                   <View style={{ flex: 1, paddingRight: 8 }}>
                     <Text style={styles.itemName}>
                       {item.quantity}x {item.productName}
                       {item.sizeName ? ` (${item.sizeName})` : ''}
                     </Text>
                     {item.halfSecondaryFlavor && (
-                      <Text style={styles.itemSubtext}>🍕 Half: {item.halfSecondaryFlavor}</Text>
+                      <Text style={styles.itemSubtext}>Half: {item.halfSecondaryFlavor}</Text>
                     )}
-                    {item.customizations &&
-                      item.customizations
-                        .filter((c) => !c.optionId || !c.optionId.startsWith('half-'))
-                        .map((c, i) => (
-                          <Text key={i} style={styles.itemSubtext}>
-                            + {c.optionName}
-                          </Text>
-                        ))}
+                    {Array.isArray(itemFlavors) && itemFlavors.length > 0 && (
+                      <Text style={styles.itemSubtext}>Flavors: {itemFlavors.join(', ')}</Text>
+                    )}
+                    {displayCustomizations.map((c, i) => (
+                      <Text key={i} style={styles.itemSubtext}>
+                        + {c.optionName}
+                      </Text>
+                    ))}
+                    {itemNote && (
+                      <Text style={styles.itemSubtext}>Note: {itemNote}</Text>
+                    )}
                   </View>
                   <Text style={styles.itemPrice}>₦{itemTotal.toLocaleString()}</Text>
                 </View>
@@ -388,8 +497,8 @@ export const OrderReceiptModal: React.FC<OrderReceiptModalProps> = ({
               </View>
             )}
             <View style={[styles.summaryRow, styles.totalRow]}>
-              <Text style={styles.totalLabel}>
-                {orderStatus === 'REFUNDED' ? 'Amount Refunded:' : 'Total Paid:'}
+              <Text style={styles.totalLabel} testID="receipt-total-label">
+                {totalAmountLabel}
               </Text>
               <Text style={styles.totalValue}>₦{total.toLocaleString()}</Text>
             </View>
@@ -446,11 +555,15 @@ export const OrderReceiptModal: React.FC<OrderReceiptModalProps> = ({
 
             {/* Verified Digital Receipt Notice */}
             <View style={styles.tokenBox}>
-              <Text style={styles.tokenLabel}>Authoritative Digital Receipt</Text>
+              <View style={styles.tokenHeaderRow}>
+                <AYIcon name="verified_user" size={14} color={Palette.primaryRed} />
+                <Text style={styles.tokenLabel}>Authoritative Digital Receipt</Text>
+              </View>
               <Text style={styles.tokenText}>Order #{orderNumber}</Text>
               <Text style={styles.tokenNote}>
-                ✅ Stored securely on your device. Show this order number when collecting your pizza opposite King Jaja Hall or to the courier upon delivery.
+                Stored securely on your device. Show this order number when collecting your pizza opposite King Jaja Hall or to the courier upon delivery.
               </Text>
+            </View>
             </View>
           </View>
 
@@ -466,11 +579,14 @@ export const OrderReceiptModal: React.FC<OrderReceiptModalProps> = ({
           >
             {isGeneratingPdf ? (
               <View style={styles.shareLoadingRow}>
-                <ActivityIndicator size="small" color={Colors.primaryRed} style={{ marginRight: 8 }} />
-                <Text style={styles.shareBtnText}>Generating PDF... ⏳</Text>
+                <ActivityIndicator size="small" color={Palette.chocolateBrown} style={{ marginRight: 8 }} />
+                <Text style={styles.shareBtnText}>Generating PDF...</Text>
               </View>
             ) : (
-              <Text style={styles.shareBtnText}>Share Digital Receipt (PDF) 📤</Text>
+              <View style={styles.shareLoadingRow}>
+                <AYIcon name="picture_as_pdf" size={18} color={Palette.chocolateBrown} />
+                <Text style={styles.shareBtnText}>Share Digital Receipt (PDF)</Text>
+              </View>
             )}
           </TouchableOpacity>
 
@@ -479,8 +595,12 @@ export const OrderReceiptModal: React.FC<OrderReceiptModalProps> = ({
               style={[styles.actionBtn, styles.trackLiveBtn]}
               onPress={onTrackOrder}
               activeOpacity={0.85}
+              accessibilityRole="button"
             >
-              <Text style={[styles.actionBtnText, styles.primaryBtnText]}>Track Order Live 📡</Text>
+              <View style={styles.shareLoadingRow}>
+                <AYIcon name="local_shipping" size={16} color="#FFFFFF" />
+                <Text style={[styles.actionBtnText, styles.primaryBtnText]}>Track Order Live</Text>
+              </View>
             </TouchableOpacity>
           )}
 
@@ -490,9 +610,13 @@ export const OrderReceiptModal: React.FC<OrderReceiptModalProps> = ({
               style={[styles.actionBtn, styles.cancelBtn]}
               onPress={onCancelOrder}
               activeOpacity={0.85}
+              accessibilityRole="button"
               testID="receipt-cancel-order-btn"
             >
-              <Text style={styles.cancelBtnText}>Cancel Order ✕</Text>
+              <View style={styles.shareLoadingRow}>
+                <AYIcon name="close" size={16} color={Palette.statusDanger} />
+                <Text style={styles.cancelBtnText}>Cancel Order</Text>
+              </View>
             </TouchableOpacity>
           )}
 
@@ -503,6 +627,7 @@ export const OrderReceiptModal: React.FC<OrderReceiptModalProps> = ({
             ]}
             onPress={onDone}
             activeOpacity={0.85}
+            accessibilityRole="button"
           >
             <Text
               style={[
@@ -510,7 +635,7 @@ export const OrderReceiptModal: React.FC<OrderReceiptModalProps> = ({
                 isOrderActive && onTrackOrder ? styles.secondaryBtnText : styles.primaryBtnText,
               ]}
             >
-              {isOrderActive ? 'Back to Menu & Order More 🍕' : 'Close Receipt ✕'}
+              {isOrderActive ? 'Back to Menu & Order More' : 'Close Receipt'}
             </Text>
           </TouchableOpacity>
         </ScrollView>
@@ -522,7 +647,7 @@ export const OrderReceiptModal: React.FC<OrderReceiptModalProps> = ({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: Colors.warmCream,
+    backgroundColor: Palette.canvasCream,
   },
   scrollContent: {
     padding: 20,
@@ -531,125 +656,205 @@ const styles = StyleSheet.create({
   },
   successBadgeBox: {
     alignItems: 'center',
-    marginBottom: 16,
+    marginBottom: 18,
   },
-  successEmoji: {
-    fontSize: 44,
-    marginBottom: 6,
+  successIconBox: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: Palette.primaryRedSoft,
+    borderWidth: 1,
+    borderColor: Palette.borderBrandRed,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+  successIconBoxCancelled: {
+    backgroundColor: Palette.primaryRedSoft,
+    borderColor: Palette.borderBrandRed,
+  },
+  successIconBoxPending: {
+    backgroundColor: Palette.amberSoft,
+    borderColor: Palette.goldenOrange,
+  },
+  successIconBoxSuccess: {
+    backgroundColor: Palette.statusSuccessBg,
+    borderColor: Palette.statusSuccess,
   },
   successTitle: {
-    fontSize: 22,
-    fontWeight: '900',
-    color: Colors.primaryRed,
+    ...Typography.headlineMd,
+    fontSize: 24,
+    lineHeight: 30,
+    color: Palette.chocolateBrown,
     marginBottom: 4,
+    textAlign: 'center',
   },
   successSubtitle: {
     fontSize: 13,
-    color: Colors.textSecondary,
+    color: Palette.textSecondary,
     textAlign: 'center',
     paddingHorizontal: 12,
   },
   receiptCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 18,
-    padding: 18,
+    backgroundColor: Palette.cardWarmIvory,
+    borderRadius: Radius.lg,
     borderWidth: 1,
-    borderColor: Colors.borderLight,
+    borderColor: Palette.hairlineWarm,
+    overflow: 'hidden',
     marginBottom: 20,
     ...Shadows.card,
   },
   receiptHeader: {
     alignItems: 'center',
-    marginBottom: 12,
+    backgroundColor: Palette.chocolateBrown,
+    paddingVertical: 18,
+    paddingHorizontal: 16,
+  },
+  receiptBody: {
+    padding: 18,
   },
   brandLogo: {
-    width: 54,
-    height: 54,
+    width: 50,
+    height: 50,
     marginBottom: 8,
   },
   brandTitle: {
-    color: Colors.primaryRed,
-    fontSize: 16,
-    fontWeight: '900',
+    ...Typography.receiptMasthead,
+    fontSize: 21,
+    lineHeight: 26,
+    color: Palette.warmCream,
     letterSpacing: 0.8,
+    textAlign: 'center',
   },
   brandTagline: {
-    color: Colors.textSecondary,
+    color: Palette.goldenOrange,
     fontSize: 11,
     fontWeight: '700',
-    letterSpacing: 0.5,
-    marginTop: 2,
+    letterSpacing: 0.6,
+    marginTop: 3,
     textTransform: 'uppercase',
   },
   brandLocation: {
-    color: Colors.textSecondary,
-    fontSize: 11,
-    marginTop: 3,
-    textAlign: 'center',
-  },
-  receiptTimestamp: {
-    color: Colors.textMuted,
+    color: Palette.warmCream,
     fontSize: 11,
     marginTop: 4,
+    textAlign: 'center',
+    opacity: 0.9,
+  },
+  receiptTimestamp: {
+    color: Palette.surfaceContainer,
+    fontSize: 11,
+    marginTop: 4,
+    fontVariant: FontFamilies.tabularVariant,
   },
   divider: {
     height: 1,
-    backgroundColor: Colors.borderLight,
+    backgroundColor: Palette.hairlineWarm,
     marginVertical: 12,
   },
   metaRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     paddingVertical: 4,
-    alignItems: 'center',
+    alignItems: 'flex-start',
+    gap: 8,
   },
   metaLabel: {
-    color: Colors.textSecondary,
+    color: Palette.textSecondary,
     fontSize: 12,
+    flexShrink: 0,
   },
   metaValue: {
-    color: Colors.charcoal,
+    color: Palette.chocolateBrown,
     fontSize: 12,
     fontWeight: '700',
+    fontVariant: FontFamilies.tabularVariant,
   },
   metaValueHighlight: {
-    color: Colors.primaryRed,
+    color: Palette.primaryRed,
     fontSize: 13,
     fontWeight: '900',
+    fontVariant: FontFamilies.tabularVariant,
+  },
+  statusRightRow: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginLeft: 12,
+  },
+  statusValueText: {
+    flexShrink: 1,
+    textAlign: 'right',
+  },
+  statusBadgePill: {
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: Radius.sm,
+  },
+  statusBadgePillText: {
+    fontSize: 9,
+    fontWeight: '900',
+    letterSpacing: 0.4,
   },
   statusPaidText: {
-    color: Colors.freshGreen,
+    color: Palette.statusSuccess,
+    fontWeight: '800',
+  },
+  statusPendingText: {
+    color: Palette.tertiaryText,
+    fontWeight: '800',
+  },
+  statusDangerText: {
+    color: Palette.statusDanger,
     fontWeight: '800',
   },
   statusNeutralText: {
-    color: Colors.charcoal,
+    color: Palette.chocolateBrown,
     fontWeight: '700',
   },
   itemsSectionTitle: {
-    color: Colors.charcoal,
+    color: Palette.chocolateBrown,
     fontSize: 13,
     fontWeight: '800',
     marginBottom: 8,
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
   },
   itemRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingVertical: 6,
+    alignItems: 'flex-start',
+    paddingVertical: 8,
+    gap: 10,
+  },
+  itemThumb: {
+    width: 48,
+    height: 48,
+    borderRadius: Radius.sm,
+  },
+  itemImageThumb: {
+    width: 48,
+    height: 48,
+    borderRadius: Radius.sm,
+    backgroundColor: Palette.surfaceContainer,
   },
   itemName: {
-    color: Colors.charcoal,
+    color: Palette.chocolateBrown,
     fontSize: 13,
     fontWeight: '700',
   },
   itemSubtext: {
-    color: Colors.textSecondary,
+    color: Palette.textSecondary,
     fontSize: 11,
     marginTop: 2,
   },
   itemPrice: {
-    color: Colors.charcoal,
+    color: Palette.chocolateBrown,
     fontSize: 13,
     fontWeight: '800',
+    fontVariant: FontFamilies.tabularVariant,
   },
   summaryRow: {
     flexDirection: 'row',
@@ -657,57 +862,65 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   summaryLabel: {
-    color: Colors.textSecondary,
+    color: Palette.textSecondary,
     fontSize: 13,
   },
   summaryValue: {
-    color: Colors.charcoal,
+    color: Palette.chocolateBrown,
     fontSize: 13,
     fontWeight: '700',
+    fontVariant: FontFamilies.tabularVariant,
   },
   discountValue: {
-    color: Colors.freshGreen,
+    color: Palette.statusSuccess,
     fontSize: 13,
     fontWeight: '700',
+    fontVariant: FontFamilies.tabularVariant,
   },
   totalRow: {
     borderTopWidth: 1,
-    borderTopColor: Colors.borderMedium,
+    borderTopColor: Palette.hairlineWarm,
     marginTop: 8,
     paddingTop: 8,
   },
   totalLabel: {
-    color: Colors.charcoal,
+    color: Palette.chocolateBrown,
     fontSize: 15,
     fontWeight: '800',
   },
   totalValue: {
-    color: Colors.primaryRed,
+    color: Palette.primaryRed,
     fontSize: 18,
     fontWeight: '900',
+    fontVariant: FontFamilies.tabularVariant,
   },
   tokenBox: {
-    backgroundColor: Colors.surfaceCream,
+    backgroundColor: Palette.surfaceContainer,
     padding: 12,
-    borderRadius: 10,
+    borderRadius: Radius.md,
     borderWidth: 1,
-    borderColor: 'rgba(185, 28, 28, 0.15)',
+    borderColor: Palette.hairlineWarm,
+  },
+  tokenHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 4,
   },
   tokenLabel: {
-    color: Colors.primaryRed,
+    color: Palette.primaryRed,
     fontSize: 11,
     fontWeight: '800',
-    marginBottom: 4,
     textTransform: 'uppercase',
   },
   tokenText: {
-    color: Colors.charcoal,
+    color: Palette.chocolateBrown,
     fontSize: 12,
     fontWeight: '800',
-    fontFamily: 'monospace',
+    fontVariant: FontFamilies.tabularVariant,
   },
   tokenNote: {
-    color: Colors.textSecondary,
+    color: Palette.textSecondary,
     fontSize: 11,
     marginTop: 4,
     lineHeight: 16,
@@ -721,9 +934,9 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   shareBtn: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: Palette.surfaceContainer,
     borderWidth: 1.5,
-    borderColor: Colors.primaryRed,
+    borderColor: Palette.chocolateBrown,
   },
   btnDisabled: {
     opacity: 0.6,
@@ -732,42 +945,43 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 8,
   },
   shareBtnText: {
-    color: Colors.primaryRed,
+    color: Palette.chocolateBrown,
     fontSize: 15,
     fontWeight: '800',
   },
   trackLiveBtn: {
-    backgroundColor: Colors.primaryRed,
-    shadowColor: Colors.primaryRed,
+    backgroundColor: Palette.primaryRed,
+    shadowColor: Palette.primaryRed,
     shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0.25,
     shadowRadius: 4,
     elevation: 3,
   },
   primaryBtn: {
-    backgroundColor: Colors.primaryRed,
-    shadowColor: Colors.primaryRed,
+    backgroundColor: Palette.primaryRed,
+    shadowColor: Palette.primaryRed,
     shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0.25,
     shadowRadius: 4,
     elevation: 3,
   },
   secondaryBtn: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: Palette.cardWarmIvory,
     borderWidth: 1.5,
-    borderColor: Colors.borderMedium,
+    borderColor: Palette.hairlineWarm,
   },
   cancelBtn: {
-    backgroundColor: '#FEF2F2',
+    backgroundColor: Palette.primaryRedSoft,
     borderWidth: 1.5,
-    borderColor: '#FCA5A5',
+    borderColor: Palette.borderBrandRed,
   },
   cancelBtnText: {
     fontSize: 15,
     fontWeight: '800',
-    color: '#DC2626',
+    color: Palette.statusDanger,
     textAlign: 'center',
   },
   actionBtnText: {
@@ -778,6 +992,6 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
   },
   secondaryBtnText: {
-    color: Colors.charcoal,
+    color: Palette.chocolateBrown,
   },
 });

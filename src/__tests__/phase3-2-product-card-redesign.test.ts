@@ -317,31 +317,60 @@ describe('Phase 3.2: Product Card & Item Listing Redesign', () => {
       expect(culinaryBadge.props.icon).toBe('🌶️');
     });
 
-    it('enforces Phase 3 narrow-screen layout tokens (88x88dp image, 12dp card padding, 12dp image margin)', () => {
-      const tree: any = ProductCard({
+    it('enforces Phase 2 Stitch 2-column 4:3 card layout tokens and preserves optional row variant geometry', () => {
+      // 1. Default 2-column 4:3 grid card
+      const gridTree: any = ProductCard({
         product: samplePizza,
         onPress: jest.fn(),
         onPressCustomize: jest.fn(),
       });
 
-      // Card padding
-      const cardStyles = [tree.props.style].flat(Infinity).filter(Boolean);
-      const flattenedCard = Object.assign({}, ...cardStyles);
-      expect(flattenedCard.padding).toBe(12);
+      const gridCardStyles = [gridTree.props.style].flat(Infinity).filter(Boolean);
+      const flattenedGridCard = Object.assign({}, ...gridCardStyles);
+      expect(flattenedGridCard.padding).toBe(0);
+      expect(flattenedGridCard.backgroundColor).toBe('#FFFBF2');
+      expect(flattenedGridCard.borderColor).toBe('#D3C3C0');
 
-      // Image container dimensions
-      const cardHeader = tree.props.children;
-      const [imageContainer, headerInfo] = cardHeader.props.children;
-      const imgContainerStyles = [imageContainer.props.style].flat(Infinity).filter(Boolean);
-      const flattenedImg = Object.assign({}, ...imgContainerStyles);
-      expect(flattenedImg.width).toBe(88);
-      expect(flattenedImg.height).toBe(88);
-      expect(flattenedImg.marginRight).toBe(12);
+      const gridHeader = gridTree.props.children;
+      const [gridImageContainer, gridHeaderInfo] = gridHeader.props.children;
+      const flattenedGridImg = Object.assign(
+        {},
+        ...[gridImageContainer.props.style].flat(Infinity).filter(Boolean)
+      );
+      expect(flattenedGridImg.width).toBe('100%');
+      expect(flattenedGridImg.aspectRatio).toBe(4 / 3);
 
-      // HeaderInfo minHeight
-      const headerInfoStyles = [headerInfo.props.style].flat(Infinity).filter(Boolean);
-      const flattenedHeader = Object.assign({}, ...headerInfoStyles);
-      expect(flattenedHeader.minHeight).toBe(88);
+      const flattenedGridInfo = Object.assign(
+        {},
+        ...[gridHeaderInfo.props.style].flat(Infinity).filter(Boolean)
+      );
+      expect(flattenedGridInfo.padding).toBe(10);
+
+      // 2. Preserved optional row variant dimensions
+      const rowTree: any = ProductCard({
+        product: samplePizza,
+        variant: 'row',
+        onPress: jest.fn(),
+        onPressCustomize: jest.fn(),
+      });
+      const flattenedRowCard = Object.assign(
+        {},
+        ...[rowTree.props.style].flat(Infinity).filter(Boolean)
+      );
+      expect(flattenedRowCard.padding).toBe(12);
+      const [rowImageContainer, rowHeaderInfo] = rowTree.props.children.props.children;
+      const flattenedRowImg = Object.assign(
+        {},
+        ...[rowImageContainer.props.style].flat(Infinity).filter(Boolean)
+      );
+      expect(flattenedRowImg.width).toBe(88);
+      expect(flattenedRowImg.height).toBe(88);
+      expect(flattenedRowImg.marginRight).toBe(12);
+      const flattenedRowInfo = Object.assign(
+        {},
+        ...[rowHeaderInfo.props.style].flat(Infinity).filter(Boolean)
+      );
+      expect(flattenedRowInfo.minHeight).toBe(88);
     });
   });
 });

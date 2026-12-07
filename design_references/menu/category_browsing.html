@@ -1,0 +1,288 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AY Pizza — Category Browsing</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'ay-red': '#B91C1C',
+        'ay-chocolate': '#3E2723',
+        'ay-cream': '#FFF7E6',
+        'ay-gold': '#F59E0B',
+        'ay-charcoal': '#1F1F1F',
+        'primary': '#3E2723',
+        'on-primary': '#FFF7E6',
+        'primary-container': '#F8F0DF',
+        'on-primary-container': '#2B1613',
+        'secondary': '#B91C1C',
+        'on-secondary': '#FFFFFF',
+        'secondary-container': '#FFEDEA',
+        'on-secondary-container': '#410002',
+        'tertiary': '#855300',
+        'on-tertiary': '#FFFFFF',
+        'tertiary-container': '#FFEEDE',
+        'on-tertiary-container': '#2A1700',
+        'surface': '#FFF7E6',
+        'on-surface': '#1F1F1F',
+        'surface-variant': '#F8F0DF',
+        'on-surface-variant': '#504442',
+        'surface-container-low': '#FFFBF2',
+        'surface-container': '#F8F0DF',
+        'surface-container-high': '#E9E2D1',
+        'outline': '#827472',
+        'outline-variant': '#D3C3C0',
+        'error': '#BA1A1A',
+        'on-error': '#FFFFFF',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '10px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        '2xl': '24px',
+        '3xl': '32px',
+      },
+      fontFamily: {
+        'display': ['"Playfair Display"', 'sans-serif'],
+        'headline': ['"Playfair Display"', 'sans-serif'],
+        'title': ['"Poppins"', 'sans-serif'],
+        'body': ['"Poppins"', 'sans-serif'],
+        'label': ['"Poppins"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['40px', { lineHeight: '46px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['30px', { lineHeight: '34px', letterSpacing: '-0.4px', fontWeight: '700' }],
+        'headline-lg': ['34px', { lineHeight: '40px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'headline-lg-mobile': ['24px', { lineHeight: '30px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-sm': ['13px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'body-lg': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['13px', { lineHeight: '19px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['11px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-md': ['11px', { lineHeight: '15px', letterSpacing: '0.3px', fontWeight: '500' }],
+        'label-sm': ['10px', { lineHeight: '14px', letterSpacing: '0.6px', fontWeight: '600' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['11px', { lineHeight: '15px', letterSpacing: '0.2px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'tap': '120ms',
+        'surface-enter': '240ms',
+      },
+      transitionDelay: {
+        'tap': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'tap': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;0,700;1,600&amp;family=Poppins:wght@400;500;600;700&amp;family=Spline+Sans+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased">
+  <div class="min-h-[884px] max-w-[390px] mx-auto bg-surface flex flex-col pb-[76px]" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Contextual Category Header -->
+    <header class="sticky top-0 z-30 bg-surface border-b border-outline-variant px-lg pt-md pb-sm flex flex-col gap-sm">
+      <div class="flex items-center justify-between gap-sm">
+        <div class="flex items-center gap-sm min-w-0">
+          <a href="../menu-main/MenuMain.html" aria-label="Back to Main Menu" class="inline-flex items-center justify-center w-9 h-9 rounded-sm bg-surface-container-low border border-outline-variant text-primary hover:bg-surface-container transition-colors duration-tap ease-tap shrink-0">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">arrow_back</span>
+          </a>
+          <div class="flex flex-col min-w-0">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-secondary uppercase tracking-wider">AY Pizza Menu</span>
+            <h1 id="cat-page-title" data-design-text-token="headline-md" class="font-headline text-headline-md text-primary leading-tight tracking-tight truncate">Pizza Menu</h1>
+          </div>
+        </div>
+
+        <button type="button" aria-label="Cart with 3 items" data-component-id="button-icon-header" data-component-type="button" data-component-variant="icon" class="relative inline-flex items-center justify-center w-9 h-9 rounded-sm bg-surface-container-low border border-outline-variant text-primary hover:bg-primary hover:text-on-primary transition-colors duration-tap ease-tap shrink-0">
+          <span class="material-symbols-outlined text-[19px]" aria-hidden="true">shopping_bag</span>
+          <span id="cart-count-cat" data-design-text-token="mono-sm" class="font-mono text-mono-sm absolute -top-1 -right-1 min-w-4 h-4 px-xs rounded-full bg-secondary text-on-secondary flex items-center justify-center tabular-nums">3</span>
+        </button>
+      </div>
+
+      <!-- Easy Category Switching -->
+      <nav aria-label="Switch category" class="flex items-center gap-md overflow-x-auto pt-xs">
+        <button type="button" data-cat-title="Pizza Menu" data-cat-img="../../images/hero_artisan_pizza.jpg" class="cat-switch-tab shrink-0 pb-xs border-b-2 border-secondary text-primary">
+          <span data-design-text-token="label-md" class="font-label text-label-md">Pizza Menu</span>
+        </button>
+        <button type="button" data-cat-title="Ice Cream &amp; Shakes" data-cat-img="../../images/soft_serve_swirl.jpg" class="cat-switch-tab shrink-0 pb-xs border-b-2 border-transparent text-on-surface-variant hover:text-primary">
+          <span data-design-text-token="label-md" class="font-label text-label-md">Ice Cream &amp; Shakes</span>
+        </button>
+        <button type="button" data-cat-title="Fast Food &amp; Sides" data-cat-img="../../images/garlic_knots_sides.jpg" class="cat-switch-tab shrink-0 pb-xs border-b-2 border-transparent text-on-surface-variant hover:text-primary">
+          <span data-design-text-token="label-md" class="font-label text-label-md">Fast Food &amp; Sides</span>
+        </button>
+        <button type="button" data-cat-title="Cold Beverages" data-cat-img="../../images/cold_beverage_citrus.jpg" class="cat-switch-tab shrink-0 pb-xs border-b-2 border-transparent text-on-surface-variant hover:text-primary">
+          <span data-design-text-token="label-md" class="font-label text-label-md">Cold Beverages</span>
+        </button>
+      </nav>
+    </header>
+
+    <!-- Category Content -->
+    <main class="flex flex-col gap-2xl px-lg pt-lg">
+
+      <!-- Category Editorial Banner -->
+      <section aria-label="Category highlight" class="rounded-lg bg-primary text-on-primary overflow-hidden">
+        <img id="cat-banner-img" src="https://lh3.googleusercontent.com/aida/ALJJyrCZc1iWrrI4kiNlSF_M2oDDfXij3gG-gt1GCUyWLoKR4OCdAlesV86t70Wim7f_Cmar7VD0_FtZV2ReWEsBst5oO7fTa8lzHeOv62F3A4Wlk1DOp9JXeQ5JE9jz-SYrYApROVLYy_hTHKKEH-QskcK6CAVq3bPdUmajtov-HRHwnEz071th1jDlZ7Dj8-zn-_bscRU1IQjdolVI77yyVOUt1zq9Vq8su5c8k4yDfYnDoVxMp40PDbxv0kPBgA" alt="AY Pizza category showcase" class="w-full aspect-[16/9] object-cover">
+        <div class="px-lg py-md flex items-center justify-between gap-md">
+          <div class="flex flex-col gap-xs">
+            <h2 id="cat-banner-heading" data-design-text-token="headline-md" class="font-headline text-headline-md text-on-primary">Pizza Menu</h2>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-primary">Crafted to order in our Lagos kitchen.</p>
+          </div>
+          <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-ay-gold uppercase shrink-0">AY Kitchen</span>
+        </div>
+      </section>
+
+      <!-- Category Product Listings (Consistent with Main Menu) -->
+      <section aria-label="Category products" class="grid grid-cols-2 gap-md items-stretch">
+        <article data-component-id="card-action" data-component-type="card" data-component-variant="action" data-catalogue-slot="cat-item-1" class="h-full rounded-md bg-surface-container-low border border-outline-variant overflow-hidden flex flex-col justify-between">
+          <div>
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrCZc1iWrrI4kiNlSF_M2oDDfXij3gG-gt1GCUyWLoKR4OCdAlesV86t70Wim7f_Cmar7VD0_FtZV2ReWEsBst5oO7fTa8lzHeOv62F3A4Wlk1DOp9JXeQ5JE9jz-SYrYApROVLYy_hTHKKEH-QskcK6CAVq3bPdUmajtov-HRHwnEz071th1jDlZ7Dj8-zn-_bscRU1IQjdolVI77yyVOUt1zq9Vq8su5c8k4yDfYnDoVxMp40PDbxv0kPBgA" alt="Margherita Classica" class="w-full aspect-[4/3] object-cover">
+            <div class="p-md flex flex-col gap-xs">
+              <h3 data-design-text-token="title-sm" class="font-title text-title-sm text-primary">Margherita Classica</h3>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Short description slot</p>
+            </div>
+          </div>
+          <footer class="px-md pb-md pt-xs flex items-center justify-between gap-xs">
+            <span data-design-text-token="mono-md" class="font-mono text-mono-md text-primary tabular-nums">₦—</span>
+            <button type="button" aria-label="Add item" onclick="addToBagCat()" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" class="w-7 h-7 rounded-sm bg-surface border border-outline-variant text-primary inline-flex items-center justify-center hover:bg-secondary hover:text-on-secondary hover:border-secondary transition-colors duration-tap ease-tap">
+              <span class="material-symbols-outlined text-[16px]" aria-hidden="true">add</span>
+            </button>
+          </footer>
+        </article>
+
+        <article data-component-id="card-action" data-component-type="card" data-component-variant="action" data-catalogue-slot="cat-item-2" class="h-full rounded-md bg-surface-container-low border border-outline-variant overflow-hidden flex flex-col justify-between">
+          <div>
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrAWdIEtCloL-9rPESDicXORxIQug8C1uH0o4eohVWDYIezyUuoPPojxSAJFUkvfqPKxF_p5ef9uCOB0PmjbHyZ_IH-KhzBBOnHLFps-4OKapsHjNSq7qcAsXNAxlAAZIQ7mKRshFB8VszeVW1zy18izzrIGqfUFFJOPeWu9yTD4M_jT4zRmFO575cW8vpO-Vin2_ugs79MaBkcbsAMFFcISF5PsXC8oG5G4kkpABhiyJ9XU9lOWI9gaCrN59xCm" alt="Lagos Suya Special" class="w-full aspect-[4/3] object-cover">
+            <div class="p-md flex flex-col gap-xs">
+              <h3 data-design-text-token="title-sm" class="font-title text-title-sm text-primary">Lagos Suya Special</h3>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Short description slot</p>
+            </div>
+          </div>
+          <footer class="px-md pb-md pt-xs flex items-center justify-between gap-xs">
+            <span data-design-text-token="mono-md" class="font-mono text-mono-md text-primary tabular-nums">₦—</span>
+            <button type="button" aria-label="Add item" onclick="addToBagCat()" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" class="w-7 h-7 rounded-sm bg-surface border border-outline-variant text-primary inline-flex items-center justify-center hover:bg-secondary hover:text-on-secondary hover:border-secondary transition-colors duration-tap ease-tap">
+              <span class="material-symbols-outlined text-[16px]" aria-hidden="true">add</span>
+            </button>
+          </footer>
+        </article>
+
+        <article data-component-id="card-action" data-component-type="card" data-component-variant="action" data-catalogue-slot="cat-item-3" class="h-full rounded-md bg-surface-container-low border border-outline-variant overflow-hidden flex flex-col justify-between">
+          <div>
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrB4OlZtxtyBAxpQTNGsLutJtERaw2x_kNo1_vc-Gb0pduJU4gwFmRO77YqL1g-mAQWPGZ3l4YoTG2gmocvL6Al3dx3pZCDOuQjKT2B0hAPNs0XLO2KLhFNk57lcWAQ9gnwpNUgWcaTSc6ty2djv74pBIOTwRek6Bk3JPqVw2nrYxf9xhE9QK2tO8q_vuw2eI5PCHtHt6cA5iOD-5DBxQG2U36_qTkprLPBAk0X5G87cMf-v7OR4m1T1_jyZYLFBVnOS" alt="Pepperoni and Chili" class="w-full aspect-[4/3] object-cover">
+            <div class="p-md flex flex-col gap-xs">
+              <h3 data-design-text-token="title-sm" class="font-title text-title-sm text-primary">Pepperoni &amp; Chili</h3>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Short description slot</p>
+            </div>
+          </div>
+          <footer class="px-md pb-md pt-xs flex items-center justify-between gap-xs">
+            <span data-design-text-token="mono-md" class="font-mono text-mono-md text-primary tabular-nums">₦—</span>
+            <button type="button" aria-label="Add item" onclick="addToBagCat()" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" class="w-7 h-7 rounded-sm bg-surface border border-outline-variant text-primary inline-flex items-center justify-center hover:bg-secondary hover:text-on-secondary hover:border-secondary transition-colors duration-tap ease-tap">
+              <span class="material-symbols-outlined text-[16px]" aria-hidden="true">add</span>
+            </button>
+          </footer>
+        </article>
+
+        <article data-component-id="card-action" data-component-type="card" data-component-variant="action" data-catalogue-slot="cat-item-4" class="h-full rounded-md bg-surface-container-low border border-outline-variant overflow-hidden flex flex-col justify-between">
+          <div>
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrBCRnRVG27NlW9v3Phzy21ilyIK3BMmu8FhbfMp6xJrQk76jv0av4bNIRsTKF1xjgoAHu4SZXou1RmCnCpeQidGeAAk3Q7cLb3Mz3TajVFtdv-brSfMzUGhti_24HIBd-6Xg0dSx6ErrMli2SLBprBsRVqe8HfAjH5gznRsq1tOB7hHPIVHWJsvqekbSWO-KBhbeYiK_Fj6FMEsApo6ImZtds5KplmDA__C1uLhjmQsly2XB0KL0DbUeNsDSBCdMA" alt="Mushroom Bianca" class="w-full aspect-[4/3] object-cover">
+            <div class="p-md flex flex-col gap-xs">
+              <h3 data-design-text-token="title-sm" class="font-title text-title-sm text-primary">Mushroom Bianca</h3>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Short description slot</p>
+            </div>
+          </div>
+          <footer class="px-md pb-md pt-xs flex items-center justify-between gap-xs">
+            <span data-design-text-token="mono-md" class="font-mono text-mono-md text-primary tabular-nums">₦—</span>
+            <button type="button" aria-label="Add item" onclick="addToBagCat()" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" class="w-7 h-7 rounded-sm bg-surface border border-outline-variant text-primary inline-flex items-center justify-center hover:bg-secondary hover:text-on-secondary hover:border-secondary transition-colors duration-tap ease-tap">
+              <span class="material-symbols-outlined text-[16px]" aria-hidden="true">add</span>
+            </button>
+          </footer>
+        </article>
+      </section>
+
+    </main>
+
+    <!-- Compact Four-Item Bottom Navigation -->
+    <nav aria-label="Primary navigation" class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[390px] z-40 bg-surface-container-low border-t border-outline-variant px-lg pb-sm">
+      <ul class="grid grid-cols-4 items-center">
+        <li>
+          <a href="../concept-b-food-discovery/ConceptBFoodDiscovery.html" class="flex flex-col items-center gap-xs pt-sm border-t-2 border-transparent text-on-surface-variant hover:text-primary">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">home</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">Home</span>
+          </a>
+        </li>
+        <li>
+          <a href="../menu-main/MenuMain.html" aria-current="page" class="flex flex-col items-center gap-xs pt-sm border-t-2 border-secondary text-secondary">
+            <span class="material-symbols-outlined text-[20px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">restaurant_menu</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">Menu</span>
+          </a>
+        </li>
+        <li>
+          <a href="#orders" class="flex flex-col items-center gap-xs pt-sm border-t-2 border-transparent text-on-surface-variant hover:text-primary">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">receipt_long</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">Orders</span>
+          </a>
+        </li>
+        <li>
+          <a href="#account" class="flex flex-col items-center gap-xs pt-sm border-t-2 border-transparent text-on-surface-variant hover:text-primary">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">person</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">Account</span>
+          </a>
+        </li>
+      </ul>
+    </nav>
+
+  </div>
+
+  <script>
+    const switchTabs = document.querySelectorAll('.cat-switch-tab');
+    const pageTitle = document.getElementById('cat-page-title');
+    const bannerHeading = document.getElementById('cat-banner-heading');
+    const bannerImg = document.getElementById('cat-banner-img');
+
+    switchTabs.forEach(tab => {
+      tab.addEventListener('click', () => {
+        switchTabs.forEach(t => {
+          t.classList.remove('border-secondary', 'text-primary');
+          t.classList.add('border-transparent', 'text-on-surface-variant');
+        });
+        tab.classList.add('border-secondary', 'text-primary');
+        tab.classList.remove('border-transparent', 'text-on-surface-variant');
+        pageTitle.innerHTML = tab.dataset.catTitle;
+        bannerHeading.innerHTML = tab.dataset.catTitle;
+        bannerImg.src = tab.dataset.catImg;
+      });
+    });
+
+    function addToBagCat() {
+      const el = document.getElementById('cart-count-cat');
+      el.textContent = String(parseInt(el.textContent || '0', 10) + 1);
+    }
+  </script>
+
+
+</body></html>

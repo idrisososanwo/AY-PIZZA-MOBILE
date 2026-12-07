@@ -188,34 +188,31 @@ describe('Phase 5.5-5: Customisation & Cart Experience Redesign', () => {
       'utf-8'
     );
 
-    it('implements visual pizza split preview with left/right slots and center divider seam', () => {
+    it('implements Stitch 2-pane visual pizza split preview via HalfHalfSplitPreview', () => {
+      expect(customizerFile).toContain('HalfHalfSplitPreview');
       expect(customizerFile).toContain('testID="pizza-split-preview"');
-      expect(customizerFile).toContain('splitCircleContainer');
-      expect(customizerFile).toContain('splitHalfLeft');
-      expect(customizerFile).toContain('splitHalfRight');
-      expect(customizerFile).toContain('splitDividerLine');
-      expect(customizerFile).toContain('Left 🍕');
-      expect(customizerFile).toContain('Right 🍕');
+      expect(customizerFile).toContain('primaryImage={getProductImage(product)}');
+      expect(customizerFile).toContain('secondaryName={state.halfSecondaryProduct?.name ?? null}');
     });
 
-    it('renders two-slot label cards distinguishing locked Base Half 1 from selectable Half 2', () => {
-      expect(customizerFile).toContain('HALF 1 (LEFT)');
-      expect(customizerFile).toContain('Base Flavor (Locked)');
-      expect(customizerFile).toContain('HALF 2 (RIGHT)');
-      expect(customizerFile).toContain('✓ Flavor Selected');
-      expect(customizerFile).toContain('⚠️ Pick Flavor Below');
+    it('renders two-slot label cards distinguishing anchored Base Half 1 from selectable Half 2', () => {
+      expect(customizerFile).toContain('1. LEFT HALF (ANCHORED)');
+      expect(customizerFile).toContain('Primary base flavour');
+      expect(customizerFile).toContain('2. RIGHT HALF');
+      expect(customizerFile).toContain('Flavour selected');
+      expect(customizerFile).toContain('Choose flavour below');
     });
 
     it('filters out base flavor to prevent duplicate selections in secondary flavor tray', () => {
-      expect(customizerFile).toContain('filter((p) => p.id !== product.id && p.isAvailable)');
-      expect(customizerFile).toContain('Choose Second Pizza Flavor:');
-      expect(customizerFile).toContain('clearSecondFlavorText');
+      expect(customizerFile).toContain('allPizzaProducts.filter((p) => p.id !== product.id && p.isAvailable)');
+      expect(customizerFile).toContain('Choose Right Half Flavour:');
+      expect(customizerFile).toContain('clearSecondFlavorBtn');
     });
 
     it('displays dynamic half-and-half surcharge notices', () => {
       expect(customizerFile).toContain('priceBreakdown.halfAndHalfSurcharge');
-      expect(customizerFile).toContain('Surcharge: +₦');
-      expect(customizerFile).toContain('split');
+      expect(customizerFile).toContain('activeHalfSurchargeTier');
+      expect(customizerFile).toContain('Surcharge for ');
     });
 
     it('maintains sticky footer with line total and minimum 44dp touch targets', () => {
@@ -300,7 +297,7 @@ describe('Phase 5.5-5: Customisation & Cart Experience Redesign', () => {
 
     it('displays Half & Half breakdown tag clearly on cart item', () => {
       expect(cartViewFile).toContain('item.halfSecondaryFlavor');
-      expect(cartViewFile).toContain('🍕 Half & Half:');
+      expect(cartViewFile).toContain('Half & Half:');
       expect(cartViewFile).toContain('halfAndHalfTagContainer');
     });
 
@@ -339,8 +336,8 @@ describe('Phase 5.5-5: Customisation & Cart Experience Redesign', () => {
       expect(cartViewFile).toContain('hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}');
       expect(cartViewFile).toContain('accessibilityLabel="Decrease quantity"');
       expect(cartViewFile).toContain('accessibilityLabel="Increase quantity"');
-      expect(cartViewFile).toContain('Edit ⚙️');
-      expect(cartViewFile).toContain('Remove 🗑️');
+      expect(cartViewFile).toContain('>Edit<');
+      expect(cartViewFile).toContain('>Remove<');
     });
   });
 
@@ -357,14 +354,14 @@ describe('Phase 5.5-5: Customisation & Cart Experience Redesign', () => {
       expect(cartViewFile).toContain('testID="cart-empty-state"');
       expect(cartViewFile).toContain('Your Cart is Empty');
       expect(cartViewFile).toContain('testID="empty-cart-explore-btn"');
-      expect(cartViewFile).toContain('Explore Full Menu 🍕');
+      expect(cartViewFile).toContain('Explore Full Menu');
     });
 
     it('renders Campus Popular Suggestions shelf using authentic catalog items', () => {
       expect(cartViewFile).toContain('testID="empty-cart-suggestions"');
-      expect(cartViewFile).toContain('Popular on Campus 🔥');
+      expect(cartViewFile).toContain('Popular on Campus');
       expect(cartViewFile).toContain('Quick additions to get started');
-      expect(cartViewFile).toContain('+ Add');
+      expect(cartViewFile).toContain('>Add<');
       expect(cartViewFile).toContain('SEEDED_PRODUCTS.slice(0, 3)');
     });
 

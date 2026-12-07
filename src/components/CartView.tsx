@@ -11,17 +11,19 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors } from '../constants/colors';
-import { Palette, Radius, Shadows, Typography, Spacing } from '../theme';
+import { Palette, Radius, Shadows, Typography, Spacing, FontFamilies } from '../theme';
 import { Brand } from '../constants/brand';
 import { getProductImage } from '../constants/images';
 import { CartState, CartItem } from '../domains/cart/cart-types';
 import { cartStore } from '../domains/cart/cart-store';
 import { DeliveryLandmark } from '../types/delivery';
 import { Product } from '../types/catalog';
-import { SEEDED_PRODUCTS } from '../domains/catalog/catalog-repository';
+import { SEEDED_PRODUCTS, HALF_AND_HALF_OPTION_ID } from '../domains/catalog/catalog-repository';
 import { LandmarkPickerModal } from './LandmarkPickerModal';
 import { SavedAddressesModal } from './SavedAddressesModal';
 import { deliveryPricingEngine } from '../domains/delivery/delivery-pricing-engine';
+import { AYIcon, AYStatusBanner } from './ui';
+import { HalfHalfSplitPreview } from './common/HalfHalfSplitPreview';
 
 export interface CartViewProps {
   cartState: CartState;
@@ -147,18 +149,23 @@ export const CartView: React.FC<CartViewProps> = ({
               style={styles.backBtn}
               onPress={onClose || onExploreMenu}
               activeOpacity={0.8}
+              hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
               accessibilityRole="button"
               accessibilityLabel="Back to Menu"
               testID="cart-back-to-menu-btn"
             >
-              <Text style={styles.backBtnText}>← Back to Menu</Text>
+              <View style={styles.backIconBox}>
+                <AYIcon name="arrow_back" size={18} color={Palette.chocolateBrown} />
+              </View>
+              <Text style={styles.backBtnText}>Back to Menu</Text>
             </TouchableOpacity>
           </View>
         )}
 
         {/* Header Summary */}
         <View style={styles.header}>
-          <Text style={styles.headerTitle}>Your Shopping Cart</Text>
+          <Text style={styles.headerEyebrow}>AY PIZZA BAG</Text>
+          <Text style={styles.headerTitle}>Your Cart</Text>
           <Text style={styles.headerSubtitle}>
             {cartState.itemCount} item{cartState.itemCount === 1 ? '' : 's'} selected
           </Text>
@@ -166,15 +173,23 @@ export const CartView: React.FC<CartViewProps> = ({
 
         {/* Storage Error Banner */}
         {cartState.storageError && (
-          <View style={styles.staleBanner}>
-            <Text style={styles.staleText}>⚠️ Storage Notice: {cartState.storageError}</Text>
+          <View style={styles.bannerWrapper}>
+            <AYStatusBanner
+              variant="error"
+              title="Storage Notice"
+              message={cartState.storageError}
+            />
           </View>
         )}
 
         {/* Stale / Availability Warning */}
         {cartState.isStale && cartState.staleReason && (
-          <View style={styles.staleBanner}>
-            <Text style={styles.staleText}>⚠️ {cartState.staleReason}</Text>
+          <View style={styles.bannerWrapper}>
+            <AYStatusBanner
+              variant="error"
+              title="Catalog Sync Notice"
+              message={cartState.staleReason}
+            />
           </View>
         )}
 
@@ -182,7 +197,10 @@ export const CartView: React.FC<CartViewProps> = ({
         {cartState.priceChangeNotice && (
           <View style={styles.priceChangeBanner}>
             <View style={styles.priceChangeInfo}>
-              <Text style={styles.priceChangeTitle}>🔔 Menu Price Update</Text>
+              <View style={styles.inlineTitleRow}>
+                <AYIcon name="notifications" size={16} color={Palette.tertiaryText} />
+                <Text style={styles.priceChangeTitle}>Menu Price Update</Text>
+              </View>
               <Text style={styles.priceChangeText}>
                 Catalog prices have been updated. Previous subtotal: ₦
                 {cartState.priceChangeNotice.previousSubtotal.toLocaleString()}, New subtotal: ₦
@@ -195,6 +213,8 @@ export const CartView: React.FC<CartViewProps> = ({
               style={styles.acceptPriceBtn}
               onPress={() => cartStore.acceptPriceAdjustment()}
               activeOpacity={0.8}
+              accessibilityRole="button"
+              accessibilityLabel="Accept and update menu prices"
             >
               <Text style={styles.acceptPriceBtnText}>Accept & Update</Text>
             </TouchableOpacity>
@@ -204,29 +224,35 @@ export const CartView: React.FC<CartViewProps> = ({
         {!hasItems ? (
           /* Empty Cart State */
           <View style={styles.emptyContainer} testID="cart-empty-state">
-            <View style={styles.emptyIconCircle}>
-              <Text style={styles.emptyIcon}>🛒</Text>
+            <View style={styles.emptyCard}>
+              <View style={styles.emptyIconCircle}>
+                <AYIcon name="shopping_bag" size={30} color={Palette.primaryRed} />
+              </View>
+              <Text style={styles.emptyTitle}>Your Cart is Empty</Text>
+              <Text style={styles.emptySubtitle}>
+                Hand-tossed pizzas proofed daily, thick shakes & soft-serve ice cream baked fresh at King Jaja stand.
+              </Text>
+              <TouchableOpacity
+                style={styles.exploreBtn}
+                onPress={onExploreMenu || onClose}
+                activeOpacity={0.85}
+                accessibilityRole="button"
+                accessibilityLabel="Back to Menu"
+                testID="empty-cart-explore-btn"
+              >
+                <AYIcon name="restaurant_menu" size={18} color="#FFFFFF" />
+                <Text style={styles.exploreBtnText}>Explore Full Menu</Text>
+              </TouchableOpacity>
             </View>
-            <Text style={styles.emptyTitle}>Your Cart is Empty</Text>
-            <Text style={styles.emptySubtitle}>
-              Hand-tossed pizzas proofed daily, thick shakes & soft-serve ice cream baked fresh at King Jaja stand.
-            </Text>
-            <TouchableOpacity
-              style={styles.exploreBtn}
-              onPress={onExploreMenu || onClose}
-              activeOpacity={0.8}
-              accessibilityRole="button"
-              accessibilityLabel="Back to Menu"
-              testID="empty-cart-explore-btn"
-            >
-              <Text style={styles.exploreBtnText}>Explore Full Menu 🍕</Text>
-            </TouchableOpacity>
 
             {/* CAMPUS POPULAR SUGGESTIONS SHELF */}
             {suggestedList.length > 0 && (
               <View style={styles.suggestionsContainer} testID="empty-cart-suggestions">
                 <View style={styles.suggestionsHeaderRow}>
-                  <Text style={styles.suggestionsTitle}>Popular on Campus 🔥</Text>
+                  <View style={styles.inlineTitleRow}>
+                    <AYIcon name="local_pizza" size={17} color={Palette.primaryRed} />
+                    <Text style={styles.suggestionsTitle}>Popular on Campus</Text>
+                  </View>
                   <Text style={styles.suggestionsSubtitle}>Quick additions to get started</Text>
                 </View>
 
@@ -245,7 +271,7 @@ export const CartView: React.FC<CartViewProps> = ({
                         resizeMode="cover"
                       />
                       <View style={styles.suggestionBody}>
-                        <Text style={styles.suggestionName} numberOfLines={1}>
+                        <Text style={styles.suggestionName} numberOfLines={2}>
                           {prod.name}
                         </Text>
                         <Text style={styles.suggestionPrice}>
@@ -253,7 +279,8 @@ export const CartView: React.FC<CartViewProps> = ({
                         </Text>
                       </View>
                       <View style={styles.suggestionAddBtn}>
-                        <Text style={styles.suggestionAddBtnText}>+ Add</Text>
+                        <AYIcon name="add" size={14} color={Palette.chocolateBrown} />
+                        <Text style={styles.suggestionAddBtnText}>Add</Text>
                       </View>
                     </TouchableOpacity>
                   ))}
@@ -270,6 +297,7 @@ export const CartView: React.FC<CartViewProps> = ({
                 <Text style={styles.cardTitle}>1. Your Order</Text>
                 <TouchableOpacity
                   onPress={handleClearCart}
+                  style={styles.clearBtn}
                   accessibilityRole="button"
                   accessibilityLabel="Clear all items from cart"
                   hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
@@ -278,15 +306,35 @@ export const CartView: React.FC<CartViewProps> = ({
                 </TouchableOpacity>
               </View>
 
-              {cartState.items.map((item) => (
-                <View key={item.id} style={styles.cartItemRow} testID={`cart-item-${item.id}`}>
-                  <View style={styles.itemThumbContainer}>
-                    <Image
-                      source={getProductImage(item.productName)}
-                      style={styles.itemThumb}
-                      resizeMode="cover"
+              {cartState.items.map((item, idx) => (
+                <View
+                  key={item.id}
+                  style={[
+                    styles.cartItemRow,
+                    idx === cartState.items.length - 1 && styles.cartItemRowLast,
+                  ]}
+                  testID={`cart-item-${item.id}`}
+                >
+                  {item.halfSecondaryFlavor ? (
+                    <HalfHalfSplitPreview
+                      primaryName={item.productName}
+                      primaryImage={getProductImage(item.productName)}
+                      secondaryName={item.halfSecondaryFlavor}
+                      secondaryImage={getProductImage(item.halfSecondaryFlavor)}
+                      variant="thumb"
+                      style={styles.itemThumbSplit}
+                      testID={`cart-half-thumb-${item.id}`}
                     />
-                  </View>
+                  ) : (
+                    <View style={styles.itemThumbContainer}>
+                      <Image
+                        source={getProductImage(item.productName)}
+                        style={styles.itemThumb}
+                        resizeMode="cover"
+                      />
+                    </View>
+                  )}
+
                   <View style={styles.itemMainInfo}>
                     {/* Header Row: Title & Size on left, Price on right */}
                     <View style={styles.itemHeaderRow}>
@@ -316,8 +364,9 @@ export const CartView: React.FC<CartViewProps> = ({
                     {/* Invalid / Unavailable warning */}
                     {(item.isUnavailable || item.hasInvalidConfiguration) && (
                       <View style={styles.itemErrorBadge}>
+                        <AYIcon name="error_outline" size={13} color={Palette.statusDanger} />
                         <Text style={styles.itemErrorText}>
-                          ⚠️ {item.validationError || 'Unavailable / Needs Reconfiguration'}
+                          {item.validationError || 'Unavailable / Needs Reconfiguration'}
                         </Text>
                       </View>
                     )}
@@ -325,8 +374,9 @@ export const CartView: React.FC<CartViewProps> = ({
                     {/* Half & Half Breakdown */}
                     {item.halfSecondaryFlavor && (
                       <View style={styles.halfAndHalfTagContainer}>
+                        <AYIcon name="contrast" size={12} color={Palette.chocolateBrown} />
                         <Text style={styles.halfAndHalfTagText}>
-                          🍕 Half & Half: {item.productName} + {item.halfSecondaryFlavor}
+                          Half & Half: {item.productName} + {item.halfSecondaryFlavor}
                         </Text>
                       </View>
                     )}
@@ -334,13 +384,18 @@ export const CartView: React.FC<CartViewProps> = ({
                     {/* Flavors */}
                     {item.flavors && item.flavors.length > 0 && (
                       <Text style={styles.customizationTag}>
-                        🍨 Flavors: {item.flavors.join(', ')}
+                        Flavors: {item.flavors.join(', ')}
                       </Text>
                     )}
 
                     {/* Toppings */}
                     {item.customizations
-                      .filter((c) => !c.optionId.includes('half-and-half'))
+                      .filter(
+                        (c) =>
+                          c.optionId !== HALF_AND_HALF_OPTION_ID &&
+                          !c.optionId.includes('half-and-half') &&
+                          !c.optionId.startsWith('half-')
+                      )
                       .map((c, i) => (
                         <Text key={i} style={styles.customizationTag}>
                           + {c.optionName} (₦{c.price.toLocaleString()})
@@ -349,9 +404,12 @@ export const CartView: React.FC<CartViewProps> = ({
 
                     {/* Special Instructions */}
                     {item.specialInstructions && (
-                      <Text style={styles.instructionsText}>
-                        {`📝 "${item.specialInstructions}"`}
-                      </Text>
+                      <View style={styles.instructionsRow}>
+                        <AYIcon name="edit" size={11} color={Palette.textSecondary} />
+                        <Text style={styles.instructionsText}>
+                          {`"${item.specialInstructions}"`}
+                        </Text>
+                      </View>
                     )}
 
                     {/* Stepper & Actions */}
@@ -361,10 +419,11 @@ export const CartView: React.FC<CartViewProps> = ({
                           style={styles.stepperBtn}
                           onPress={() => handleQuantityUpdate(item.id, item.quantity - 1)}
                           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                          accessibilityRole="button"
                           accessibilityLabel="Decrease quantity"
                           testID={`qty-minus-${item.id}`}
                         >
-                          <Text style={styles.stepperBtnText}>−</Text>
+                          <AYIcon name="remove" size={15} color={Palette.chocolateBrown} />
                         </TouchableOpacity>
                         <Text style={styles.stepperQty} testID={`qty-value-${item.id}`}>
                           {item.quantity}
@@ -373,10 +432,11 @@ export const CartView: React.FC<CartViewProps> = ({
                           style={styles.stepperBtn}
                           onPress={() => handleQuantityUpdate(item.id, item.quantity + 1)}
                           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                          accessibilityRole="button"
                           accessibilityLabel="Increase quantity"
                           testID={`qty-plus-${item.id}`}
                         >
-                          <Text style={styles.stepperBtnText}>+</Text>
+                          <AYIcon name="add" size={15} color={Palette.chocolateBrown} />
                         </TouchableOpacity>
                       </View>
 
@@ -390,7 +450,8 @@ export const CartView: React.FC<CartViewProps> = ({
                           accessibilityLabel={`Edit ${item.productName}`}
                           testID={`edit-item-${item.id}`}
                         >
-                          <Text style={styles.editBtnText}>Edit ⚙️</Text>
+                          <AYIcon name="edit" size={13} color={Palette.chocolateBrown} />
+                          <Text style={styles.editBtnText}>Edit</Text>
                         </TouchableOpacity>
 
                         <TouchableOpacity
@@ -402,7 +463,8 @@ export const CartView: React.FC<CartViewProps> = ({
                           accessibilityLabel={`Remove ${item.productName}`}
                           testID={`remove-item-${item.id}`}
                         >
-                          <Text style={styles.deleteBtnText}>Remove 🗑️</Text>
+                          <AYIcon name="delete_outline" size={13} color={Palette.statusDanger} />
+                          <Text style={styles.deleteBtnText}>Remove</Text>
                         </TouchableOpacity>
                       </View>
                     </View>
@@ -418,14 +480,21 @@ export const CartView: React.FC<CartViewProps> = ({
                 <TouchableOpacity
                   style={[styles.segmentBtn, isDelivery && styles.segmentBtnActive]}
                   onPress={() => cartStore.setFulfillmentType('delivery')}
-                  activeOpacity={0.8}
+                  activeOpacity={0.85}
                   accessibilityRole="button"
                   accessibilityLabel="Campus Delivery fulfillment"
                   testID="cart-fulfillment-delivery-btn"
                 >
-                  <Text style={[styles.segmentText, isDelivery && styles.segmentTextActive]}>
-                    🛵 Campus Delivery
-                  </Text>
+                  <View style={styles.segmentTopRow}>
+                    <AYIcon
+                      name="local_shipping"
+                      size={16}
+                      color={isDelivery ? Palette.goldenOrange : Palette.chocolateBrown}
+                    />
+                    <Text style={[styles.segmentText, isDelivery && styles.segmentTextActive]}>
+                      Campus Delivery
+                    </Text>
+                  </View>
                   <Text style={[styles.segmentBadge, isDelivery && styles.segmentBadgeActive]}>
                     {cartState.deliveryFee > 0
                       ? `₦${cartState.deliveryFee.toLocaleString()}`
@@ -436,16 +505,23 @@ export const CartView: React.FC<CartViewProps> = ({
                 <TouchableOpacity
                   style={[styles.segmentBtn, !isDelivery && styles.segmentBtnActive]}
                   onPress={() => cartStore.setFulfillmentType('pickup')}
-                  activeOpacity={0.8}
+                  activeOpacity={0.85}
                   accessibilityRole="button"
                   accessibilityLabel="King Jaja Pickup fulfillment"
                   testID="cart-fulfillment-pickup-btn"
                 >
-                  <Text style={[styles.segmentText, !isDelivery && styles.segmentTextActive]}>
-                    🏬 King Jaja Pickup
-                  </Text>
+                  <View style={styles.segmentTopRow}>
+                    <AYIcon
+                      name="storefront"
+                      size={16}
+                      color={!isDelivery ? Palette.goldenOrange : Palette.chocolateBrown}
+                    />
+                    <Text style={[styles.segmentText, !isDelivery && styles.segmentTextActive]}>
+                      King Jaja Pickup
+                    </Text>
+                  </View>
                   <Text style={[styles.segmentBadge, !isDelivery && styles.segmentBadgeActive]}>
-                    FREE
+                    FREE (₦0)
                   </Text>
                 </TouchableOpacity>
               </View>
@@ -460,33 +536,48 @@ export const CartView: React.FC<CartViewProps> = ({
                     ]}
                     onPress={() => setLandmarkPickerVisible(true)}
                     activeOpacity={0.8}
+                    accessibilityRole="button"
+                    accessibilityLabel="Select UNILAG delivery landmark"
                     testID="cart-landmark-selector-btn"
                   >
-                    <View style={styles.landmarkBtnTextContainer}>
-                      <Text style={styles.selectedLandmarkName}>
-                        📍 {cartState.selectedLandmark ? cartState.selectedLandmark.name : 'Select Delivery Landmark'}
-                      </Text>
-                      <Text style={styles.selectedLandmarkFee}>
-                        ₦{cartState.deliveryFee.toLocaleString()} (est.)
-                      </Text>
+                    <View style={styles.landmarkLeftGroup}>
+                      <View style={styles.landmarkIconBadge}>
+                        <AYIcon name="location_on" size={16} color={Palette.primaryRed} />
+                      </View>
+                      <View style={styles.landmarkBtnTextContainer}>
+                        <Text style={styles.selectedLandmarkName} numberOfLines={1}>
+                          {cartState.selectedLandmark
+                            ? cartState.selectedLandmark.name
+                            : 'Select Delivery Landmark'}
+                        </Text>
+                        <Text style={styles.selectedLandmarkFee}>
+                          ₦{cartState.deliveryFee.toLocaleString()} (est.)
+                        </Text>
+                      </View>
                     </View>
-                    <Text style={styles.changeTag}>Change ▾</Text>
+                    <Text style={styles.changeTag}>Change</Text>
                   </TouchableOpacity>
 
                   {!cartState.selectedLandmark && (
-                    <Text style={styles.fieldErrorHint}>
-                      ⚠️ Please select a UNILAG delivery landmark
-                    </Text>
+                    <View style={styles.fieldErrorRow}>
+                      <AYIcon name="error_outline" size={13} color={Palette.statusDanger} />
+                      <Text style={styles.fieldErrorHint}>
+                        Please select a UNILAG delivery landmark
+                      </Text>
+                    </View>
                   )}
 
                   <TouchableOpacity
                     style={styles.savedAddressesTriggerBtn}
                     onPress={() => setSavedAddressesVisible(true)}
                     activeOpacity={0.8}
+                    accessibilityRole="button"
+                    accessibilityLabel="Choose from Saved Addresses"
                     testID="cart-saved-addresses-btn"
                   >
+                    <AYIcon name="location_on" size={14} color={Palette.chocolateBrown} />
                     <Text style={styles.savedAddressesTriggerText}>
-                      🏷️ Choose from Saved Addresses
+                      Choose from Saved Addresses
                     </Text>
                   </TouchableOpacity>
 
@@ -504,9 +595,12 @@ export const CartView: React.FC<CartViewProps> = ({
                     testID="cart-delivery-address-input"
                   />
                   {!cartState.deliveryAddress.trim() && (
-                    <Text style={styles.fieldErrorHint}>
-                      ⚠️ Room number or hostel block is required for delivery
-                    </Text>
+                    <View style={styles.fieldErrorRow}>
+                      <AYIcon name="error_outline" size={13} color={Palette.statusDanger} />
+                      <Text style={styles.fieldErrorHint}>
+                        Room number or hostel block is required for delivery
+                      </Text>
+                    </View>
                   )}
 
                   <Text style={[styles.fieldLabel, { marginTop: 10 }]}>Delivery Instructions (Optional):</Text>
@@ -522,16 +616,19 @@ export const CartView: React.FC<CartViewProps> = ({
                 </View>
               ) : (
                 <View style={styles.pickupNotice} testID="cart-pickup-notice">
-                  <Text style={styles.pickupNoticeTitle}>🏬 Free Pickup at AY Pizza Stand</Text>
+                  <View style={styles.inlineTitleRow}>
+                    <AYIcon name="storefront" size={16} color={Palette.chocolateBrown} />
+                    <Text style={styles.pickupNoticeTitle}>Free Pickup at AY Pizza Stand</Text>
+                  </View>
                   <Text style={styles.pickupNoticeBody}>
                     Pick up directly from the kitchen opposite King Jaja Hall ({Brand.location.address}). Ready in ~15 mins. Delivery fee is strictly ₦0.
                   </Text>
                   <View style={styles.pickupBadgeRow}>
                     <View style={styles.pickupPill}>
-                      <Text style={styles.pickupPillText}>⚡ Free Pickup (₦0)</Text>
+                      <Text style={styles.pickupPillText}>Free Pickup (₦0)</Text>
                     </View>
                     <View style={styles.pickupPill}>
-                      <Text style={styles.pickupPillText}>⏱️ Ready in ~15 mins</Text>
+                      <Text style={styles.pickupPillText}>Ready in ~15 mins</Text>
                     </View>
                   </View>
                 </View>
@@ -559,7 +656,7 @@ export const CartView: React.FC<CartViewProps> = ({
                 >
                   {cartState.deliveryFee > 0
                     ? `₦${cartState.deliveryFee.toLocaleString()}`
-                    : 'FREE'}
+                    : 'FREE (₦0)'}
                 </Text>
               </View>
 
@@ -581,7 +678,10 @@ export const CartView: React.FC<CartViewProps> = ({
 
               {/* Campus Quality Notice */}
               <View style={styles.provisionalDisclaimer}>
-                <Text style={styles.disclaimerTitle}>ℹ️ Freshly Baked on Campus</Text>
+                <View style={styles.inlineTitleRow}>
+                  <AYIcon name="info" size={14} color={Palette.tertiaryText} />
+                  <Text style={styles.disclaimerTitle}>Freshly Baked on Campus</Text>
+                </View>
                 <Text style={styles.disclaimerText}>
                   Every pizza is hand-stretched and baked hot opposite King Jaja Hall. Campus delivery fee is applied based on your selected UNILAG landmark. Order totals are verified server-side at checkout.
                 </Text>
@@ -592,9 +692,16 @@ export const CartView: React.FC<CartViewProps> = ({
                 style={cartState.isReadyForCheckout ? styles.readyCard : styles.blockerCard}
                 testID="cart-readiness-card"
               >
-                <Text style={cartState.isReadyForCheckout ? styles.readyTitle : styles.blockerTitle}>
-                  {cartState.isReadyForCheckout ? '✅ Ready for Checkout' : '⚠️ Checkout Requirements'}
-                </Text>
+                <View style={styles.inlineTitleRow}>
+                  <AYIcon
+                    name={cartState.isReadyForCheckout ? 'check_circle' : 'error_outline'}
+                    size={15}
+                    color={cartState.isReadyForCheckout ? Palette.statusSuccess : Palette.statusDanger}
+                  />
+                  <Text style={cartState.isReadyForCheckout ? styles.readyTitle : styles.blockerTitle}>
+                    {cartState.isReadyForCheckout ? 'Ready for Checkout' : 'Checkout Requirements'}
+                  </Text>
+                </View>
                 {cartState.isReadyForCheckout ? (
                   <Text style={styles.readyText}>
                     All items and fulfillment details are verified. Ready to proceed to payment.
@@ -625,7 +732,7 @@ export const CartView: React.FC<CartViewProps> = ({
           {!cartState.isReadyForCheckout && blockerGuidance.length > 0 && (
             <View style={styles.footerBlockerCard} testID="checkout-blocker-guidance">
               <View style={styles.footerBlockerHeader}>
-                <Text style={styles.footerBlockerIcon}>⚠️</Text>
+                <AYIcon name="error_outline" size={14} color={Palette.primaryRed} />
                 <Text style={styles.footerBlockerTitle}>
                   {blockerGuidance.length === 1
                     ? 'Required before checkout:'
@@ -649,7 +756,7 @@ export const CartView: React.FC<CartViewProps> = ({
               !cartState.isReadyForCheckout && styles.checkoutBtnDisabled,
             ]}
             onPress={handleProceedToCheckout}
-            activeOpacity={cartState.isReadyForCheckout ? 0.8 : 1}
+            activeOpacity={cartState.isReadyForCheckout ? 0.85 : 1}
             disabled={!cartState.isReadyForCheckout || isSubmittingCheckout}
             accessibilityRole="button"
             accessibilityState={{ disabled: !cartState.isReadyForCheckout }}
@@ -660,16 +767,21 @@ export const CartView: React.FC<CartViewProps> = ({
             }
             testID="cart-checkout-cta"
           >
-            <Text
-              style={[
-                styles.checkoutBtnText,
-                !cartState.isReadyForCheckout && styles.checkoutBtnTextDisabled,
-              ]}
-            >
-              {cartState.isReadyForCheckout
-                ? `Proceed to Checkout (₦${cartState.estimatedTotal.toLocaleString()}) 🛍️`
-                : `Complete Details to Checkout • ₦${cartState.estimatedTotal.toLocaleString()}`}
-            </Text>
+            <View style={styles.checkoutBtnContent}>
+              <Text
+                style={[
+                  styles.checkoutBtnText,
+                  !cartState.isReadyForCheckout && styles.checkoutBtnTextDisabled,
+                ]}
+              >
+                {cartState.isReadyForCheckout
+                  ? `Proceed to Checkout (₦${cartState.estimatedTotal.toLocaleString()})`
+                  : `Complete Details to Checkout • ₦${cartState.estimatedTotal.toLocaleString()}`}
+              </Text>
+              {cartState.isReadyForCheckout && (
+                <AYIcon name="arrow_forward" size={17} color="#FFFFFF" />
+              )}
+            </View>
           </TouchableOpacity>
         </View>
       )}
@@ -718,24 +830,38 @@ const styles = StyleSheet.create({
   backBtn: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: Spacing.sm,
     paddingVertical: Spacing.xs,
     paddingRight: Spacing.md,
     minHeight: 44,
   },
+  backIconBox: {
+    width: 36,
+    height: 36,
+    borderRadius: Radius.smTight,
+    backgroundColor: Palette.cardWarmIvory,
+    borderWidth: 1,
+    borderColor: Palette.hairlineWarm,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   backBtnText: {
-    ...Typography.body,
-    fontSize: 14,
+    ...Typography.labelLg,
+    fontSize: 13,
     fontWeight: '700',
     color: Palette.chocolateBrown,
   },
   header: {
     marginBottom: Spacing.lg,
   },
+  headerEyebrow: {
+    ...Typography.labelSm,
+    color: Palette.primaryRed,
+    marginBottom: 2,
+  },
   headerTitle: {
-    ...Typography.pageTitle,
-    fontSize: 24,
-    fontWeight: '900',
-    color: Palette.brandCharcoal,
+    ...Typography.display,
+    color: Palette.chocolateBrown,
   },
   headerSubtitle: {
     fontSize: 13,
@@ -743,27 +869,21 @@ const styles = StyleSheet.create({
     marginTop: 2,
     fontWeight: '500',
   },
-  staleBanner: {
-    backgroundColor: Palette.statusDangerBg,
-    padding: Spacing.md,
-    borderRadius: Radius.md,
-    borderLeftWidth: 4,
-    borderLeftColor: Palette.statusDanger,
+  bannerWrapper: {
     marginBottom: Spacing.lg,
   },
-  staleText: {
-    fontSize: 12,
-    color: Palette.statusDanger,
-    fontWeight: '700',
+  inlineTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
   },
   priceChangeBanner: {
-    backgroundColor: Palette.surfaceCream,
+    backgroundColor: Palette.successBannerBg,
     padding: Spacing.md,
     borderRadius: Radius.md,
     borderWidth: 1,
     borderColor: Palette.goldenOrange,
     marginBottom: Spacing.lg,
-    ...Shadows.subtle,
   },
   priceChangeInfo: {
     marginBottom: 8,
@@ -771,21 +891,22 @@ const styles = StyleSheet.create({
   priceChangeTitle: {
     fontSize: 13,
     fontWeight: '800',
-    color: Palette.brandCharcoal,
-    marginBottom: 4,
+    color: Palette.chocolateBrown,
   },
   priceChangeText: {
     fontSize: 12,
     color: Palette.brandCharcoal,
     lineHeight: 18,
+    marginTop: 4,
   },
   acceptPriceBtn: {
     backgroundColor: Palette.primaryRed,
-    paddingVertical: 8,
+    paddingVertical: 10,
     paddingHorizontal: 16,
     borderRadius: Radius.button,
     alignSelf: 'flex-start',
-    ...Shadows.subtle,
+    minHeight: 44,
+    justifyContent: 'center',
   },
   acceptPriceBtnText: {
     color: '#FFFFFF',
@@ -795,32 +916,37 @@ const styles = StyleSheet.create({
 
   // EMPTY CART SCREEN
   emptyContainer: {
+    paddingVertical: Spacing.xl,
+  },
+  emptyCard: {
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 40,
-    paddingHorizontal: Spacing.lg,
+    backgroundColor: Palette.cardWarmIvory,
+    borderRadius: Radius.lg,
+    paddingVertical: Spacing.xxxl,
+    paddingHorizontal: Spacing.xl,
+    borderWidth: 1,
+    borderColor: Palette.hairlineWarm,
+    marginBottom: Spacing.xl,
   },
   emptyIconCircle: {
-    width: 88,
-    height: 88,
-    borderRadius: Radius.pill,
-    backgroundColor: Palette.surfaceCream,
+    width: 68,
+    height: 68,
+    borderRadius: Radius.md,
+    backgroundColor: Palette.primaryRedSoft,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1.5,
-    borderColor: Palette.borderGold,
+    borderWidth: 1,
+    borderColor: Palette.borderBrandRed,
     marginBottom: Spacing.lg,
-    ...Shadows.subtle,
-  },
-  emptyIcon: {
-    fontSize: 42,
   },
   emptyTitle: {
-    ...Typography.pageTitle,
+    ...Typography.headlineMd,
     fontSize: 22,
-    fontWeight: '900',
-    color: Palette.brandCharcoal,
+    lineHeight: 28,
+    color: Palette.chocolateBrown,
     marginBottom: 6,
+    textAlign: 'center',
   },
   emptySubtitle: {
     ...Typography.body,
@@ -833,41 +959,42 @@ const styles = StyleSheet.create({
   },
   exploreBtn: {
     backgroundColor: Palette.primaryRed,
-    paddingHorizontal: 28,
+    paddingHorizontal: 24,
     paddingVertical: 14,
     borderRadius: Radius.md,
     minHeight: 48,
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    ...Shadows.elevated,
-    marginBottom: Spacing.xxxl,
+    gap: 8,
+    ...Shadows.subtle,
   },
   exploreBtnText: {
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: '800',
-    color: '#ffffff',
-    letterSpacing: 0.3,
+    color: '#FFFFFF',
+    letterSpacing: 0.2,
   },
   suggestionsContainer: {
     width: '100%',
-    backgroundColor: Palette.cardWhite,
+    backgroundColor: Palette.cardWarmIvory,
     borderRadius: Radius.lg,
     padding: Spacing.lg,
     borderWidth: 1,
-    borderColor: Palette.borderLight,
-    ...Shadows.subtle,
+    borderColor: Palette.hairlineWarm,
   },
   suggestionsHeaderRow: {
     marginBottom: Spacing.md,
   },
   suggestionsTitle: {
-    fontSize: 16,
-    fontWeight: '900',
-    color: Palette.brandCharcoal,
+    ...Typography.headlineMd,
+    fontSize: 18,
+    lineHeight: 24,
+    color: Palette.chocolateBrown,
   },
   suggestionsSubtitle: {
-    fontSize: 11,
-    color: Palette.textMuted,
+    fontSize: 12,
+    color: Palette.textSecondary,
     marginTop: 2,
     fontWeight: '500',
   },
@@ -877,11 +1004,12 @@ const styles = StyleSheet.create({
   suggestionCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Palette.surfaceCream,
+    backgroundColor: Palette.cardWhite,
     borderRadius: Radius.md,
     padding: Spacing.sm,
     borderWidth: 1,
-    borderColor: Palette.borderLight,
+    borderColor: Palette.hairlineWarm,
+    minHeight: 68,
   },
   suggestionThumb: {
     width: 52,
@@ -896,44 +1024,49 @@ const styles = StyleSheet.create({
   },
   suggestionName: {
     fontSize: 13,
-    fontWeight: '800',
+    fontWeight: '700',
     color: Palette.brandCharcoal,
   },
   suggestionPrice: {
     fontSize: 13,
-    fontWeight: '900',
+    fontWeight: '800',
     color: Palette.primaryRed,
     marginTop: 2,
+    fontVariant: FontFamilies.tabularVariant,
   },
   suggestionAddBtn: {
-    backgroundColor: Palette.goldenOrange,
-    paddingHorizontal: 14,
+    backgroundColor: Palette.surfaceContainer,
+    paddingHorizontal: 12,
     paddingVertical: 8,
-    minHeight: 36,
-    borderRadius: Radius.button,
+    minHeight: 44,
+    borderRadius: Radius.sm,
+    borderWidth: 1,
+    borderColor: Palette.hairlineWarm,
+    flexDirection: 'row',
+    gap: 4,
     justifyContent: 'center',
     alignItems: 'center',
   },
   suggestionAddBtnText: {
     fontSize: 12,
-    fontWeight: '900',
-    color: Palette.brandCharcoal,
+    fontWeight: '800',
+    color: Palette.chocolateBrown,
   },
 
   // ACTIVE CART CARDS
   card: {
-    backgroundColor: Palette.cardWhite,
+    backgroundColor: Palette.cardWarmIvory,
     borderRadius: Radius.lg,
     padding: Spacing.lg,
     marginBottom: Spacing.lg,
     borderWidth: 1,
-    borderColor: Palette.borderLight,
-    ...Shadows.subtle,
+    borderColor: Palette.hairlineWarm,
   },
   cardTitle: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: Palette.brandCharcoal,
+    ...Typography.headlineMd,
+    fontSize: 18,
+    lineHeight: 24,
+    color: Palette.chocolateBrown,
     marginBottom: Spacing.md,
   },
   cartItemsHeader: {
@@ -942,10 +1075,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: Spacing.xs,
   },
+  clearBtn: {
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingHorizontal: 6,
+  },
   clearBtnText: {
     fontSize: 12,
     color: Palette.primaryRed,
-    fontWeight: '800',
+    fontWeight: '700',
+    textDecorationLine: 'underline',
   },
 
   // CART ITEM ROWS (Anti-Collision 360dp Layout)
@@ -954,17 +1093,25 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     paddingVertical: Spacing.md,
     borderBottomWidth: 1,
-    borderBottomColor: Palette.borderLight,
+    borderBottomColor: Palette.hairlineWarm,
+  },
+  cartItemRowLast: {
+    borderBottomWidth: 0,
+    paddingBottom: 0,
   },
   itemThumbContainer: {
-    width: 60,
-    height: 60,
+    width: 64,
+    height: 64,
     borderRadius: Radius.md,
     overflow: 'hidden',
-    backgroundColor: Palette.surfaceCream,
+    backgroundColor: Palette.surfaceContainer,
     marginRight: 12,
     borderWidth: 1,
-    borderColor: Palette.borderLight,
+    borderColor: Palette.hairlineWarm,
+    flexShrink: 0,
+  },
+  itemThumbSplit: {
+    marginRight: 12,
     flexShrink: 0,
   },
   itemThumb: {
@@ -983,17 +1130,18 @@ const styles = StyleSheet.create({
   },
   itemNameBlock: {
     flex: 1,
+    minWidth: 0,
     alignItems: 'flex-start',
     marginRight: 8,
   },
   itemTitle: {
     fontSize: 14,
-    fontWeight: '800',
+    fontWeight: '700',
     color: Palette.brandCharcoal,
     lineHeight: 19,
   },
   sizePill: {
-    backgroundColor: '#FFF1EF',
+    backgroundColor: Palette.primaryRedSoft,
     paddingHorizontal: 7,
     paddingVertical: 2,
     borderRadius: Radius.xs,
@@ -1004,7 +1152,7 @@ const styles = StyleSheet.create({
   },
   sizePillText: {
     fontSize: 10,
-    fontWeight: '800',
+    fontWeight: '700',
     color: Palette.primaryRed,
   },
   itemPriceColumn: {
@@ -1016,30 +1164,41 @@ const styles = StyleSheet.create({
   },
   itemPriceTotal: {
     fontSize: 15,
-    fontWeight: '900',
+    fontWeight: '800',
     color: Palette.primaryRed,
     textAlign: 'right',
+    fontVariant: FontFamilies.tabularVariant,
   },
   itemPriceUnit: {
     fontSize: 11,
-    color: Palette.textMuted,
+    color: Palette.textSecondary,
     marginTop: 1,
     textAlign: 'right',
+    fontVariant: FontFamilies.tabularVariant,
   },
   itemErrorBadge: {
-    backgroundColor: Palette.statusDangerBg,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: Palette.primaryRedSoft,
     paddingHorizontal: 8,
-    paddingVertical: 3,
+    paddingVertical: 4,
     borderRadius: Radius.xs,
+    borderWidth: 1,
+    borderColor: Palette.borderBrandRed,
     marginTop: 4,
   },
   itemErrorText: {
+    flex: 1,
     fontSize: 11,
     color: Palette.statusDanger,
     fontWeight: '700',
   },
   halfAndHalfTagContainer: {
-    backgroundColor: '#FFF8EC',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: Palette.amberSoft,
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: Radius.xs,
@@ -1050,8 +1209,9 @@ const styles = StyleSheet.create({
   },
   halfAndHalfTagText: {
     fontSize: 11,
-    color: Palette.brandCharcoal,
+    color: Palette.chocolateBrown,
     fontWeight: '700',
+    flexShrink: 1,
   },
   customizationTag: {
     fontSize: 11,
@@ -1059,11 +1219,17 @@ const styles = StyleSheet.create({
     marginTop: 3,
     lineHeight: 16,
   },
+  instructionsRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 4,
+    marginTop: 4,
+  },
   instructionsText: {
+    flex: 1,
     fontSize: 11,
     fontStyle: 'italic',
-    color: Palette.textMuted,
-    marginTop: 3,
+    color: Palette.textSecondary,
     lineHeight: 16,
   },
   itemActionsRow: {
@@ -1072,16 +1238,16 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     flexWrap: 'wrap',
     marginTop: 10,
-    rowGap: 8,
+    gap: 8,
   },
   stepper: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Palette.surfaceCream,
-    borderRadius: Radius.pill,
+    backgroundColor: Palette.surfaceContainer,
+    borderRadius: Radius.sm,
     borderWidth: 1,
-    borderColor: Palette.borderLight,
-    height: 36,
+    borderColor: Palette.hairlineWarm,
+    minHeight: 36,
   },
   stepperBtn: {
     width: 36,
@@ -1089,30 +1255,28 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  stepperBtnText: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: Palette.brandCharcoal,
-    lineHeight: 18,
-  },
   stepperQty: {
     paddingHorizontal: 10,
-    fontSize: 14,
-    fontWeight: '900',
-    color: Palette.brandCharcoal,
+    fontSize: 13,
+    fontWeight: '800',
+    color: Palette.chocolateBrown,
+    fontVariant: FontFamilies.tabularVariant,
   },
   itemActionButtons: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexWrap: 'wrap',
     gap: 8,
   },
   editBtn: {
-    backgroundColor: Palette.surfaceCream,
-    paddingHorizontal: 12,
+    flexDirection: 'row',
+    gap: 4,
+    backgroundColor: Palette.surfaceContainer,
+    paddingHorizontal: 10,
     paddingVertical: 7,
-    borderRadius: Radius.button,
+    borderRadius: Radius.sm,
     borderWidth: 1,
-    borderColor: Palette.borderLight,
+    borderColor: Palette.hairlineWarm,
     minHeight: 36,
     justifyContent: 'center',
     alignItems: 'center',
@@ -1120,20 +1284,24 @@ const styles = StyleSheet.create({
   editBtnText: {
     fontSize: 11,
     fontWeight: '700',
-    color: Palette.brandCharcoal,
+    color: Palette.chocolateBrown,
   },
   deleteBtn: {
-    backgroundColor: Palette.statusDangerBg,
-    paddingHorizontal: 12,
+    flexDirection: 'row',
+    gap: 4,
+    backgroundColor: Palette.primaryRedSoft,
+    paddingHorizontal: 10,
     paddingVertical: 7,
-    borderRadius: Radius.button,
+    borderRadius: Radius.sm,
+    borderWidth: 1,
+    borderColor: Palette.borderBrandRed,
     minHeight: 36,
     justifyContent: 'center',
     alignItems: 'center',
   },
   deleteBtnText: {
     fontSize: 11,
-    fontWeight: '800',
+    fontWeight: '700',
     color: Palette.statusDanger,
   },
 
@@ -1146,72 +1314,104 @@ const styles = StyleSheet.create({
   segmentBtn: {
     flex: 1,
     paddingVertical: 10,
-    paddingHorizontal: 8,
-    minHeight: 48,
-    borderRadius: Radius.button,
-    backgroundColor: Palette.surfaceCream,
+    paddingHorizontal: 10,
+    minHeight: 54,
+    borderRadius: Radius.md,
+    backgroundColor: Palette.cardWhite,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: Palette.borderLight,
+    borderColor: Palette.hairlineWarm,
   },
   segmentBtnActive: {
-    backgroundColor: Palette.primaryRed,
-    borderColor: Palette.primaryRed,
+    backgroundColor: Palette.chocolateBrown,
+    borderColor: Palette.chocolateBrown,
     ...Shadows.subtle,
+  },
+  segmentTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
   },
   segmentText: {
     fontSize: 12,
     fontWeight: '700',
-    color: Palette.brandCharcoal,
+    color: Palette.chocolateBrown,
+    textAlign: 'center',
   },
   segmentTextActive: {
-    color: '#ffffff',
-    fontWeight: '800',
+    color: Palette.warmCream,
+    fontWeight: '700',
   },
   segmentBadge: {
-    fontSize: 10,
-    color: Palette.textMuted,
+    fontSize: 11,
+    color: Palette.textSecondary,
     fontWeight: '700',
-    marginTop: 2,
+    marginTop: 3,
+    fontVariant: FontFamilies.tabularVariant,
   },
   segmentBadgeActive: {
-    color: '#FFE2DE',
+    color: Palette.goldenOrange,
     fontWeight: '800',
   },
   deliveryDetailsSection: {
-    marginTop: 6,
+    marginTop: 4,
   },
   fieldLabel: {
     fontSize: 12,
-    fontWeight: '800',
-    color: Palette.brandCharcoal,
+    fontWeight: '700',
+    color: Palette.chocolateBrown,
     marginBottom: 6,
   },
   landmarkSelectorBtn: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    backgroundColor: Palette.surfaceCream,
+    backgroundColor: Palette.surfaceContainer,
     padding: Spacing.md,
-    minHeight: 48,
+    minHeight: 52,
     borderRadius: Radius.md,
     borderWidth: 1,
-    borderColor: Palette.borderLight,
+    borderColor: Palette.hairlineWarm,
+    gap: 8,
+  },
+  landmarkLeftGroup: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  landmarkIconBadge: {
+    width: 30,
+    height: 30,
+    borderRadius: Radius.smTight,
+    backgroundColor: Palette.primaryRedSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
   },
   inputWarningBorder: {
     borderColor: Palette.goldenOrange,
     borderWidth: 1.5,
   },
+  fieldErrorRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginTop: 5,
+    marginBottom: 2,
+  },
   fieldErrorHint: {
+    flex: 1,
     fontSize: 11,
     color: Palette.statusDanger,
     fontWeight: '600',
-    marginTop: 4,
-    marginBottom: 4,
   },
   landmarkBtnTextContainer: {
     flex: 1,
+    minWidth: 0,
   },
   selectedLandmarkName: {
     fontSize: 13,
@@ -1223,21 +1423,27 @@ const styles = StyleSheet.create({
     color: Palette.primaryRed,
     fontWeight: '700',
     marginTop: 2,
+    fontVariant: FontFamilies.tabularVariant,
   },
   changeTag: {
     fontSize: 12,
-    fontWeight: '800',
+    fontWeight: '700',
     color: Palette.primaryRed,
+    textDecorationLine: 'underline',
+    flexShrink: 0,
   },
   savedAddressesTriggerBtn: {
-    marginTop: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 10,
     paddingVertical: 8,
     paddingHorizontal: 12,
     minHeight: 44,
     backgroundColor: Palette.cardWhite,
     borderRadius: Radius.sm,
     borderWidth: 1,
-    borderColor: Palette.borderLight,
+    borderColor: Palette.hairlineWarm,
     alignSelf: 'flex-start',
     justifyContent: 'center',
   },
@@ -1254,25 +1460,25 @@ const styles = StyleSheet.create({
     color: Palette.brandCharcoal,
     fontSize: 13,
     borderWidth: 1,
-    borderColor: Palette.borderLight,
+    borderColor: Palette.hairlineWarm,
   },
   pickupNotice: {
-    backgroundColor: Palette.surfaceCream,
+    backgroundColor: Palette.amberSoft,
     padding: Spacing.md,
     borderRadius: Radius.md,
     borderWidth: 1,
-    borderColor: Palette.borderLight,
+    borderColor: Palette.hairlineWarm,
   },
   pickupNoticeTitle: {
     fontSize: 13,
     fontWeight: '800',
-    color: Palette.brandCharcoal,
-    marginBottom: 4,
+    color: Palette.chocolateBrown,
   },
   pickupNoticeBody: {
     fontSize: 12,
     color: Palette.textSecondary,
     lineHeight: 18,
+    marginTop: 4,
   },
   pickupBadgeRow: {
     flexDirection: 'row',
@@ -1281,16 +1487,16 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
   },
   pickupPill: {
-    backgroundColor: '#EBF7EE',
+    backgroundColor: Palette.cardWarmIvory,
     paddingHorizontal: 10,
     paddingVertical: 4,
-    borderRadius: Radius.pill,
+    borderRadius: Radius.smTight,
     borderWidth: 1,
-    borderColor: 'rgba(40, 122, 75, 0.25)',
+    borderColor: Palette.hairlineWarm,
   },
   pickupPillText: {
     fontSize: 11,
-    fontWeight: '800',
+    fontWeight: '700',
     color: Palette.statusSuccess,
   },
 
@@ -1299,6 +1505,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 8,
     marginBottom: Spacing.sm,
   },
   summaryLabel: {
@@ -1309,48 +1517,54 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
     color: Palette.brandCharcoal,
+    fontVariant: FontFamilies.tabularVariant,
   },
   summaryFreeValue: {
     color: Palette.statusSuccess,
     fontWeight: '800',
+    fontVariant: FontFamilies.tabularVariant,
   },
   summaryDiscountValue: {
     fontSize: 13,
     fontWeight: '800',
     color: Palette.statusSuccess,
+    fontVariant: FontFamilies.tabularVariant,
   },
   summaryRowTotal: {
     borderTopWidth: 1,
-    borderTopColor: Palette.borderLight,
+    borderTopColor: Palette.hairlineWarm,
     paddingTop: Spacing.md,
     marginTop: Spacing.xs,
   },
   summaryTotalLabel: {
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '800',
-    color: Palette.brandCharcoal,
+    color: Palette.chocolateBrown,
   },
   summaryTotalValue: {
-    fontSize: 22,
-    fontWeight: '900',
+    fontSize: 20,
+    fontWeight: '800',
     color: Palette.primaryRed,
+    fontVariant: FontFamilies.tabularVariant,
   },
   provisionalDisclaimer: {
-    backgroundColor: Palette.surfaceCream,
+    backgroundColor: Palette.amberSoft,
     padding: Spacing.md,
     borderRadius: Radius.md,
+    borderWidth: 1,
+    borderColor: Palette.hairlineWarm,
     marginTop: Spacing.md,
   },
   disclaimerTitle: {
     fontSize: 11,
     fontWeight: '800',
-    color: Palette.brandCharcoal,
-    marginBottom: 2,
+    color: Palette.tertiaryText,
   },
   disclaimerText: {
     fontSize: 11,
     color: Palette.textSecondary,
     lineHeight: 16,
+    marginTop: 4,
   },
   readyCard: {
     backgroundColor: Palette.statusSuccessBg,
@@ -1364,14 +1578,14 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '800',
     color: Palette.statusSuccess,
-    marginBottom: 2,
   },
   readyText: {
     fontSize: 11,
     color: Palette.statusSuccess,
+    marginTop: 3,
   },
   blockerCard: {
-    backgroundColor: Palette.statusDangerBg,
+    backgroundColor: Palette.primaryRedSoft,
     padding: Spacing.md,
     borderRadius: Radius.md,
     borderWidth: 1,
@@ -1382,10 +1596,10 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '800',
     color: Palette.statusDanger,
-    marginBottom: 4,
   },
   blockersList: {
     gap: 3,
+    marginTop: 4,
   },
   blockerItem: {
     fontSize: 11,
@@ -1395,15 +1609,15 @@ const styles = StyleSheet.create({
 
   // PERSISTENT CHECKOUT ACTION FOOTER
   persistentFooter: {
-    backgroundColor: Palette.cardWhite,
+    backgroundColor: Palette.cardWarmIvory,
     paddingHorizontal: Spacing.lg,
     paddingTop: Spacing.md,
     borderTopWidth: 1,
-    borderTopColor: Palette.borderLight,
+    borderTopColor: Palette.hairlineWarm,
     ...Shadows.elevated,
   },
   footerBlockerCard: {
-    backgroundColor: '#FFF4EE',
+    backgroundColor: Palette.primaryRedSoft,
     borderWidth: 1,
     borderColor: Palette.borderBrandRed,
     borderRadius: Radius.md,
@@ -1416,13 +1630,10 @@ const styles = StyleSheet.create({
     gap: 6,
     marginBottom: 4,
   },
-  footerBlockerIcon: {
-    fontSize: 13,
-  },
   footerBlockerTitle: {
     fontSize: 12,
     fontWeight: '800',
-    color: Palette.brandCharcoal,
+    color: Palette.onRedSoft,
   },
   footerBlockerList: {
     gap: 2,
@@ -1430,31 +1641,42 @@ const styles = StyleSheet.create({
   },
   footerBlockerItem: {
     fontSize: 11,
-    color: Palette.brandCharcoal,
+    color: Palette.onRedSoft,
     fontWeight: '600',
   },
   checkoutBtn: {
     backgroundColor: Palette.primaryRed,
     paddingVertical: 14,
+    paddingHorizontal: 16,
     borderRadius: Radius.md,
     minHeight: 52,
     alignItems: 'center',
     justifyContent: 'center',
-    ...Shadows.elevated,
+    ...Shadows.subtle,
   },
   checkoutBtnDisabled: {
-    backgroundColor: Palette.borderMedium,
+    backgroundColor: Palette.surfaceContainerHigh,
+    borderWidth: 1,
+    borderColor: Palette.hairlineWarm,
     elevation: 0,
     shadowOpacity: 0,
   },
+  checkoutBtnContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
   checkoutBtnText: {
     color: '#FFFFFF',
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: '800',
-    letterSpacing: 0.3,
+    letterSpacing: 0.2,
+    textAlign: 'center',
+    fontVariant: FontFamilies.tabularVariant,
   },
   checkoutBtnTextDisabled: {
-    color: Palette.brandCharcoal,
-    opacity: 0.7,
+    color: Palette.textSecondary,
   },
 });

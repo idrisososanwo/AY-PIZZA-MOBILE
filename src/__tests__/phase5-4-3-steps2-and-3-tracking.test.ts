@@ -244,26 +244,27 @@ describe('Phase 5.4.3 / Step 3: Premium Customer Order Tracking Experience', () 
 
   describe('5. Mobile Ergonomics & Redmi 13C (~360dp) Accessibility', () => {
     it('guarantees touch targets meet or exceed 44dp', () => {
-      expect(modalSource).toContain('supportCallBtn: {\n    backgroundColor: \'#F7F2E7\',\n    borderWidth: 1,\n    borderColor: \'#E8DFD1\',\n    borderRadius: 12,\n    paddingVertical: 12,\n    alignItems: \'center\',\n    minHeight: 44,');
-      expect(modalSource).toContain('supportWhatsAppBtn: {\n    backgroundColor: \'#DCFCE7\',\n    borderWidth: 1,\n    borderColor: \'#86EFAC\',\n    borderRadius: 12,\n    paddingVertical: 12,\n    alignItems: \'center\',\n    minHeight: 44,');
-      expect(modalSource).toContain('shareOrderBtn: {\n    backgroundColor: \'#FFFFFF\',\n    borderWidth: 1,\n    borderColor: \'#E8DFD1\',\n    borderRadius: 12,\n    paddingVertical: 12,\n    alignItems: \'center\',\n    minHeight: 44,');
-      expect(modalSource).toContain('headerActionBtn: {\n    width: 38,\n    height: 38,\n    borderRadius: 19,');
+      expect(modalSource).toMatch(/supportCallBtn:\s*\{[\s\S]*?minHeight:\s*44/);
+      expect(modalSource).toMatch(/supportWhatsAppBtn:\s*\{[\s\S]*?minHeight:\s*44/);
+      expect(modalSource).toMatch(/shareOrderBtn:\s*\{[\s\S]*?minHeight:\s*44/);
+      expect(modalSource).toMatch(/headerActionBtn:\s*\{\s*width:\s*44,\s*height:\s*44/);
     });
 
-    it('enforces pure white cards for text legibility on warm cream canvas', () => {
-      expect(modalSource).toContain("card: {\n    backgroundColor: '#FFFFFF'");
-      expect(modalSource).toContain("supportCard: {\n    backgroundColor: '#FFFFFF'");
-      expect(modalSource).toContain("heroCard: {\n    backgroundColor: '#FFFFFF'");
+    it('uses Stitch warm ivory surface cards on warm cream canvas for text legibility', () => {
+      expect(modalSource).toMatch(/container:\s*\{[\s\S]*?backgroundColor:\s*Palette\.canvasCream/);
+      expect(modalSource).toMatch(/card:\s*\{[\s\S]*?backgroundColor:\s*Palette\.cardWarmIvory/);
+      expect(modalSource).toMatch(/supportCard:\s*\{[\s\S]*?backgroundColor:\s*Palette\.cardWarmIvory/);
+      expect(modalSource).toMatch(/heroCard:\s*\{[\s\S]*?backgroundColor:\s*Palette\.cardWarmIvory/);
     });
 
-    it('uses verified high-contrast colors on white surfaces', () => {
-      // Primary charcoal for titles and labels
-      expect(modalSource).toContain("cardHeaderTitle: {\n    fontSize: 14,\n    fontWeight: '800',\n    color: '#1F1F1F'");
+    it('uses verified high-contrast Stitch Palette colors on warm ivory cards', () => {
+      // Dark chocolate brown for titles and primary values
+      expect(modalSource).toMatch(/cardHeaderTitle:\s*\{[\s\S]*?color:\s*Palette\.chocolateBrown/);
       // Secondary muted body text
-      expect(modalSource).toContain("summaryLabel: {\n    fontSize: 12,\n    color: '#6B5E59'");
+      expect(modalSource).toMatch(/summaryLabel:\s*\{[\s\S]*?color:\s*Palette\.textSecondary/);
       // High-contrast brand red for item and total prices
-      expect(modalSource).toContain("totalVal: {\n    color: '#B91C1C'");
-      expect(modalSource).toContain("itemPrice: {\n    color: '#B91C1C'");
+      expect(modalSource).toMatch(/totalVal:\s*\{\s*color:\s*Palette\.primaryRed/);
+      expect(modalSource).toMatch(/itemPrice:\s*\{\s*color:\s*Palette\.primaryRed/);
     });
   });
 });

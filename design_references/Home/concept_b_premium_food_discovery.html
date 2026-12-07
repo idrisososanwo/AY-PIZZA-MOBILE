@@ -1,0 +1,386 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AY Pizza — Concept B: Premium Food Discovery</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'ay-red': '#B91C1C',
+        'ay-chocolate': '#3E2723',
+        'ay-cream': '#FFF7E6',
+        'ay-gold': '#F59E0B',
+        'ay-charcoal': '#1F1F1F',
+        'primary': '#3E2723',
+        'on-primary': '#FFF7E6',
+        'primary-container': '#F8F0DF',
+        'on-primary-container': '#2B1613',
+        'secondary': '#B91C1C',
+        'on-secondary': '#FFFFFF',
+        'secondary-container': '#FFEDEA',
+        'on-secondary-container': '#410002',
+        'tertiary': '#855300',
+        'on-tertiary': '#FFFFFF',
+        'tertiary-container': '#FFEEDE',
+        'on-tertiary-container': '#2A1700',
+        'surface': '#FFF7E6',
+        'on-surface': '#1F1F1F',
+        'surface-variant': '#F8F0DF',
+        'on-surface-variant': '#504442',
+        'surface-container-low': '#FFFBF2',
+        'surface-container': '#F8F0DF',
+        'surface-container-high': '#E9E2D1',
+        'outline': '#827472',
+        'outline-variant': '#D3C3C0',
+        'error': '#BA1A1A',
+        'on-error': '#FFFFFF',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '10px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        '2xl': '24px',
+        '3xl': '32px',
+      },
+      fontFamily: {
+        'display': ['"Playfair Display"', 'sans-serif'],
+        'headline': ['"Playfair Display"', 'sans-serif'],
+        'title': ['"Poppins"', 'sans-serif'],
+        'body': ['"Poppins"', 'sans-serif'],
+        'label': ['"Poppins"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['40px', { lineHeight: '46px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['30px', { lineHeight: '34px', letterSpacing: '-0.4px', fontWeight: '700' }],
+        'headline-lg': ['34px', { lineHeight: '40px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'headline-lg-mobile': ['24px', { lineHeight: '30px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-sm': ['13px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'body-lg': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['13px', { lineHeight: '19px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['11px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-md': ['11px', { lineHeight: '15px', letterSpacing: '0.3px', fontWeight: '500' }],
+        'label-sm': ['10px', { lineHeight: '14px', letterSpacing: '0.6px', fontWeight: '600' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['11px', { lineHeight: '15px', letterSpacing: '0.2px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'tap': '120ms',
+        'surface-enter': '240ms',
+      },
+      transitionDelay: {
+        'tap': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'tap': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;0,700;1,600&amp;family=Poppins:wght@400;500;600;700&amp;family=Spline+Sans+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased">
+  <div class="min-h-[884px] max-w-[390px] mx-auto bg-surface flex flex-col pb-[76px]" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Compact Discovery Header -->
+    <header class="sticky top-0 z-30 bg-surface-container-low border-b border-outline-variant px-lg py-md flex flex-col gap-sm">
+      <div class="flex items-center justify-between gap-sm">
+        <div class="flex flex-col">
+          <div class="flex items-center gap-xs">
+            <span data-design-text-token="headline-md" class="font-headline text-headline-md text-primary leading-none">AY PIZZA</span>
+            <span class="w-1.5 h-1.5 rounded-full bg-secondary"></span>
+          </div>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider">Artisan Pizzas &amp; Soft-Serve</span>
+        </div>
+
+        <div class="flex items-center gap-sm">
+          <!-- Compact Delivery / Pickup Switch -->
+          <div role="tablist" aria-label="Order type" class="inline-grid grid-cols-2 p-xs rounded bg-surface-container border border-outline-variant">
+            <button role="tab" type="button" aria-selected="true" data-mode="delivery" class="mode-tab-b px-sm py-xs rounded-sm bg-primary text-on-primary transition-colors duration-tap ease-tap">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm">Deliver</span>
+            </button>
+            <button role="tab" type="button" aria-selected="false" data-mode="pickup" class="mode-tab-b px-sm py-xs rounded-sm text-on-surface-variant transition-colors duration-tap ease-tap">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm">Pickup</span>
+            </button>
+          </div>
+
+          <button type="button" aria-label="Cart with 3 items" data-component-id="button-icon-header" data-component-type="button" data-component-variant="icon" class="relative inline-flex items-center justify-center w-9 h-9 rounded bg-surface-container border border-outline-variant text-primary hover:bg-primary hover:text-on-primary transition-colors duration-tap ease-tap">
+            <span class="material-symbols-outlined text-[19px]" aria-hidden="true">shopping_bag</span>
+            <span id="cart-count-b" data-design-text-token="mono-sm" class="font-mono text-mono-sm absolute -top-1 -right-1 min-w-4 h-4 px-xs rounded-full bg-secondary text-on-secondary flex items-center justify-center tabular-nums">3</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Delivery Address Bar -->
+      <button type="button" class="flex items-center justify-between gap-sm px-md py-xs rounded bg-surface border border-outline-variant text-left">
+        <span class="flex items-center gap-xs min-w-0">
+          <span class="material-symbols-outlined text-[16px] text-secondary shrink-0" aria-hidden="true">near_me</span>
+          <span id="address-text-b" data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface truncate">14 Admiralty Way, Lekki Phase 1 • 25–35 min</span>
+        </span>
+        <span data-design-text-token="label-sm" class="font-label text-label-sm text-secondary shrink-0">Change</span>
+      </button>
+    </header>
+
+    <!-- Main Discovery Feed -->
+    <main class="flex flex-col gap-2xl px-lg pt-lg">
+
+      <!-- Promotional Hero Card -->
+      <section aria-label="Promotional offer" class="rounded-lg bg-primary text-on-primary overflow-hidden border border-primary">
+        <div class="grid grid-cols-12 items-stretch">
+          <div class="col-span-7 p-lg flex flex-col justify-between gap-sm">
+            <div class="flex flex-col gap-xs">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-ay-gold uppercase tracking-wider">Lagos Midday Combo</span>
+              <h1 data-design-text-token="headline-lg-mobile" class="font-headline text-headline-lg-mobile text-on-primary text-balance">
+                Any Artisan Pie + Soft-Serve
+              </h1>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-primary opacity-85">
+                Save ₦2,500 on lunch orders before 4 PM.
+              </p>
+            </div>
+            <div class="pt-xs">
+              <button type="button" onclick="addToBagB()" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" class="inline-flex items-center gap-xs px-md py-xs rounded bg-secondary text-on-secondary hover:bg-surface hover:text-primary transition-colors duration-tap ease-tap">
+                <span data-design-text-token="label-md" class="font-label text-label-md">Order Combo</span>
+                <span class="material-symbols-outlined text-[15px]" aria-hidden="true">arrow_forward</span>
+              </button>
+            </div>
+          </div>
+          <div class="col-span-5">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrCD0dzbMFegzG4RJz3iKv3p1YhubMChP5x3v1CUMb0Y_9hlCqZHPSt2ylOPexpP24Xya49pD_FfZNmaNFSCZp4y7uuUBrh4ye-xfDF7MeB8Hja6rIDgY1vp-I7GNirY0Qw5_Wdn-Dv8dzZSQ3SGWOX0yxT7BpYSa5lUhhRmkpQ0tji2SedHgMCc55frmDp2fdNxu-eF8lkypb6mNd7vlzZjeGsyjhj7g7uW0jpne5rfbnUGNmltg-keqmHx9Q" alt="Fresh wood-fired pizza combo" class="w-full h-full object-cover">
+          </div>
+        </div>
+      </section>
+
+      <!-- Visual Category Discovery Grid -->
+      <section aria-label="Food categories" class="flex flex-col gap-md">
+        <div class="flex items-baseline justify-between">
+          <h2 data-design-text-token="title-lg" class="font-title text-title-lg text-primary">Explore by Craving</h2>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant">All Fresh</span>
+        </div>
+        <div class="grid grid-cols-4 gap-sm">
+          <button type="button" class="cat-tile-b flex flex-col items-center gap-xs p-sm rounded-md bg-surface-container-low border border-secondary text-primary">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrCD0dzbMFegzG4RJz3iKv3p1YhubMChP5x3v1CUMb0Y_9hlCqZHPSt2ylOPexpP24Xya49pD_FfZNmaNFSCZp4y7uuUBrh4ye-xfDF7MeB8Hja6rIDgY1vp-I7GNirY0Qw5_Wdn-Dv8dzZSQ3SGWOX0yxT7BpYSa5lUhhRmkpQ0tji2SedHgMCc55frmDp2fdNxu-eF8lkypb6mNd7vlzZjeGsyjhj7g7uW0jpne5rfbnUGNmltg-keqmHx9Q" alt class="w-12 h-12 rounded object-cover">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-center">Classics</span>
+          </button>
+          <button type="button" class="cat-tile-b flex flex-col items-center gap-xs p-sm rounded-md bg-surface-container-low border border-outline-variant text-on-surface hover:border-primary">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrBwG_JRbE8vsCJu3Hfn4eve2tkdf9NAjUDDjPRJD4y-jG5E0N1YzITiwydAyC9Ad1lrjsBXfmOxrF1Bd-RPZWQGS2qQq9jMW9_vTn7F5ltpHuAcIMhJa0mtcH-5TXPzM7mIvM4VbxdG1FKgFq9RfBof9eooEi8Ca5BKQasfyb8HhLPUJylnD7JvfmFf_dxuXRGq8Y8wjapq50RH0iARo2cbFFX--wwa20CD5qhl-RQvB60PtXvgEISJBX2KxNbC" alt class="w-12 h-12 rounded object-cover">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-center">Suya</span>
+          </button>
+          <button type="button" class="cat-tile-b flex flex-col items-center gap-xs p-sm rounded-md bg-surface-container-low border border-outline-variant text-on-surface hover:border-primary">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrAfY8QrrfW9Ng7IT24rQoNUHJe4GR4dkUm6o9sFFbZvoql5nm-D1J9ODRBHvXiYe78opaNdUqBcRaVW_EHDNfXtO67WVEpYtt3JptvDNiz1a34yKI37X4V9f5aYRn3LNGvIzdmfCFrjjbnP2Ckm3NBMp6oRIQrpnBQjo35mu-NSeexyaJ2LaUsHHXHtyiRrOTiQVLsZUNaQVT5ZNYGxs-QyibNpz4NQhCIcOvUDESsfOlgIeSKWW_UyBg" alt class="w-12 h-12 rounded object-cover">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-center">Soft-Serve</span>
+          </button>
+          <button type="button" class="cat-tile-b flex flex-col items-center gap-xs p-sm rounded-md bg-surface-container-low border border-outline-variant text-on-surface hover:border-primary">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrD8LpRMOpAPT63Jez1u0Fa4zaSIxkVE53m3K_D0LgJIYyFOXypVPdTjQx6LFBa5MLBS8Qqtq14R40zWXwC5LJYQoSwnjCQ2ynyILHdJW9zNtiTMmAKebdx23wkoHrykdBm9lKS3Ws69D2qAzRP-ciPtRsBy9BPhf30IbKVPNDa1tRHEYJN2ZulyVxDkxYNujPiElPPtWgZstQQ0_ZZwV96UiyIvhrAEzJTOA1afdl3-UNl81R7zZ1DnTU8m1w" alt class="w-12 h-12 rounded object-cover">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-center">Sides</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Featured Artisan Pizzas (2-Column Discovery Grid) -->
+      <section aria-label="Popular artisan pizzas" class="flex flex-col gap-md">
+        <div class="flex items-baseline justify-between">
+          <h2 data-design-text-token="title-lg" class="font-title text-title-lg text-primary">Popular Wood-Fired Pies</h2>
+          <a href="#see-all" data-design-text-token="label-md" class="font-label text-label-md text-secondary">See all</a>
+        </div>
+
+        <div class="grid grid-cols-2 gap-md items-stretch">
+          <!-- Card 1 -->
+          <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="h-full rounded-md bg-surface-container-low border border-outline-variant overflow-hidden flex flex-col justify-between">
+            <div>
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrBwG_JRbE8vsCJu3Hfn4eve2tkdf9NAjUDDjPRJD4y-jG5E0N1YzITiwydAyC9Ad1lrjsBXfmOxrF1Bd-RPZWQGS2qQq9jMW9_vTn7F5ltpHuAcIMhJa0mtcH-5TXPzM7mIvM4VbxdG1FKgFq9RfBof9eooEi8Ca5BKQasfyb8HhLPUJylnD7JvfmFf_dxuXRGq8Y8wjapq50RH0iARo2cbFFX--wwa20CD5qhl-RQvB60PtXvgEISJBX2KxNbC" alt="Lagos Suya Special" class="w-full aspect-[4/3] object-cover">
+              <div class="p-sm flex flex-col gap-xs">
+                <h3 data-design-text-token="title-sm" class="font-title text-title-sm text-primary">Lagos Suya Special</h3>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Spiced beef suya, red onion</p>
+              </div>
+            </div>
+            <footer class="px-sm pb-sm pt-xs flex items-center justify-between gap-xs">
+              <span data-design-text-token="mono-md" class="font-mono text-mono-md text-primary tabular-nums">₦15,800</span>
+              <button type="button" aria-label="Add Lagos Suya Special" onclick="addToBagB()" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" class="w-8 h-8 rounded bg-secondary text-on-secondary inline-flex items-center justify-center hover:bg-primary transition-colors duration-tap ease-tap">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>
+              </button>
+            </footer>
+          </article>
+
+          <!-- Card 2 -->
+          <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="h-full rounded-md bg-surface-container-low border border-outline-variant overflow-hidden flex flex-col justify-between">
+            <div>
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrCr8mroB8rHwh9XoPy7RBiXJccRjZVBuoz8mY_xDYq6dHCO-C29lHR8EmyxZBl-PIS-Eg9IDvhoRxeFweyQ5tu809xsHbgZSD5rSbroszgvBgGMS8LsmuDjMhzkZ0YVAGHsr0NAnkMHyvPNNnaxeE1N5LVTU94X5uXYmegcpbaUFBwSztHsPKOWF_fQoZE3w9ZnmvtEMIKWcTZPvy_cIj_PGCnt_nUu0VjoGyraDsbqw0OfOZ1BdFn2wHH2kv_-y0Y7" alt="Hot Honey Diavola" class="w-full aspect-[4/3] object-cover">
+              <div class="p-sm flex flex-col gap-xs">
+                <h3 data-design-text-token="title-sm" class="font-title text-title-sm text-primary">Hot Honey Diavola</h3>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Spicy salami, chili honey</p>
+              </div>
+            </div>
+            <footer class="px-sm pb-sm pt-xs flex items-center justify-between gap-xs">
+              <span data-design-text-token="mono-md" class="font-mono text-mono-md text-primary tabular-nums">₦14,900</span>
+              <button type="button" aria-label="Add Hot Honey Diavola" onclick="addToBagB()" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" class="w-8 h-8 rounded bg-secondary text-on-secondary inline-flex items-center justify-center hover:bg-primary transition-colors duration-tap ease-tap">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>
+              </button>
+            </footer>
+          </article>
+
+          <!-- Card 3 -->
+          <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="h-full rounded-md bg-surface-container-low border border-outline-variant overflow-hidden flex flex-col justify-between">
+            <div>
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrDQ0QbiQb2u_28HKA-UjkoGLSNDNsTUFbtW5y9vdQ371dbXoa5ZGt6mUxqYQfssbNknrlCwwgUeBBW0U-UtfpnJQyq3B0OsvzhkPX0tCGUt98hmi28TXtZ1MHwGIq0Y4Y8S_AWbS01GLd6oXDG711wnWccSwWzBAmJyyxsXkuHm4ZuU_vUWuWmUoNFvbYBta6AIRyy3iGgxQ2zVnakPgXhvIOlItP7twYR7dfxmCmEQirARFyGHc2qX3f9ALuvL4Q" alt="Truffle Cremini" class="w-full aspect-[4/3] object-cover">
+              <div class="p-sm flex flex-col gap-xs">
+                <h3 data-design-text-token="title-sm" class="font-title text-title-sm text-primary">Truffle Cremini</h3>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Wild mushroom, fior di latte</p>
+              </div>
+            </div>
+            <footer class="px-sm pb-sm pt-xs flex items-center justify-between gap-xs">
+              <span data-design-text-token="mono-md" class="font-mono text-mono-md text-primary tabular-nums">₦16,200</span>
+              <button type="button" aria-label="Add Truffle Cremini" onclick="addToBagB()" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" class="w-8 h-8 rounded bg-secondary text-on-secondary inline-flex items-center justify-center hover:bg-primary transition-colors duration-tap ease-tap">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>
+              </button>
+            </footer>
+          </article>
+
+          <!-- Card 4 -->
+          <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="h-full rounded-md bg-surface-container-low border border-outline-variant overflow-hidden flex flex-col justify-between">
+            <div>
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrD8LpRMOpAPT63Jez1u0Fa4zaSIxkVE53m3K_D0LgJIYyFOXypVPdTjQx6LFBa5MLBS8Qqtq14R40zWXwC5LJYQoSwnjCQ2ynyILHdJW9zNtiTMmAKebdx23wkoHrykdBm9lKS3Ws69D2qAzRP-ciPtRsBy9BPhf30IbKVPNDa1tRHEYJN2ZulyVxDkxYNujPiElPPtWgZstQQ0_ZZwV96UiyIvhrAEzJTOA1afdl3-UNl81R7zZ1DnTU8m1w" alt="Rosemary Garlic Knots" class="w-full aspect-[4/3] object-cover">
+              <div class="p-sm flex flex-col gap-xs">
+                <h3 data-design-text-token="title-sm" class="font-title text-title-sm text-primary">Garlic Knots (6pc)</h3>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Herb butter, sea salt</p>
+              </div>
+            </div>
+            <footer class="px-sm pb-sm pt-xs flex items-center justify-between gap-xs">
+              <span data-design-text-token="mono-md" class="font-mono text-mono-md text-primary tabular-nums">₦5,200</span>
+              <button type="button" aria-label="Add Garlic Knots" onclick="addToBagB()" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" class="w-8 h-8 rounded bg-secondary text-on-secondary inline-flex items-center justify-center hover:bg-primary transition-colors duration-tap ease-tap">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>
+              </button>
+            </footer>
+          </article>
+        </div>
+      </section>
+
+      <!-- Dedicated Soft-Serve Promotional Section -->
+      <section aria-label="Fresh soft-serve bar" class="flex flex-col gap-md">
+        <div class="flex items-center justify-between">
+          <div>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-tertiary uppercase tracking-wider">Dessert Counter</span>
+            <h2 data-design-text-token="title-lg" class="font-title text-title-lg text-primary">Fresh Soft-Serve Swirls</h2>
+          </div>
+          <a href="#softserve" data-design-text-token="label-md" class="font-label text-label-md text-secondary">View Bar</a>
+        </div>
+
+        <div class="grid grid-cols-2 gap-md items-stretch">
+          <article class="h-full rounded-md bg-tertiary-container border border-outline-variant overflow-hidden flex flex-col justify-between">
+            <div>
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrAfY8QrrfW9Ng7IT24rQoNUHJe4GR4dkUm6o9sFFbZvoql5nm-D1J9ODRBHvXiYe78opaNdUqBcRaVW_EHDNfXtO67WVEpYtt3JptvDNiz1a34yKI37X4V9f5aYRn3LNGvIzdmfCFrjjbnP2Ckm3NBMp6oRIQrpnBQjo35mu-NSeexyaJ2LaUsHHXHtyiRrOTiQVLsZUNaQVT5ZNYGxs-QyibNpz4NQhCIcOvUDESsfOlgIeSKWW_UyBg" alt="Cacao &amp; Vanilla Swirl Cup" class="w-full aspect-[4/3] object-cover">
+              <div class="p-sm flex flex-col gap-xs">
+                <h3 data-design-text-token="title-sm" class="font-title text-title-sm text-on-tertiary-container">Cacao &amp; Vanilla Cup</h3>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Roasted hazelnut crunch</p>
+              </div>
+            </div>
+            <footer class="px-sm pb-sm pt-xs flex items-center justify-between">
+              <span data-design-text-token="mono-md" class="font-mono text-mono-md text-primary tabular-nums">₦4,500</span>
+              <button type="button" onclick="addToBagB()" class="px-sm py-xs rounded bg-primary text-on-primary">
+                <span data-design-text-token="label-sm" class="font-label text-label-sm">+ Add</span>
+              </button>
+            </footer>
+          </article>
+
+          <article class="h-full rounded-md bg-tertiary-container border border-outline-variant overflow-hidden flex flex-col justify-between">
+            <div>
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrBx78jExV4zTjK00Di0OF4dct3Hf-poVQaCdzO8OUqvwjU82OJ3zsKKo7sGAEv1FrXMCilIZ7f1bk842iNB08FnK_-rMuF4mDO1gK0E_oddnxfA_K4QmUqZP3-oLQ9T01iYPH6uJeZ8Y4NFz6UjZAhqFfWLRd4hOi1vFas0jEifzC0vDElaNc7BjCK7YL5MU2Mp4pOmTx3u2FjvRhBWgbTVKe0-qyTDwjoNx916jO0fToes7yqId49aYV5AUUc8" alt="Berry Compote Waffle Cone" class="w-full aspect-[4/3] object-cover">
+              <div class="p-sm flex flex-col gap-xs">
+                <h3 data-design-text-token="title-sm" class="font-title text-title-sm text-on-tertiary-container">Berry Waffle Cone</h3>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Vanilla bean, berry glaze</p>
+              </div>
+            </div>
+            <footer class="px-sm pb-sm pt-xs flex items-center justify-between">
+              <span data-design-text-token="mono-md" class="font-mono text-mono-md text-primary tabular-nums">₦4,800</span>
+              <button type="button" onclick="addToBagB()" class="px-sm py-xs rounded bg-primary text-on-primary">
+                <span data-design-text-token="label-sm" class="font-label text-label-sm">+ Add</span>
+              </button>
+            </footer>
+          </article>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- Compact Bottom Navigation -->
+    <nav aria-label="Primary navigation" class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[390px] z-40 bg-surface-container-low border-t border-outline-variant px-lg py-sm">
+      <ul class="grid grid-cols-4 items-center">
+        <li>
+          <a href="#home" aria-current="page" class="flex flex-col items-center gap-xs text-secondary">
+            <span class="material-symbols-outlined text-[20px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">explore</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">Discover</span>
+          </a>
+        </li>
+        <li>
+          <a href="#menu" class="flex flex-col items-center gap-xs text-on-surface-variant hover:text-primary">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">restaurant_menu</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">Menu</span>
+          </a>
+        </li>
+        <li>
+          <a href="#orders" class="flex flex-col items-center gap-xs text-on-surface-variant hover:text-primary">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">receipt_long</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">Orders</span>
+          </a>
+        </li>
+        <li>
+          <a href="#account" class="flex flex-col items-center gap-xs text-on-surface-variant hover:text-primary">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">person</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">Account</span>
+          </a>
+        </li>
+      </ul>
+    </nav>
+
+  </div>
+
+  <script>
+    const modeTabsB = document.querySelectorAll('.mode-tab-b');
+    const addressTextB = document.getElementById('address-text-b');
+    modeTabsB.forEach(tab => {
+      tab.addEventListener('click', () => {
+        modeTabsB.forEach(t => {
+          t.setAttribute('aria-selected', 'false');
+          t.classList.remove('bg-primary', 'text-on-primary');
+          t.classList.add('text-on-surface-variant');
+        });
+        tab.setAttribute('aria-selected', 'true');
+        tab.classList.add('bg-primary', 'text-on-primary');
+        tab.classList.remove('text-on-surface-variant');
+        addressTextB.textContent = tab.dataset.mode === 'pickup'
+          ? 'AY Kitchen, Lekki Phase 1 • Ready in 15 min'
+          : '14 Admiralty Way, Lekki Phase 1 • 25–35 min';
+      });
+    });
+
+    function addToBagB() {
+      const el = document.getElementById('cart-count-b');
+      el.textContent = String(parseInt(el.textContent || '0', 10) + 1);
+    }
+  </script>
+
+
+</body></html>

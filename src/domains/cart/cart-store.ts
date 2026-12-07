@@ -12,7 +12,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { DeliveryLandmark, FulfillmentType } from '../../types/delivery';
 import { Product } from '../../types/catalog';
 import { HALF_AND_HALF_OPTION_ID } from '../catalog/catalog-repository';
-import { calculateOrderTotal, calculateHalfAndHalfSurcharge } from '../order/order-calculator';
+import { calculateOrderItem, calculateOrderTotal, calculateHalfAndHalfSurcharge } from '../order/order-calculator';
 import { PROVISIONAL_LANDMARKS, deliveryPricingEngine } from '../delivery/delivery-service';
 import { CartItem, CartState, PriceChangeNotice } from './cart-types';
 
@@ -83,20 +83,243 @@ export class CartStore {
   }
 
   /**
+   * Identifies any customization row representing a Half & Half surcharge/option
+   * across canonical synthetic IDs, legacy UUIDs, and Half & Half option names.
+   */
+  private isHalfCustomizationEntry(c: { optionId?: unknown; optionName?: unknown }): boolean {
+    const id = typeof c.optionId === 'string' ? c.optionId.trim().toLowerCase() : '';
+    const name = typeof c.optionName === 'string' ? c.optionName.trim().toLowerCase() : '';
+    return (
+      id === HALF_AND_HALF_OPTION_ID ||
+      id.includes('half-and-half') ||
+      id.startsWith('half-') ||
+      /^half\s*(?:&|and)\s*half/.test(name)
+    );
+  }
+
+  /**
+   * Recovers a valid secondary Half & Half flavor name from top-level state,
+   * customizer snapshot, or legacy Half & Half option labels when partially missing.
+   */
+  private extractHalfSecondaryFlavor(raw: Partial<CartItem>): string | undefined {
+    if (typeof raw.halfSecondaryFlavor === 'string' && raw.halfSecondaryFlavor.trim().length > 0) {
+      return raw.halfSecondaryFlavor.trim();
+    }
+
+    const snap = raw.customizerSnapshot;
+    if (
+      snap &&
+      typeof snap === 'object' &&
+      snap.isHalfAndHalf !== false &&
+      typeof snap.halfSecondaryFlavor === 'string' &&
+      snap.halfSecondaryFlavor.trim().length > 0
+    ) {
+      return snap.halfSecondaryFlavor.trim();
+    }
+
+    if (Array.isArray(raw.customizations)) {
+      for (const c of raw.customizations) {
+        if (!c || typeof c !== 'object' || !this.isHalfCustomizationEntry(c)) {
+          continue;
+        }
+        const name = typeof c.optionName === 'string' ? c.optionName.trim() : '';
+        const parenMatch = name.match(/^Half\s*(?:&|and)\s*Half\s*\(([^)]+)\)$/i);
+        if (parenMatch && parenMatch[1]?.trim()) {
+          return parenMatch[1].trim();
+        }
+      }
+    }
+
+    return undefined;
+  }
+
+  /**
+   * Sanitizes customization entries and ensures at most one canonical Half & Half
+   * surcharge entry is retained, preventing double-charging if HALF_AND_HALF_OPTION_ID
+   * (55555555-...-05) and synthetic 'half-and-half-surcharge' ever coexist on an item.
+   */
+  private sanitizeCustomizations(
+    customizations: CartItem['customizations'],
+    sizeName?: string | null,
+    halfSecondaryFlavor?: string | null
+  ): CartItem['customizations'] {
+    const validEntries = (Array.isArray(customizations) ? customizations : [])
+      .filter(
+        (c): c is CartItem['customizations'][number] =>
+          Boolean(c) &&
+          typeof c === 'object' &&
+          typeof c.optionId === 'string' &&
+          c.optionId.trim().length > 0
+      )
+      .map((c) => ({
+        optionId: c.optionId.trim(),
+        optionName:
+          typeof c.optionName === 'string' && c.optionName.trim().length > 0
+            ? c.optionName.trim()
+            : 'Extra Option',
+        price: typeof c.price === 'number' && Number.isFinite(c.price) && c.price >= 0 ? c.price : 0,
+      }));
+
+    const nonHalf = validEntries.filter((c) => !this.isHalfCustomizationEntry(c));
+
+    if (halfSecondaryFlavor) {
+      return [
+        ...nonHalf,
+        {
+          optionId: 'half-and-half-surcharge',
+          optionName: `Half & Half (${halfSecondaryFlavor})`,
+          price: calculateHalfAndHalfSurcharge(sizeName),
+        },
+      ];
+    }
+
+    // Preserve at most one explicit half-and-half entry if caller/legacy record used only optionId without halfSecondaryFlavor
+    const firstHalf = validEntries.find((c) => this.isHalfCustomizationEntry(c));
+    if (!firstHalf) {
+      return nonHalf;
+    }
+
+    return [
+      ...nonHalf,
+      {
+        ...firstHalf,
+        price: calculateHalfAndHalfSurcharge(sizeName),
+      },
+    ];
+  }
+
+  /**
+   * Normalizes and sanitizes a CartItem consistently across addItem, updateItem,
+   * and offline AsyncStorage hydration (loadFromStorage), including Half & Half deduplication
+   * and unit/line price consistency.
+   */
+  private normalizeCartItem(raw: Partial<CartItem>, fallbackIndex?: number): CartItem {
+    const productId = raw.productId as string;
+    const productName = raw.productName as string;
+    const rawQty = typeof raw.quantity === 'number' ? raw.quantity : Number(raw.quantity);
+    const quantity = Number.isFinite(rawQty) ? Math.min(99, Math.max(1, Math.floor(rawQty))) : 1;
+
+    const hasNumericBasePrice = typeof raw.basePrice === 'number' && Number.isFinite(raw.basePrice);
+    const basePrice = hasNumericBasePrice ? Math.max(0, raw.basePrice!) : 0;
+    const sizePrice =
+      typeof raw.sizePrice === 'number' && Number.isFinite(raw.sizePrice) ? Math.max(0, raw.sizePrice) : 0;
+
+    const sizeId = typeof raw.sizeId === 'string' && raw.sizeId.trim().length > 0 ? raw.sizeId.trim() : undefined;
+    const sizeName =
+      typeof raw.sizeName === 'string' && raw.sizeName.trim().length > 0 ? raw.sizeName.trim() : undefined;
+
+    const halfSecondaryFlavor = this.extractHalfSecondaryFlavor(raw);
+    const sanitizedCustomizations = this.sanitizeCustomizations(
+      raw.customizations as CartItem['customizations'],
+      sizeName,
+      halfSecondaryFlavor
+    );
+
+    const flavorsList = Array.isArray(raw.flavors)
+      ? raw.flavors.filter((f): f is string => typeof f === 'string' && f.trim().length > 0)
+      : undefined;
+    const flavors = flavorsList && flavorsList.length > 0 ? flavorsList : undefined;
+
+    const specialInstructions =
+      typeof raw.specialInstructions === 'string' && raw.specialInstructions.trim().length > 0
+        ? raw.specialInstructions
+        : undefined;
+
+    const id =
+      typeof raw.id === 'string' && raw.id.trim().length > 0
+        ? raw.id
+        : `legacy_item_${fallbackIndex ?? Date.now()}_${productId}`;
+    const itemHash =
+      typeof raw.itemHash === 'string' && raw.itemHash.trim().length > 0
+        ? raw.itemHash
+        : `${productId}|${sizeId || 'default'}${halfSecondaryFlavor ? `|half:${halfSecondaryFlavor}` : ''}`;
+
+    const customizerSnapshot =
+      raw.customizerSnapshot && typeof raw.customizerSnapshot === 'object'
+        ? {
+            ...raw.customizerSnapshot,
+            selectedOptionIds: Array.isArray(raw.customizerSnapshot.selectedOptionIds)
+              ? raw.customizerSnapshot.selectedOptionIds.filter(
+                  (optId): optId is string => typeof optId === 'string' && optId.trim().length > 0
+                )
+              : [],
+            isHalfAndHalf: Boolean(raw.customizerSnapshot.isHalfAndHalf || halfSecondaryFlavor),
+            halfSecondaryFlavor: halfSecondaryFlavor || raw.customizerSnapshot.halfSecondaryFlavor,
+          }
+        : undefined;
+
+    let unitPrice: number | null = null;
+    if (hasNumericBasePrice && (basePrice > 0 || sizePrice > 0 || sanitizedCustomizations.length > 0)) {
+      try {
+        unitPrice = calculateOrderItem({
+          productId,
+          productName,
+          sizeId,
+          sizeName,
+          sizePrice,
+          quantity,
+          basePrice,
+          customizations: sanitizedCustomizations,
+          halfSecondaryFlavor,
+          flavors: flavors && flavors.length <= 2 ? flavors : undefined,
+          specialInstructions,
+        }).unitItemTotal;
+      } catch {
+        unitPrice = null;
+      }
+    }
+
+    if (unitPrice === null) {
+      const rawUnit =
+        typeof raw.unitPrice === 'number' && Number.isFinite(raw.unitPrice) ? Math.max(0, raw.unitPrice) : 0;
+      const rawHalfPrices = (Array.isArray(raw.customizations) ? raw.customizations : [])
+        .filter((c) => Boolean(c) && typeof c === 'object' && this.isHalfCustomizationEntry(c))
+        .map((c) => (typeof c.price === 'number' && Number.isFinite(c.price) && c.price >= 0 ? c.price : 0));
+      if (rawHalfPrices.length > 1) {
+        const rawHalfSum = rawHalfPrices.reduce((acc, p) => acc + p, 0);
+        const keptHalfSum = sanitizedCustomizations
+          .filter((c) => this.isHalfCustomizationEntry(c))
+          .reduce((acc, c) => acc + c.price, 0);
+        unitPrice = Math.max(0, rawUnit - Math.max(0, rawHalfSum - keptHalfSum));
+      } else {
+        unitPrice = rawUnit;
+      }
+    }
+
+    return {
+      ...raw,
+      id,
+      itemHash,
+      productId,
+      productName,
+      categorySlug: (
+        typeof raw.categorySlug === 'string' && raw.categorySlug.trim().length > 0 ? raw.categorySlug : 'pizza'
+      ) as CartItem['categorySlug'],
+      imageUrl: typeof raw.imageUrl === 'string' && raw.imageUrl.trim().length > 0 ? raw.imageUrl : null,
+      basePrice,
+      sizeId,
+      sizeName,
+      sizePrice,
+      customizations: sanitizedCustomizations,
+      halfSecondaryFlavor,
+      flavors,
+      specialInstructions,
+      quantity,
+      unitPrice,
+      lineTotal: unitPrice * quantity,
+      customizerSnapshot,
+    };
+  }
+
+  /**
    * Adds an item to the cart.
    * If an item with matching itemHash exists, increases quantity; otherwise appends item.
    */
   async addItem(item: CartItem): Promise<{ success: boolean; error?: string }> {
     await this.ensureLoaded();
 
-    // Sanitize item
-    const sanitizedItem: CartItem = {
-      ...item,
-      quantity: Math.min(99, Math.max(1, Math.floor(item.quantity || 1))),
-      basePrice: Math.max(0, item.basePrice || 0),
-      unitPrice: Math.max(0, item.unitPrice || 0),
-      lineTotal: Math.max(0, item.unitPrice || 0) * Math.min(99, Math.max(1, Math.floor(item.quantity || 1))),
-    };
+    // Normalize item, deduplicate Half & Half customization entries, and align unit/line totals
+    const sanitizedItem = this.normalizeCartItem(item);
 
     const existingIndex = this.state.items.findIndex((i) => i.itemHash === sanitizedItem.itemHash);
 
@@ -127,11 +350,10 @@ export class CartStore {
     await this.ensureLoaded();
     const index = this.state.items.findIndex((i) => i.id === cartItemId);
     if (index >= 0) {
+      const normalized = this.normalizeCartItem(updatedItem);
       const sanitized: CartItem = {
-        ...updatedItem,
+        ...normalized,
         id: cartItemId, // Maintain original cart item ID
-        quantity: Math.min(99, Math.max(1, Math.floor(updatedItem.quantity || 1))),
-        lineTotal: (updatedItem.unitPrice || 0) * Math.min(99, Math.max(1, Math.floor(updatedItem.quantity || 1))),
       };
       const items = [...this.state.items];
       items[index] = sanitized;
@@ -330,8 +552,8 @@ export class CartStore {
       const updatedCustomizations = [];
 
       for (const c of item.customizations) {
-        if (c.optionId.includes('half-and-half')) {
-          // Handled in Half & Half check below
+        if (this.isHalfCustomizationEntry(c)) {
+          // Handled cleanly once in the Half & Half check below (prevents double-charging)
           continue;
         }
 
@@ -611,28 +833,36 @@ export class CartStore {
         return;
       }
 
-      // Sanitize items
+      // Sanitize items consistently (deduplicating legacy Half & Half options before totals calculation)
       const sanitizedItems: CartItem[] = [];
-      for (const item of rawState.items) {
+      for (let i = 0; i < rawState.items.length; i++) {
+        const item = rawState.items[i];
         if (!item || typeof item.productId !== 'string' || typeof item.productName !== 'string') {
           continue; // discard malformed item
         }
-        const quantity = Math.min(99, Math.max(1, Math.floor(item.quantity || 1)));
-        const basePrice = Math.max(0, item.basePrice || 0);
-        const unitPrice = Math.max(0, item.unitPrice || 0);
-        sanitizedItems.push({
-          ...item,
-          quantity,
-          basePrice,
-          unitPrice,
-          lineTotal: unitPrice * quantity,
-          customizations: Array.isArray(item.customizations) ? item.customizations : [],
-        });
+        sanitizedItems.push(this.normalizeCartItem(item, i));
       }
+
+      const fulfillmentType: FulfillmentType =
+        rawState.fulfillmentType === 'pickup' || rawState.fulfillmentType === 'delivery'
+          ? rawState.fulfillmentType
+          : INITIAL_CART_STATE.fulfillmentType;
+      const deliveryAddress =
+        typeof rawState.deliveryAddress === 'string' ? rawState.deliveryAddress : '';
+      const deliveryNotes =
+        typeof rawState.deliveryNotes === 'string' ? rawState.deliveryNotes : '';
+      const discountAmount =
+        typeof rawState.discountAmount === 'number' && Number.isFinite(rawState.discountAmount)
+          ? Math.max(0, rawState.discountAmount)
+          : 0;
 
       this.state = {
         ...INITIAL_CART_STATE,
         ...rawState,
+        fulfillmentType,
+        deliveryAddress,
+        deliveryNotes,
+        discountAmount,
         schemaVersion: CURRENT_SCHEMA_VERSION,
         items: sanitizedItems,
         storageError: null,

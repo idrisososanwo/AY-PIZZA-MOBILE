@@ -288,3 +288,111 @@ describe('Customizer Engine: Item Hashing and Differentiation', () => {
     expect(generateCustomizerItemHash(state2)).not.toBe(generateCustomizerItemHash(state3));
   });
 });
+
+describe('Customizer Engine: Decision 4 Unavailable-Option Hardening', () => {
+  const pizza = SEEDED_PRODUCTS[0];
+  const toppingsGroup = pizza.customizationGroups![0];
+  const availableTopping = EXTRA_PIZZA_TOPPINGS[0];
+  const unavailableTopping = {
+    ...EXTRA_PIZZA_TOPPINGS[1],
+    isAvailable: false,
+  };
+  const groupWithUnavailable = {
+    ...toppingsGroup,
+    options: [availableTopping, unavailableTopping, EXTRA_PIZZA_TOPPINGS[2], EXTRA_PIZZA_TOPPINGS[3]],
+  };
+  const pizzaWithUnavailableTopping: Product = {
+    ...pizza,
+    customizationGroups: [groupWithUnavailable, pizza.customizationGroups![1]],
+  };
+
+  const baseMilkshake = SEEDED_PRODUCTS.find((p) => p.name === 'Milkshake')!;
+  const shakeFlavorGroup = baseMilkshake.customizationGroups!.find((g) =>
+    g.name.toLowerCase().includes('flavor')
+  )!;
+  const unavailableShakeFlavor = {
+    ...shakeFlavorGroup.options[1],
+    isAvailable: false,
+  };
+  const milkshakeWithUnavailableFlavor: Product = {
+    ...baseMilkshake,
+    customizationGroups: [
+      {
+        ...shakeFlavorGroup,
+        options: [shakeFlavorGroup.options[0], unavailableShakeFlavor, ...shakeFlavorGroup.options.slice(2)],
+      },
+      baseMilkshake.customizationGroups![1],
+    ],
+  };
+
+  it('rejects selecting an unavailable option in toggleOption while allowing valid options', () => {
+    let state = initializeCustomizerState(pizzaWithUnavailableTopping);
+    state = toggleOption(state, groupWithUnavailable, unavailableTopping);
+    expect(state.selectedOptions[groupWithUnavailable.id] || []).toHaveLength(0);
+
+    state = toggleOption(state, groupWithUnavailable, availableTopping);
+    expect(state.selectedOptions[groupWithUnavailable.id]).toHaveLength(1);
+    expect(state.selectedOptions[groupWithUnavailable.id][0].id).toBe(availableTopping.id);
+  });
+
+  it('allows deselecting a stale unavailable option already inside state', () => {
+    const staleState = {
+      ...initializeCustomizerState(pizzaWithUnavailableTopping),
+      selectedOptions: {
+        [groupWithUnavailable.id]: [unavailableTopping],
+      },
+    };
+    const clearedState = toggleOption(staleState, groupWithUnavailable, unavailableTopping);
+    expect(clearedState.selectedOptions[groupWithUnavailable.id]).toHaveLength(0);
+  });
+
+  it('excludes unavailable options from pricing and validation fails on stale or spoofed state', () => {
+    // 1. Stale option object marked isAvailable: false
+    const staleState = {
+      ...initializeCustomizerState(pizzaWithUnavailableTopping),
+      selectedOptions: {
+        [groupWithUnavailable.id]: [availableTopping, unavailableTopping],
+      },
+    };
+    const stalePrice = calculateCustomizerPrice(staleState);
+    // Only availableTopping (+1,000) contributes; unavailableTopping (+1,000) MUST NOT be billed
+    expect(stalePrice.customizationsTotal).toBe(1000);
+    expect(stalePrice.unitItemTotal).toBe(8000);
+
+    const staleValidation = validateCustomizerState(staleState);
+    expect(staleValidation.isValid).toBe(false);
+    expect(staleValidation.errors.some((e) => e.includes(unavailableTopping.name))).toBe(true);
+
+    // 2. Spoofed option object claiming isAvailable: true while catalog marks it false
+    const spoofedState = {
+      ...initializeCustomizerState(pizzaWithUnavailableTopping),
+      selectedOptions: {
+        [groupWithUnavailable.id]: [{ ...unavailableTopping, isAvailable: true }],
+      },
+    };
+    expect(calculateCustomizerPrice(spoofedState).customizationsTotal).toBe(0);
+    expect(validateCustomizerState(spoofedState).isValid).toBe(false);
+
+    // 3. toCartItem excludes unavailable option even if called directly
+    const item = toCartItem(staleState);
+    expect(item.customizations.some((c) => c.optionId === unavailableTopping.id)).toBe(false);
+    expect(item.customizations.some((c) => c.optionId === availableTopping.id)).toBe(true);
+  });
+
+  it('blocks selecting unavailable dessert flavors in toggleFlavor, validation, and serialization', () => {
+    let state = initializeCustomizerState(milkshakeWithUnavailableFlavor);
+    state = toggleFlavor(state, unavailableShakeFlavor.name, 2);
+    expect(state.selectedFlavors).toEqual([]);
+
+    const manipulatedState = {
+      ...state,
+      selectedFlavors: [unavailableShakeFlavor.name],
+    };
+    const validation = validateCustomizerState(manipulatedState);
+    expect(validation.isValid).toBe(false);
+    expect(validation.errors.some((e) => e.includes(unavailableShakeFlavor.name))).toBe(true);
+
+    const serialized = toCartItem(manipulatedState);
+    expect(serialized.flavors).toBeUndefined();
+  });
+});

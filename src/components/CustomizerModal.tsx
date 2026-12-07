@@ -14,6 +14,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors } from '../constants/colors';
+import { Brand } from '../constants/brand';
 import { Palette, Radius, Shadows, Spacing, Typography } from '../theme';
 import { getProductImage } from '../constants/images';
 import { Product } from '../types/catalog';
@@ -31,8 +32,12 @@ import {
   validateCustomizerState,
   toCartItem,
 } from '../domains/customizer/customizer-engine';
+import { calculateHalfAndHalfSurcharge } from '../domains/order/order-calculator';
 import { CustomizerState } from '../domains/customizer/customizer-types';
 import { AYBadge } from './ui/AYBadge';
+import { AYIcon } from './ui/AYIcon';
+import { AYStatusBanner } from './ui/AYStatusBanner';
+import { HalfHalfSplitPreview } from './common/HalfHalfSplitPreview';
 import { AYModalCloseButton } from './common/AYModalCloseButton';
 import { getCulinaryBadge } from './ProductCard';
 
@@ -70,6 +75,31 @@ const CustomizerModalContent: React.FC<CustomizerModalContentProps> = ({
   const culinaryBadge = getCulinaryBadge(product);
   const [flavorLimitNotice, setFlavorLimitNotice] = useState<string | null>(null);
 
+  const availableSecondaryPizzas = useMemo(
+    () => allPizzaProducts.filter((p) => p.id !== product.id && p.isAvailable),
+    [allPizzaProducts, product.id]
+  );
+
+  const selectedExtraOptions = useMemo(() => {
+    const items: { id: string; name: string; price: number }[] = [];
+    for (const group of product.customizationGroups || []) {
+      const lower = group.name.toLowerCase();
+      if (lower.includes('half and half') || lower.includes('flavor')) continue;
+      for (const opt of state.selectedOptions[group.id] || []) {
+        if (opt.isAvailable !== false) {
+          items.push({ id: opt.id, name: opt.name, price: opt.price });
+        }
+      }
+    }
+    return items;
+  }, [product.customizationGroups, state.selectedOptions]);
+
+  const activeHalfSurchargeTier = calculateHalfAndHalfSurcharge(state.selectedSize?.name);
+  const hasConfigurableOptions = Boolean(
+    (product.sizes && product.sizes.length > 0) ||
+      (product.customizationGroups && product.customizationGroups.length > 0)
+  );
+
   const handleSave = () => {
     if (!validation.isValid) return;
     const cartItem = toCartItem(state, existingCartItem?.id);
@@ -93,7 +123,7 @@ const CustomizerModalContent: React.FC<CustomizerModalContentProps> = ({
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
           >
-            {/* 1. Appetizing Hero Image Banner with Floating Close & Badges */}
+            {/* 1. Framed Hero Food Imagery with Floating Close & Editorial Badges */}
             <View style={styles.heroContainer}>
               <Image
                 source={getProductImage(product)}
@@ -111,10 +141,7 @@ const CustomizerModalContent: React.FC<CustomizerModalContentProps> = ({
               />
 
               <View style={styles.heroBadgeRow}>
-                <AYBadge
-                  label={product.categorySlug.toUpperCase()}
-                  variant="culinary"
-                />
+                <AYBadge label={product.categorySlug.toUpperCase()} variant="culinary" />
                 {culinaryBadge && (
                   <AYBadge
                     label={culinaryBadge.label}
@@ -122,51 +149,61 @@ const CustomizerModalContent: React.FC<CustomizerModalContentProps> = ({
                     variant="culinary"
                   />
                 )}
-                {product.isAvailable && (
-                  <AYBadge
-                    label="🔥 Baked Fresh"
-                    variant="promo"
-                  />
-                )}
+                <AYBadge
+                  label={product.isAvailable ? 'Available' : 'Out of Stock'}
+                  variant={product.isAvailable ? 'promo' : 'outOfStock'}
+                />
               </View>
             </View>
 
-            {/* 2. Unified Product Details Header & Description */}
+            {/* 2. Product Header, Pricing & Verified Kitchen Details */}
             <View style={styles.detailsSection}>
               <View style={styles.titlePriceRow}>
                 <View style={styles.titleColumn}>
                   <Text style={styles.eyebrow}>
                     {existingCartItem ? 'EDIT ORDER ITEM' : 'AY CAMPUS GOURMET'}
                   </Text>
-                  <Text style={styles.productTitle}>
-                    {product.name}
-                  </Text>
+                  <Text style={styles.productTitle}>{product.name}</Text>
                 </View>
                 <View style={styles.priceColumn}>
                   <Text style={styles.pricePrefix}>
                     {product.sizes && product.sizes.length > 0 ? 'Starting at' : 'Price'}
                   </Text>
-                  <Text style={styles.priceValue}>
-                    ₦{product.basePrice.toLocaleString()}
-                  </Text>
+                  <Text style={styles.priceValue}>₦{product.basePrice.toLocaleString()}</Text>
                 </View>
               </View>
 
               <Text style={styles.descriptionText}>{product.description}</Text>
+
+              {/* Supported Product Meta Strip (Strictly Catalog-Backed — No Crust/Allergens) */}
+              <View style={styles.infoMetaCard}>
+                <View style={[styles.infoMetaRow, styles.infoMetaRowDivider]}>
+                  <Text style={styles.infoMetaLabel}>Preparation</Text>
+                  <Text style={styles.infoMetaValue} numberOfLines={1}>
+                    Made to order • {Brand.location.address}
+                  </Text>
+                </View>
+                <View style={styles.infoMetaRow}>
+                  <Text style={styles.infoMetaLabel}>Customisation</Text>
+                  <Text style={styles.infoMetaValue}>
+                    {hasConfigurableOptions
+                      ? 'Supported for this item'
+                      : 'Ready to order — kitchen notes optional'}
+                  </Text>
+                </View>
+              </View>
             </View>
 
-            {/* 3. SIZES SECTION (Compact Horizontal Segmented Chips) */}
+            {/* 3. SIZE SELECTION (Dark Chocolate #3E2723 Active + Gold #F59E0B Accent) */}
             {product.sizes && product.sizes.length > 0 && (
               <View style={styles.section}>
                 <View style={styles.sectionTitleRow}>
-                  <Text style={styles.sectionTitle}>1. Select Size</Text>
-                  <Text style={styles.requiredBadge}>REQUIRED</Text>
+                  <Text style={styles.sectionTitle}>Select Size</Text>
+                  <View style={styles.requiredPill}>
+                    <Text style={styles.requiredBadge}>REQUIRED</Text>
+                  </View>
                 </View>
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={styles.sizeOptionsContainer}
-                >
+                <View style={styles.sizeOptionsContainer} accessibilityRole="radiogroup">
                   {product.sizes.map((s) => {
                     const isSelected = state.selectedSize?.id === s.id;
                     return (
@@ -174,16 +211,28 @@ const CustomizerModalContent: React.FC<CustomizerModalContentProps> = ({
                         key={s.id}
                         style={[styles.sizeCard, isSelected && styles.sizeCardSelected]}
                         onPress={() => setState(selectSize(state, s))}
-                        activeOpacity={0.8}
+                        activeOpacity={0.82}
                         accessibilityRole="radio"
                         accessibilityState={{ selected: isSelected }}
-                        accessibilityLabel={`${s.name}, ${s.sizeMultiplierPrice > 0 ? `plus ₦${s.sizeMultiplierPrice.toLocaleString()}` : 'standard price'}`}
+                        accessibilityLabel={`${s.name}, ${
+                          s.sizeMultiplierPrice > 0
+                            ? `plus ₦${s.sizeMultiplierPrice.toLocaleString()}`
+                            : 'standard price'
+                        }`}
+                        testID={`size-option-${s.id}`}
                       >
-                        <View style={styles.radioOuter}>
-                          {isSelected && <View style={styles.radioInner} />}
+                        <View style={styles.sizeRadioWrap}>
+                          <AYIcon
+                            name={isSelected ? 'radio_button_checked' : 'radio_button_unchecked'}
+                            size={18}
+                            color={isSelected ? Palette.goldenOrange : Palette.outline}
+                          />
                         </View>
                         <View style={styles.sizeTextContainer}>
-                          <Text style={[styles.sizeName, isSelected && styles.sizeNameSelected]}>
+                          <Text
+                            style={[styles.sizeName, isSelected && styles.sizeNameSelected]}
+                            numberOfLines={1}
+                          >
                             {s.name}
                           </Text>
                           <Text style={[styles.sizePrice, isSelected && styles.sizePriceSelected]}>
@@ -195,172 +244,184 @@ const CustomizerModalContent: React.FC<CustomizerModalContentProps> = ({
                       </TouchableOpacity>
                     );
                   })}
-                </ScrollView>
+                </View>
               </View>
             )}
 
-            {/* 4. HALF & HALF PIZZA BUILDER (Pizzas Only) */}
+            {/* 4. HALF & HALF PIZZA BUILDER (Unified Flow — Preserves Size & Anchored Left Half) */}
             {isPizza && (
               <View style={styles.section} testID="half-and-half-section">
                 <View style={styles.halfAndHalfHeader}>
+                  <View style={styles.halfHeaderIconWrap}>
+                    <AYIcon name="contrast" size={20} color={Palette.primaryRed} />
+                  </View>
                   <View style={styles.halfAndHalfInfo}>
-                    <Text style={styles.sectionTitle}>2. Half & Half Pizza?</Text>
+                    <Text style={styles.sectionTitle}>Half & Half Pizza?</Text>
                     <Text style={styles.sectionSubtitle}>
-                      Combine two different pizza flavors on one pie
+                      Pair a second pizza flavour on the right half
                     </Text>
                     <Text style={styles.surchargeNotice}>
-                      Surcharge: +₦
-                      {priceBreakdown.halfAndHalfSurcharge > 0
-                        ? priceBreakdown.halfAndHalfSurcharge.toLocaleString()
-                        : state.selectedSize?.name?.toLowerCase().includes('large') ||
-                          state.selectedSize?.name?.toLowerCase().includes('queen') ||
-                          state.selectedSize?.name?.toLowerCase().includes('king')
-                        ? '1,500'
-                        : '1,000'}
+                      Surcharge for {state.selectedSize?.name || 'Regular'}: +₦
+                      {activeHalfSurchargeTier.toLocaleString()}
                     </Text>
                   </View>
                   <Switch
                     value={state.isHalfAndHalf}
                     onValueChange={(val) => setState(toggleHalfAndHalf(state, val))}
-                    trackColor={{ false: Colors.borderLight, true: Colors.primaryRed }}
-                    thumbColor={state.isHalfAndHalf ? Colors.goldenYellow : '#f4f3f4'}
+                    trackColor={{
+                      false: Palette.surfaceContainerHigh,
+                      true: Palette.primaryRed,
+                    }}
+                    thumbColor={state.isHalfAndHalf ? Palette.goldenOrange : Palette.cardWarmIvory}
+                    accessibilityLabel="Toggle Half and Half pizza"
+                    testID="half-and-half-toggle"
                   />
                 </View>
 
                 {state.isHalfAndHalf && (
                   <View style={styles.halfAndHalfInteractiveContainer}>
-                    {/* VISUAL PIZZA SPLIT PREVIEW */}
-                    <View style={styles.splitVisualWrapper}>
-                      <View style={styles.splitCircleContainer} testID="pizza-split-preview">
-                        {/* Left Half (Primary Base Flavor) */}
-                        <View style={styles.splitHalfLeft}>
-                          <Image
-                            source={getProductImage(product)}
-                            style={styles.splitImageLeft}
-                            resizeMode="cover"
-                          />
-                          <View style={styles.splitTagBadgeLeft}>
-                            <Text style={styles.splitTagBadgeText}>Left 🍕</Text>
-                          </View>
-                        </View>
+                    {/* Stitch 2-Pane Split Preview via Phase 1 HalfHalfSplitPreview */}
+                    <HalfHalfSplitPreview
+                      primaryName={product.name}
+                      primaryImage={getProductImage(product)}
+                      secondaryName={state.halfSecondaryProduct?.name ?? null}
+                      secondaryImage={
+                        state.halfSecondaryProduct
+                          ? getProductImage(state.halfSecondaryProduct)
+                          : null
+                      }
+                      surchargeAmount={priceBreakdown.halfAndHalfSurcharge}
+                      sizeLabel={state.selectedSize?.name || 'Regular'}
+                      variant="lg"
+                      testID="pizza-split-preview"
+                      style={styles.splitPreviewCard}
+                    />
 
-                        {/* Center Seam / Divider Line */}
-                        <View style={styles.splitDividerLine} />
-
-                        {/* Right Half (Secondary Flavor) */}
-                        <View style={styles.splitHalfRight}>
-                          {state.halfSecondaryProduct ? (
-                            <>
-                              <Image
-                                source={getProductImage(state.halfSecondaryProduct)}
-                                style={styles.splitImageRight}
-                                resizeMode="cover"
-                              />
-                              <View style={styles.splitTagBadgeRight}>
-                                <Text style={styles.splitTagBadgeText}>Right 🍕</Text>
-                              </View>
-                            </>
-                          ) : (
-                            <View style={styles.splitEmptyPlaceholder}>
-                              <Text style={styles.splitEmptyIcon}>➕</Text>
-                              <Text style={styles.splitEmptyText}>Pick 2nd Flavor</Text>
-                            </View>
-                          )}
-                        </View>
+                    {/* Anchored Half 1 vs Selectable Half 2 Summary Cards */}
+                    <View style={styles.twoSlotCardsRow}>
+                      <View style={styles.slotCardLeft}>
+                        <Text style={styles.slotTagLeft}>1. LEFT HALF (ANCHORED)</Text>
+                        <Text style={styles.slotName} numberOfLines={1}>
+                          {product.name}
+                        </Text>
+                        <Text style={styles.slotStatus}>Primary base flavour</Text>
                       </View>
 
-                      {/* Two-Slot Label Cards */}
-                      <View style={styles.twoSlotCardsRow}>
-                        <View style={styles.slotCardLeft}>
-                          <Text style={styles.slotTagLeft}>HALF 1 (LEFT)</Text>
-                          <Text style={styles.slotName} numberOfLines={1}>{product.name}</Text>
-                          <Text style={styles.slotStatus}>Base Flavor (Locked)</Text>
-                        </View>
-
-                        <View style={[styles.slotCardRight, !state.halfSecondaryProduct && styles.slotCardRightIncomplete]}>
-                          <Text style={styles.slotTagRight}>HALF 2 (RIGHT)</Text>
-                          <Text style={styles.slotName} numberOfLines={1}>
-                            {state.halfSecondaryProduct ? state.halfSecondaryProduct.name : 'Not Selected'}
-                          </Text>
-                          <Text style={state.halfSecondaryProduct ? styles.slotStatusSelected : styles.slotStatusRequired}>
-                            {state.halfSecondaryProduct ? '✓ Flavor Selected' : '⚠️ Pick Flavor Below'}
-                          </Text>
-                        </View>
+                      <View
+                        style={[
+                          styles.slotCardRight,
+                          !state.halfSecondaryProduct && styles.slotCardRightIncomplete,
+                        ]}
+                      >
+                        <Text style={styles.slotTagRight}>2. RIGHT HALF</Text>
+                        <Text style={styles.slotName} numberOfLines={1}>
+                          {state.halfSecondaryProduct
+                            ? state.halfSecondaryProduct.name
+                            : 'Not Selected'}
+                        </Text>
+                        <Text
+                          style={
+                            state.halfSecondaryProduct
+                              ? styles.slotStatusSelected
+                              : styles.slotStatusRequired
+                          }
+                        >
+                          {state.halfSecondaryProduct ? 'Flavour selected' : 'Choose flavour below'}
+                        </Text>
                       </View>
                     </View>
 
-                    {/* SECOND FLAVOR SELECTION TRAY */}
+                    {/* Stitch 48x48 Thumbnail Selector List for Right Half */}
                     <View style={styles.halfAndHalfPicker}>
                       <View style={styles.pickerHeaderRow}>
-                        <Text style={styles.pickerPrompt}>Choose Second Pizza Flavor:</Text>
+                        <Text style={styles.pickerPrompt}>Choose Right Half Flavour:</Text>
                         {state.halfSecondaryProduct && (
                           <TouchableOpacity
+                            style={styles.clearSecondFlavorBtn}
                             onPress={() => setState(setHalfSecondaryProduct(state, null))}
                             hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
                             accessibilityRole="button"
                             accessibilityLabel="Clear second pizza flavor"
+                            testID="clear-second-flavor-btn"
                           >
-                            <Text style={styles.clearSecondFlavorText}>Clear ✕</Text>
+                            <AYIcon name="close" size={13} color={Palette.primaryRed} />
+                            <Text style={styles.clearSecondFlavorText}>Clear</Text>
                           </TouchableOpacity>
                         )}
                       </View>
 
-                      <ScrollView
-                        horizontal
-                        showsHorizontalScrollIndicator={false}
-                        contentContainerStyle={styles.flavorsScroll}
-                      >
-                        {allPizzaProducts
-                          .filter((p) => p.id !== product.id && p.isAvailable)
-                          .map((secProd) => {
-                            const isSecSelected = state.halfSecondaryProduct?.id === secProd.id;
-                            return (
-                              <TouchableOpacity
-                                key={secProd.id}
-                                style={[
-                                  styles.flavorPill,
-                                  isSecSelected && styles.flavorPillSelected,
-                                ]}
-                                onPress={() =>
-                                  setState(setHalfSecondaryProduct(state, secProd))
-                                }
-                                activeOpacity={0.8}
-                                testID={`sec-flavor-${secProd.id}`}
-                                accessibilityRole="button"
-                                accessibilityLabel={`${secProd.name}, ${isSecSelected ? 'selected as second flavor' : 'select as second flavor'}`}
-                              >
-                                <View style={styles.flavorPillThumbContainer}>
-                                  <Image
-                                    source={getProductImage(secProd)}
-                                    style={styles.flavorPillThumb}
-                                    resizeMode="cover"
-                                  />
-                                </View>
-                                <View style={styles.flavorPillTextColumn}>
+                      <View style={styles.halfFlavorsList}>
+                        {availableSecondaryPizzas.map((secProd) => {
+                          const isSecSelected = state.halfSecondaryProduct?.id === secProd.id;
+                          return (
+                            <TouchableOpacity
+                              key={secProd.id}
+                              style={[
+                                styles.flavorThumbRow,
+                                isSecSelected && styles.flavorThumbRowSelected,
+                              ]}
+                              onPress={() => setState(setHalfSecondaryProduct(state, secProd))}
+                              activeOpacity={0.82}
+                              testID={`sec-flavor-${secProd.id}`}
+                              accessibilityRole="radio"
+                              accessibilityState={{ selected: isSecSelected }}
+                              accessibilityLabel={`${secProd.name}, ${
+                                isSecSelected
+                                  ? 'selected as right half flavour'
+                                  : 'select as right half flavour'
+                              }`}
+                            >
+                              <View style={styles.flavorThumbLeft}>
+                                <Image
+                                  source={getProductImage(secProd)}
+                                  style={styles.flavorThumbImage}
+                                  resizeMode="cover"
+                                />
+                                <View style={styles.flavorThumbTextCol}>
                                   <Text
                                     style={[
-                                      styles.flavorPillText,
-                                      isSecSelected && styles.flavorPillTextSelected,
+                                      styles.flavorThumbTitle,
+                                      isSecSelected && styles.flavorThumbTitleSelected,
                                     ]}
                                     numberOfLines={1}
                                   >
                                     {secProd.name}
                                   </Text>
-                                  <Text style={[styles.flavorPillStatus, isSecSelected && styles.flavorPillStatusSelected]}>
-                                    {isSecSelected ? '✓ Selected' : '+ Select'}
+                                  <Text style={styles.flavorThumbMeta} numberOfLines={1}>
+                                    {isSecSelected
+                                      ? 'Selected for Right Half'
+                                      : 'Pair on Right Half'}
                                   </Text>
                                 </View>
-                              </TouchableOpacity>
-                            );
-                          })}
-                      </ScrollView>
+                              </View>
+                              <View style={styles.flavorThumbRight}>
+                                <Text
+                                  style={[
+                                    styles.flavorThumbPrice,
+                                    isSecSelected && styles.flavorThumbPriceSelected,
+                                  ]}
+                                >
+                                  +₦{activeHalfSurchargeTier.toLocaleString()}
+                                </Text>
+                                <AYIcon
+                                  name={
+                                    isSecSelected ? 'radio_button_checked' : 'radio_button_unchecked'
+                                  }
+                                  size={18}
+                                  color={isSecSelected ? Palette.primaryRed : Palette.outline}
+                                />
+                              </View>
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </View>
                     </View>
                   </View>
                 )}
               </View>
             )}
 
-            {/* 5. FLAVOR SELECTION (Milkshake & Ice Cream) */}
+            {/* 5. FLAVOUR SELECTION (Milkshake & Ice Cream — Preserved Required 1-2 Bounds + Availability Guard) */}
             {isDessert && product.customizationGroups && (
               <View style={styles.section}>
                 {product.customizationGroups
@@ -369,32 +430,41 @@ const CustomizerModalContent: React.FC<CustomizerModalContentProps> = ({
                     <View key={group.id}>
                       <View style={styles.sectionTitleRow}>
                         <Text style={styles.sectionTitle}>Choose Flavors (Max 2)</Text>
-                        <Text style={styles.countBadge}>
-                          {state.selectedFlavors.length} / 2 Selected
-                        </Text>
+                        <View style={styles.countPill}>
+                          <Text style={styles.countBadge}>
+                            {state.selectedFlavors.length} / 2 Selected
+                          </Text>
+                        </View>
                       </View>
 
-                      {/* Flavor Limit Feedback Banner */}
                       {flavorLimitNotice && (
-                        <View style={styles.flavorLimitBanner} accessibilityLiveRegion="polite">
-                          <Text style={styles.flavorLimitText}>⚠️ {flavorLimitNotice}</Text>
-                        </View>
+                        <AYStatusBanner
+                          variant="warning"
+                          icon="error_outline"
+                          message={flavorLimitNotice}
+                          style={styles.flavorLimitBanner}
+                          testID="flavor-limit-banner"
+                        />
                       )}
 
                       <View style={styles.flavorGrid}>
                         {group.options.map((opt) => {
-                          const isSelected = state.selectedFlavors.includes(opt.name);
+                          const isOptionAvailable = opt.isAvailable !== false;
+                          const isSelected =
+                            isOptionAvailable && state.selectedFlavors.includes(opt.name);
+
                           const handleFlavorPress = () => {
+                            if (!isOptionAvailable) return;
                             if (isSelected) {
                               setFlavorLimitNotice(null);
                               setState(toggleFlavor(state, opt.name, 2));
+                            } else if (state.selectedFlavors.length >= 2) {
+                              setFlavorLimitNotice(
+                                'You can choose up to 2 flavours. Remove one to select another.'
+                              );
                             } else {
-                              if (state.selectedFlavors.length >= 2) {
-                                setFlavorLimitNotice('You can choose up to 2 flavours. Remove one to select another.');
-                              } else {
-                                setFlavorLimitNotice(null);
-                                setState(toggleFlavor(state, opt.name, 2));
-                              }
+                              setFlavorLimitNotice(null);
+                              setState(toggleFlavor(state, opt.name, 2));
                             }
                           };
 
@@ -404,22 +474,49 @@ const CustomizerModalContent: React.FC<CustomizerModalContentProps> = ({
                               style={[
                                 styles.flavorGridCard,
                                 isSelected && styles.flavorGridCardSelected,
+                                !isOptionAvailable && styles.optionCardDisabled,
                               ]}
                               onPress={handleFlavorPress}
-                              activeOpacity={0.8}
+                              disabled={!isOptionAvailable}
+                              activeOpacity={0.82}
                               accessibilityRole="checkbox"
-                              accessibilityState={{ checked: isSelected }}
-                              accessibilityLabel={`${opt.name}, ${isSelected ? 'selected' : 'not selected'}`}
+                              accessibilityState={{
+                                checked: isSelected,
+                                disabled: !isOptionAvailable,
+                              }}
+                              accessibilityLabel={
+                                !isOptionAvailable
+                                  ? `${opt.name}, unavailable`
+                                  : `${opt.name}, ${isSelected ? 'selected' : 'not selected'}`
+                              }
+                              testID={`flavor-option-${opt.id}`}
                             >
-                              <Text
-                                style={[
-                                  styles.flavorGridCardText,
-                                  isSelected && styles.flavorGridCardTextSelected,
-                                ]}
-                              >
-                                {opt.name}
-                              </Text>
-                              {isSelected && <Text style={styles.checkMark}>✓</Text>}
+                              <View style={styles.flavorGridCopy}>
+                                <Text
+                                  style={[
+                                    styles.flavorGridCardText,
+                                    isSelected && styles.flavorGridCardTextSelected,
+                                    !isOptionAvailable && styles.optionTextDisabled,
+                                  ]}
+                                  numberOfLines={2}
+                                >
+                                  {opt.name}
+                                </Text>
+                                {!isOptionAvailable && (
+                                  <Text style={styles.unavailableTag}>Unavailable</Text>
+                                )}
+                              </View>
+                              {!isOptionAvailable ? (
+                                <AYIcon name="block" size={16} color={Palette.textSecondary} />
+                              ) : isSelected ? (
+                                <AYIcon name="check" size={16} color={Palette.primaryRed} />
+                              ) : (
+                                <AYIcon
+                                  name="radio_button_unchecked"
+                                  size={16}
+                                  color={Palette.outline}
+                                />
+                              )}
                             </TouchableOpacity>
                           );
                         })}
@@ -429,7 +526,7 @@ const CustomizerModalContent: React.FC<CustomizerModalContentProps> = ({
               </View>
             )}
 
-            {/* 6. EXTRA TOPPINGS (Pizza & Dessert Toppings) */}
+            {/* 6. EXTRA TOPPINGS & ADD-ONS (Excluding Half & Half + Flavors — With Stitch Unavailable State) */}
             {product.customizationGroups &&
               product.customizationGroups
                 .filter(
@@ -451,37 +548,74 @@ const CustomizerModalContent: React.FC<CustomizerModalContentProps> = ({
                       </View>
                       <View style={styles.toppingsGrid}>
                         {group.options.map((opt) => {
-                          const isSelected = selectedList.some((o) => o.id === opt.id);
+                          const isOptionAvailable = opt.isAvailable !== false;
+                          const isSelected =
+                            isOptionAvailable && selectedList.some((o) => o.id === opt.id);
+
                           return (
                             <TouchableOpacity
                               key={opt.id}
                               style={[
                                 styles.toppingCard,
                                 isSelected && styles.toppingCardSelected,
+                                !isOptionAvailable && styles.optionCardDisabled,
                               ]}
-                              onPress={() => setState(toggleOption(state, group, opt))}
-                              activeOpacity={0.8}
+                              onPress={() => {
+                                if (!isOptionAvailable) return;
+                                setState(toggleOption(state, group, opt));
+                              }}
+                              disabled={!isOptionAvailable}
+                              activeOpacity={0.82}
                               accessibilityRole="checkbox"
-                              accessibilityState={{ checked: isSelected }}
-                              accessibilityLabel={`${opt.name}, ${opt.price > 0 ? `plus ₦${opt.price.toLocaleString()}` : 'included'}`}
+                              accessibilityState={{
+                                checked: isSelected,
+                                disabled: !isOptionAvailable,
+                              }}
+                              accessibilityLabel={
+                                !isOptionAvailable
+                                  ? `${opt.name}, unavailable`
+                                  : `${opt.name}, ${
+                                      opt.price > 0
+                                        ? `plus ₦${opt.price.toLocaleString()}`
+                                        : 'included'
+                                    }`
+                              }
+                              testID={`topping-option-${opt.id}`}
                             >
-                              <View style={styles.toppingCheckbox}>
-                                {isSelected && <Text style={styles.checkboxTick}>✓</Text>}
-                              </View>
+                              {!isOptionAvailable ? (
+                                <View style={styles.toppingUnavailableIcon}>
+                                  <AYIcon name="block" size={16} color={Palette.textSecondary} />
+                                </View>
+                              ) : (
+                                <View
+                                  style={[
+                                    styles.toppingCheckbox,
+                                    isSelected && styles.toppingCheckboxSelected,
+                                  ]}
+                                >
+                                  {isSelected && (
+                                    <AYIcon name="check" size={13} color="#FFFFFF" />
+                                  )}
+                                </View>
+                              )}
+
                               <View style={styles.toppingTextContainer}>
                                 <Text
                                   style={[
                                     styles.toppingName,
                                     isSelected && styles.toppingNameSelected,
+                                    !isOptionAvailable && styles.optionTextDisabled,
                                   ]}
                                 >
                                   {opt.name}
                                 </Text>
-                                {opt.price > 0 && (
+                                {!isOptionAvailable ? (
+                                  <Text style={styles.unavailableTag}>Unavailable</Text>
+                                ) : opt.price > 0 ? (
                                   <Text style={styles.toppingPrice}>
                                     +₦{opt.price.toLocaleString()}
                                   </Text>
-                                )}
+                                ) : null}
                               </View>
                             </TouchableOpacity>
                           );
@@ -491,7 +625,7 @@ const CustomizerModalContent: React.FC<CustomizerModalContentProps> = ({
                   );
                 })}
 
-            {/* 7. SPECIAL KITCHEN INSTRUCTIONS */}
+            {/* 7. SPECIAL KITCHEN INSTRUCTIONS (200-Char Constraint Preserved) */}
             <View style={styles.section}>
               <View style={styles.sectionTitleRow}>
                 <Text style={styles.sectionTitle}>Special Kitchen Instructions</Text>
@@ -506,7 +640,7 @@ const CustomizerModalContent: React.FC<CustomizerModalContentProps> = ({
               </View>
               <TextInput
                 style={styles.textInput}
-                placeholder="e.g. Extra crispy crust, less spicy sauce..."
+                placeholder="e.g. Well-done bake, less spicy sauce, extra napkins..."
                 placeholderTextColor={Colors.textMuted}
                 selectionColor={Colors.primaryRed}
                 multiline
@@ -514,21 +648,131 @@ const CustomizerModalContent: React.FC<CustomizerModalContentProps> = ({
                 maxLength={200}
                 value={state.specialInstructions}
                 onChangeText={(text) => setState(setSpecialInstructions(state, text.slice(0, 200)))}
+                accessibilityLabel="Special kitchen instructions"
+                testID="special-instructions-input"
               />
+            </View>
+
+            {/* 8. INLINE PRICE BREAKDOWN (Stitch Review Summary Inside Unified Sheet) */}
+            <View style={styles.section}>
+              <View style={styles.breakdownCard} testID="customizer-price-breakdown">
+                <View style={styles.breakdownHeader}>
+                  <View style={styles.breakdownHeaderLeft}>
+                    <AYIcon name="tune" size={16} color={Palette.goldenOrange} />
+                    <Text style={styles.breakdownHeaderTitle}>Order Summary</Text>
+                  </View>
+                  <Text style={styles.breakdownHeaderMeta}>
+                    Qty {priceBreakdown.quantity}
+                  </Text>
+                </View>
+
+                <View style={styles.breakdownBody}>
+                  {state.selectedSize && (
+                    <View style={styles.breakdownSummaryRow}>
+                      <Text style={styles.breakdownSummaryLabel}>Selected Size</Text>
+                      <Text style={styles.breakdownSummaryValue}>{state.selectedSize.name}</Text>
+                    </View>
+                  )}
+
+                  {state.isHalfAndHalf && (
+                    <View style={styles.breakdownSummaryRow}>
+                      <Text style={styles.breakdownSummaryLabel}>Half & Half</Text>
+                      <Text style={styles.breakdownSummaryValue} numberOfLines={1}>
+                        {product.name} + {state.halfSecondaryProduct?.name || 'Pick Right Half'}
+                      </Text>
+                    </View>
+                  )}
+
+                  {state.selectedFlavors.length > 0 && (
+                    <View style={styles.breakdownSummaryRow}>
+                      <Text style={styles.breakdownSummaryLabel}>Flavours</Text>
+                      <Text style={styles.breakdownSummaryValue} numberOfLines={1}>
+                        {state.selectedFlavors.join(', ')}
+                      </Text>
+                    </View>
+                  )}
+
+                  {selectedExtraOptions.length > 0 && (
+                    <View style={styles.breakdownSummaryRow}>
+                      <Text style={styles.breakdownSummaryLabel}>Extras</Text>
+                      <Text style={styles.breakdownSummaryValue} numberOfLines={2}>
+                        {selectedExtraOptions.map((o) => o.name).join(', ')}
+                      </Text>
+                    </View>
+                  )}
+
+                  <View style={styles.breakdownDivider} />
+
+                  <View style={styles.breakdownPriceRow}>
+                    <Text style={styles.breakdownPriceLabel}>Base Item</Text>
+                    <Text style={styles.breakdownPriceValue}>
+                      ₦{priceBreakdown.unitBasePrice.toLocaleString()}
+                    </Text>
+                  </View>
+
+                  {priceBreakdown.sizePrice > 0 && (
+                    <View style={styles.breakdownPriceRow}>
+                      <Text style={styles.breakdownPriceLabel}>
+                        Size Upgrade ({state.selectedSize?.name})
+                      </Text>
+                      <Text style={styles.breakdownPriceValue}>
+                        +₦{priceBreakdown.sizePrice.toLocaleString()}
+                      </Text>
+                    </View>
+                  )}
+
+                  {priceBreakdown.halfAndHalfSurcharge > 0 && (
+                    <View style={styles.breakdownPriceRow}>
+                      <Text style={styles.breakdownPriceLabel}>Half & Half Surcharge</Text>
+                      <Text style={styles.breakdownPriceValue}>
+                        +₦{priceBreakdown.halfAndHalfSurcharge.toLocaleString()}
+                      </Text>
+                    </View>
+                  )}
+
+                  {priceBreakdown.customizationsTotal > 0 && (
+                    <View style={styles.breakdownPriceRow}>
+                      <Text style={styles.breakdownPriceLabel}>Selected Extras</Text>
+                      <Text style={styles.breakdownPriceValue}>
+                        +₦{priceBreakdown.customizationsTotal.toLocaleString()}
+                      </Text>
+                    </View>
+                  )}
+
+                  {priceBreakdown.quantity > 1 && (
+                    <View style={styles.breakdownPriceRow}>
+                      <Text style={styles.breakdownPriceLabel}>Unit Total</Text>
+                      <Text style={styles.breakdownPriceValue}>
+                        ₦{priceBreakdown.unitItemTotal.toLocaleString()} × {priceBreakdown.quantity}
+                      </Text>
+                    </View>
+                  )}
+
+                  <View style={[styles.breakdownPriceRow, styles.breakdownTotalRow]}>
+                    <Text style={styles.breakdownTotalLabel}>Item Total</Text>
+                    <Text style={styles.breakdownTotalValue}>
+                      ₦{priceBreakdown.lineTotal.toLocaleString()}
+                    </Text>
+                  </View>
+                </View>
+              </View>
             </View>
           </ScrollView>
 
           {/* Validation Warnings */}
           {!validation.isValid && validation.errors.length > 0 && (
-            <View style={styles.errorBanner}>
-              <Text style={styles.errorText}>⚠️ {validation.errors[0]}</Text>
+            <View style={styles.errorBannerWrap}>
+              <AYStatusBanner
+                variant="error"
+                message={validation.errors[0]}
+                testID="customizer-validation-banner"
+              />
             </View>
           )}
 
-          {/* 8. COMPACT STICKY FOOTER (Single-Row Layout) */}
+          {/* 9. STICKY ORDERING FOOTER (Safe-Area Aware, 44dp+ Steppers & 48dp+ Primary CTA) */}
           <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 12) }]}>
             <View style={styles.footerRow}>
-              {/* Quantity Stepper */}
               <View style={styles.stepperContainer}>
                 <TouchableOpacity
                   style={styles.stepperButton}
@@ -538,22 +782,29 @@ const CustomizerModalContent: React.FC<CustomizerModalContentProps> = ({
                   accessibilityRole="button"
                   accessibilityLabel="Decrease quantity"
                   accessibilityState={{ disabled: state.quantity <= 1 }}
+                  testID="customizer-qty-minus"
                 >
-                  <Text style={styles.stepperButtonText}>−</Text>
+                  <AYIcon
+                    name="remove"
+                    size={17}
+                    color={state.quantity <= 1 ? Palette.outline : Palette.chocolateBrown}
+                  />
                 </TouchableOpacity>
-                <Text style={styles.stepperValue}>{state.quantity}</Text>
+                <Text style={styles.stepperValue} testID="customizer-qty-value">
+                  {state.quantity}
+                </Text>
                 <TouchableOpacity
                   style={styles.stepperButton}
                   onPress={() => setState(setQuantity(state, state.quantity + 1))}
                   hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
                   accessibilityRole="button"
                   accessibilityLabel="Increase quantity"
+                  testID="customizer-qty-plus"
                 >
-                  <Text style={styles.stepperButtonText}>+</Text>
+                  <AYIcon name="add" size={17} color={Palette.chocolateBrown} />
                 </TouchableOpacity>
               </View>
 
-              {/* Add to Cart CTA with Authoritative Total */}
               <TouchableOpacity
                 style={[styles.saveButton, !validation.isValid && styles.saveButtonDisabled]}
                 onPress={handleSave}
@@ -567,11 +818,17 @@ const CustomizerModalContent: React.FC<CustomizerModalContentProps> = ({
                     : `Add to cart, total ₦${priceBreakdown.lineTotal.toLocaleString()}`
                 }
                 accessibilityState={{ disabled: !validation.isValid }}
+                testID="customizer-save-btn"
               >
+                <AYIcon
+                  name={existingCartItem ? 'check' : 'shopping_bag'}
+                  size={17}
+                  color="#FFFFFF"
+                />
                 <Text style={styles.saveButtonText} numberOfLines={1}>
                   {existingCartItem
-                    ? `Save Changes • ₦${priceBreakdown.lineTotal.toLocaleString()} 💾`
-                    : `Add to Cart • ₦${priceBreakdown.lineTotal.toLocaleString()} 🛒`}
+                    ? `Save Changes • ₦${priceBreakdown.lineTotal.toLocaleString()}`
+                    : `Add to Cart • ₦${priceBreakdown.lineTotal.toLocaleString()}`}
                 </Text>
               </TouchableOpacity>
             </View>
@@ -606,7 +863,7 @@ const styles = StyleSheet.create({
     height: '92%',
     maxHeight: '94%',
     borderWidth: 1,
-    borderColor: Palette.borderLight,
+    borderColor: Palette.hairlineWarm,
     overflow: 'hidden',
     ...Shadows.modal,
   },
@@ -627,9 +884,11 @@ const styles = StyleSheet.create({
   },
   heroContainer: {
     width: '100%',
-    height: 200,
+    height: 184,
     position: 'relative',
-    backgroundColor: Palette.surfaceCream,
+    backgroundColor: Palette.surfaceContainer,
+    borderBottomWidth: 1,
+    borderBottomColor: Palette.hairlineWarm,
   },
   heroImage: {
     width: '100%',
@@ -642,22 +901,18 @@ const styles = StyleSheet.create({
     zIndex: 10,
     ...Shadows.subtle,
   },
-  closeButtonText: {
-    fontSize: 16,
-    color: '#FFFFFF',
-    fontWeight: '800',
-  },
   heroBadgeRow: {
     position: 'absolute',
     bottom: 12,
     left: 14,
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 6,
   },
   detailsSection: {
     paddingHorizontal: Spacing.lg,
     paddingTop: Spacing.md,
-    paddingBottom: Spacing.xs,
+    paddingBottom: Spacing.md,
   },
   titlePriceRow: {
     flexDirection: 'row',
@@ -667,43 +922,74 @@ const styles = StyleSheet.create({
   },
   titleColumn: {
     flex: 1,
+    minWidth: 0,
     marginRight: Spacing.sm,
   },
   eyebrow: {
-    fontSize: 10,
-    fontWeight: '800',
+    ...Typography.labelSm,
     color: Palette.primaryRed,
-    letterSpacing: 1,
+    letterSpacing: 0.8,
     marginBottom: 2,
   },
   productTitle: {
-    ...Typography.cardTitle,
-    fontSize: 20,
-    fontWeight: '900',
-    color: Palette.brandCharcoal,
+    ...Typography.headlineMd,
+    fontSize: 22,
+    lineHeight: 28,
+    color: Palette.chocolateBrown,
   },
   priceColumn: {
     alignItems: 'flex-end',
+    flexShrink: 0,
   },
   pricePrefix: {
-    fontSize: 9,
-    fontWeight: '700',
+    ...Typography.pricePrefix,
     color: Palette.textMuted,
-    textTransform: 'uppercase',
     letterSpacing: 0.5,
   },
   priceValue: {
+    ...Typography.pricePrimary,
     fontSize: 18,
-    fontWeight: '900',
-    color: Palette.primaryRed,
+    fontWeight: '700',
+    color: Palette.chocolateBrown,
   },
   descriptionText: {
     ...Typography.body,
     fontSize: 13,
     lineHeight: 19,
     color: Palette.textSecondary,
-    marginTop: 4,
-    marginBottom: Spacing.sm,
+    marginTop: 6,
+    marginBottom: Spacing.md,
+  },
+  infoMetaCard: {
+    backgroundColor: Palette.cardWarmIvory,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    borderColor: Palette.hairlineWarm,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm,
+  },
+  infoMetaRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    paddingVertical: Spacing.xs + 2,
+  },
+  infoMetaRowDivider: {
+    borderBottomWidth: 1,
+    borderBottomColor: Palette.hairlineWarm,
+  },
+  infoMetaLabel: {
+    ...Typography.labelMd,
+    color: Palette.textSecondary,
+  },
+  infoMetaValue: {
+    ...Typography.bodySm,
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: Palette.chocolateBrown,
+    flexShrink: 1,
+    textAlign: 'right',
   },
   section: {
     paddingHorizontal: Spacing.lg,
@@ -714,459 +1000,408 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: Spacing.sm,
+    gap: Spacing.sm,
   },
   sectionTitle: {
-    fontSize: 14,
-    fontWeight: '800',
-    color: Palette.brandCharcoal,
+    ...Typography.headlineMd,
+    fontSize: 18,
+    lineHeight: 24,
+    color: Palette.chocolateBrown,
+    flexShrink: 1,
   },
   sectionSubtitle: {
+    ...Typography.bodySm,
     fontSize: 12,
     color: Palette.textSecondary,
     marginTop: 2,
   },
   surchargeNotice: {
-    fontSize: 11,
+    ...Typography.monoSm,
     fontWeight: '700',
     color: Palette.primaryRed,
     marginTop: 4,
   },
+  requiredPill: {
+    backgroundColor: Palette.primaryRedSoft,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 3,
+    borderRadius: Radius.xs,
+    borderWidth: 1,
+    borderColor: Palette.borderBrandRed,
+  },
   requiredBadge: {
-    fontSize: 10,
-    fontWeight: '800',
+    ...Typography.labelSm,
     color: Palette.primaryRed,
-    letterSpacing: 0.5,
   },
   optionalBadge: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: Palette.textMuted,
+    ...Typography.labelSm,
+    color: Palette.textSecondary,
+  },
+  countPill: {
+    backgroundColor: Palette.primaryRedSoft,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 3,
+    borderRadius: Radius.xs,
   },
   countBadge: {
-    fontSize: 11,
-    fontWeight: '800',
+    ...Typography.monoSm,
+    fontWeight: '700',
     color: Palette.primaryRed,
   },
   sizeOptionsContainer: {
     flexDirection: 'row',
-    gap: 8,
-    paddingVertical: 4,
-    paddingHorizontal: 2,
+    flexWrap: 'wrap',
+    gap: Spacing.sm,
   },
   sizeCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Palette.cardWhite,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
+    backgroundColor: Palette.cardWarmIvory,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm + 2,
     minHeight: 52,
-    borderRadius: Radius.button,
-    borderWidth: 1.5,
-    borderColor: Palette.borderLight,
-    ...Shadows.subtle,
+    minWidth: '47%',
+    flexGrow: 1,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    borderColor: Palette.hairlineWarm,
   },
   sizeCardSelected: {
-    backgroundColor: '#FFF1EF',
-    borderColor: Palette.primaryRed,
+    backgroundColor: Palette.chocolateBrown,
+    borderColor: Palette.chocolateBrown,
   },
-  radioOuter: {
-    width: 18,
-    height: 18,
-    borderRadius: Radius.pill,
-    borderWidth: 2,
-    borderColor: Palette.brandCharcoal,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: 8,
-  },
-  radioInner: {
-    width: 10,
-    height: 10,
-    borderRadius: Radius.pill,
-    backgroundColor: Palette.primaryRed,
+  sizeRadioWrap: {
+    marginRight: Spacing.sm,
+    flexShrink: 0,
   },
   sizeTextContainer: {
-    flexDirection: 'column',
+    flex: 1,
+    minWidth: 0,
   },
   sizeName: {
+    ...Typography.labelLg,
     fontSize: 13,
     fontWeight: '700',
-    color: Palette.brandCharcoal,
+    color: Palette.chocolateBrown,
   },
   sizeNameSelected: {
-    color: Palette.brandCharcoal,
-    fontWeight: '900',
+    color: Palette.canvasCream,
   },
   sizePrice: {
-    fontSize: 11,
+    ...Typography.monoSm,
+    fontSize: 11.5,
     fontWeight: '700',
-    color: Palette.textMuted,
+    color: Palette.textSecondary,
     marginTop: 1,
   },
   sizePriceSelected: {
-    color: Palette.primaryRed,
-    fontWeight: '800',
+    color: Palette.goldenOrange,
   },
   halfAndHalfHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    backgroundColor: Palette.cardWhite,
+    backgroundColor: Palette.cardWarmIvory,
     padding: Spacing.md,
     borderRadius: Radius.md,
     borderWidth: 1,
-    borderColor: Palette.borderLight,
-    ...Shadows.subtle,
+    borderColor: Palette.hairlineWarm,
+    gap: Spacing.sm,
+  },
+  halfHeaderIconWrap: {
+    width: 36,
+    height: 36,
+    borderRadius: Radius.smTight,
+    backgroundColor: Palette.primaryRedSoft,
+    justifyContent: 'center',
+    alignItems: 'center',
+    flexShrink: 0,
   },
   halfAndHalfInfo: {
     flex: 1,
-    marginRight: Spacing.md,
+    minWidth: 0,
   },
   halfAndHalfInteractiveContainer: {
     marginTop: Spacing.md,
-    backgroundColor: Palette.cardWhite,
+    backgroundColor: Palette.cardWarmIvory,
     borderRadius: Radius.lg,
     padding: Spacing.md,
     borderWidth: 1,
-    borderColor: Palette.borderLight,
-    ...Shadows.subtle,
+    borderColor: Palette.hairlineWarm,
+    gap: Spacing.md,
   },
-  splitVisualWrapper: {
-    alignItems: 'center',
-    marginBottom: Spacing.md,
-  },
-  splitCircleContainer: {
-    width: 120,
-    height: 120,
-    borderRadius: 60,
-    overflow: 'hidden',
-    flexDirection: 'row',
-    borderWidth: 3,
-    borderColor: Colors.primaryRed,
-    backgroundColor: Colors.surfaceCream,
-    marginBottom: 12,
-    ...Shadows.card,
-  },
-  splitHalfLeft: {
-    width: 60,
-    height: 120,
-    overflow: 'hidden',
-    position: 'relative',
-    backgroundColor: Colors.surfaceCream,
-  },
-  splitImageLeft: {
-    width: 120,
-    height: 120,
-    position: 'absolute',
-    left: 0,
-    top: 0,
-  },
-  splitTagBadgeLeft: {
-    position: 'absolute',
-    top: 6,
-    left: 4,
-    backgroundColor: 'rgba(31, 31, 31, 0.85)',
-    paddingHorizontal: 5,
-    paddingVertical: 2,
-    borderRadius: Radius.xs,
-    zIndex: 5,
-  },
-  splitTagBadgeRight: {
-    position: 'absolute',
-    top: 6,
-    right: 4,
-    backgroundColor: 'rgba(31, 31, 31, 0.85)',
-    paddingHorizontal: 5,
-    paddingVertical: 2,
-    borderRadius: Radius.xs,
-    zIndex: 5,
-  },
-  splitTagBadgeText: {
-    color: '#FFF8EC',
-    fontSize: 8,
-    fontWeight: '800',
-  },
-  splitDividerLine: {
-    width: 2,
-    height: '100%',
-    backgroundColor: '#FFFFFF',
-    zIndex: 10,
-  },
-  splitHalfRight: {
-    width: 60,
-    height: 120,
-    overflow: 'hidden',
-    position: 'relative',
-    backgroundColor: Colors.warmCream,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  splitImageRight: {
-    width: 120,
-    height: 120,
-    position: 'absolute',
-    left: -60,
-    top: 0,
-  },
-  splitEmptyPlaceholder: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 4,
-  },
-  splitEmptyIcon: {
-    fontSize: 18,
-    marginBottom: 2,
-  },
-  splitEmptyText: {
-    fontSize: 8,
-    color: Palette.textSecondary,
-    fontWeight: '700',
-    textAlign: 'center',
+  splitPreviewCard: {
+    width: '100%',
   },
   twoSlotCardsRow: {
     flexDirection: 'row',
-    gap: 8,
+    gap: Spacing.sm,
     width: '100%',
   },
   slotCardLeft: {
     flex: 1,
-    backgroundColor: Palette.surfaceCream,
-    padding: 10,
+    backgroundColor: Palette.surfaceContainer,
+    padding: Spacing.sm + 2,
     borderRadius: Radius.sm,
     borderWidth: 1,
-    borderColor: Palette.borderLight,
+    borderColor: Palette.hairlineWarm,
   },
   slotCardRight: {
     flex: 1,
-    backgroundColor: Palette.surfaceCream,
-    padding: 10,
+    backgroundColor: Palette.surfaceContainer,
+    padding: Spacing.sm + 2,
     borderRadius: Radius.sm,
     borderWidth: 1,
-    borderColor: Palette.borderLight,
+    borderColor: Palette.hairlineWarm,
   },
   slotCardRightIncomplete: {
     borderColor: Palette.primaryRed,
-    backgroundColor: '#FFF5F5',
+    backgroundColor: Palette.primaryRedSoft,
   },
   slotTagLeft: {
+    ...Typography.labelSm,
     fontSize: 9,
-    fontWeight: '900',
-    color: Palette.brandCharcoal,
-    letterSpacing: 0.5,
+    color: Palette.chocolateBrown,
   },
   slotTagRight: {
+    ...Typography.labelSm,
     fontSize: 9,
-    fontWeight: '900',
     color: Palette.primaryRed,
-    letterSpacing: 0.5,
   },
   slotName: {
     fontSize: 12,
-    fontWeight: '800',
-    color: Palette.brandCharcoal,
+    fontWeight: '700',
+    color: Palette.chocolateBrown,
     marginTop: 2,
   },
   slotStatus: {
-    fontSize: 10,
+    fontSize: 10.5,
     color: Palette.textSecondary,
     marginTop: 2,
-    fontWeight: '600',
+    fontWeight: '500',
   },
   slotStatusSelected: {
-    fontSize: 10,
+    fontSize: 10.5,
     color: Palette.statusSuccess,
     marginTop: 2,
-    fontWeight: '800',
+    fontWeight: '700',
   },
   slotStatusRequired: {
-    fontSize: 10,
+    fontSize: 10.5,
     color: Palette.primaryRed,
     marginTop: 2,
-    fontWeight: '800',
+    fontWeight: '700',
   },
   halfAndHalfPicker: {
-    marginTop: 8,
-    backgroundColor: Palette.surfaceCream,
-    padding: Spacing.md,
-    borderRadius: Radius.md,
-    borderWidth: 1,
-    borderColor: Palette.borderLight,
+    gap: Spacing.sm,
   },
   pickerHeaderRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: Spacing.sm,
+  },
+  clearSecondFlavorBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    minHeight: 36,
+    paddingHorizontal: Spacing.sm,
+    justifyContent: 'center',
   },
   clearSecondFlavorText: {
-    fontSize: 11,
+    ...Typography.labelMd,
     fontWeight: '700',
     color: Palette.primaryRed,
   },
   pickerPrompt: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: Palette.brandCharcoal,
+    ...Typography.labelLg,
+    fontSize: 13,
+    color: Palette.chocolateBrown,
   },
-  flavorsScroll: {
-    gap: 8,
+  halfFlavorsList: {
+    gap: Spacing.sm,
   },
-  flavorPill: {
+  flavorThumbRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    minHeight: 44,
+    justifyContent: 'space-between',
+    padding: Spacing.sm,
+    minHeight: 64,
     borderRadius: Radius.md,
-    backgroundColor: Palette.cardWhite,
+    backgroundColor: Palette.cardWarmIvory,
     borderWidth: 1,
-    borderColor: Palette.borderLight,
-    ...Shadows.subtle,
+    borderColor: Palette.hairlineWarm,
+    gap: Spacing.sm,
   },
-  flavorPillSelected: {
-    backgroundColor: '#FFF1EF',
+  flavorThumbRowSelected: {
     borderColor: Palette.primaryRed,
+    backgroundColor: Palette.primaryRedSoft,
   },
-  flavorPillThumbContainer: {
-    width: 28,
-    height: 28,
-    borderRadius: Radius.xs,
-    overflow: 'hidden',
-    marginRight: 8,
-    backgroundColor: Palette.surfaceCream,
+  flavorThumbLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+    minWidth: 0,
+    gap: Spacing.md,
   },
-  flavorPillThumb: {
-    width: '100%',
-    height: '100%',
+  flavorThumbImage: {
+    width: 48,
+    height: 48,
+    borderRadius: Radius.smTight,
+    backgroundColor: Palette.surfaceContainer,
+    flexShrink: 0,
   },
-  flavorPillTextColumn: {
-    justifyContent: 'center',
+  flavorThumbTextCol: {
+    flex: 1,
+    minWidth: 0,
   },
-  flavorPillText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: Palette.brandCharcoal,
-  },
-  flavorPillTextSelected: {
-    color: Palette.primaryRed,
-    fontWeight: '800',
-  },
-  flavorPillStatus: {
-    fontSize: 9,
-    color: Palette.textMuted,
+  flavorThumbTitle: {
+    ...Typography.labelLg,
+    fontSize: 13,
     fontWeight: '700',
+    color: Palette.chocolateBrown,
+  },
+  flavorThumbTitleSelected: {
+    color: Palette.primaryRed,
+  },
+  flavorThumbMeta: {
+    ...Typography.bodySm,
+    fontSize: 11,
+    color: Palette.textSecondary,
     marginTop: 1,
   },
-  flavorPillStatusSelected: {
+  flavorThumbRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    flexShrink: 0,
+  },
+  flavorThumbPrice: {
+    ...Typography.monoSm,
+    fontWeight: '700',
+    color: Palette.chocolateBrown,
+  },
+  flavorThumbPriceSelected: {
     color: Palette.primaryRed,
-    fontWeight: '800',
   },
   flavorLimitBanner: {
-    backgroundColor: Palette.statusDangerBg,
-    borderRadius: Radius.sm,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: 8,
     marginBottom: Spacing.sm,
-    borderLeftWidth: 3,
-    borderLeftColor: Palette.statusDanger,
-  },
-  flavorLimitText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: Palette.statusDanger,
   },
   flavorGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 8,
+    gap: Spacing.sm,
   },
   flavorGridCard: {
     width: '48%',
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    backgroundColor: Palette.cardWhite,
-    padding: Spacing.md,
+    backgroundColor: Palette.cardWarmIvory,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm + 2,
     minHeight: 48,
-    borderRadius: Radius.sm,
+    borderRadius: Radius.md,
     borderWidth: 1,
-    borderColor: Palette.borderLight,
-    ...Shadows.subtle,
+    borderColor: Palette.hairlineWarm,
+    gap: Spacing.xs,
   },
   flavorGridCardSelected: {
-    backgroundColor: '#FFF1EF',
+    backgroundColor: Palette.primaryRedSoft,
     borderColor: Palette.primaryRed,
+  },
+  flavorGridCopy: {
+    flex: 1,
+    minWidth: 0,
   },
   flavorGridCardText: {
     fontSize: 13,
     fontWeight: '600',
-    color: Palette.brandCharcoal,
-    flex: 1,
+    color: Palette.chocolateBrown,
   },
   flavorGridCardTextSelected: {
-    color: Palette.brandCharcoal,
-    fontWeight: '800',
-  },
-  checkMark: {
-    fontSize: 14,
+    fontWeight: '700',
     color: Palette.primaryRed,
-    fontWeight: '800',
   },
   toppingsGrid: {
-    gap: 8,
+    gap: Spacing.sm,
   },
   toppingCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Palette.cardWhite,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    minHeight: 44,
-    borderRadius: Radius.sm,
+    backgroundColor: Palette.cardWarmIvory,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm + 2,
+    minHeight: 48,
+    borderRadius: Radius.md,
     borderWidth: 1,
-    borderColor: Palette.borderLight,
-    ...Shadows.subtle,
+    borderColor: Palette.hairlineWarm,
   },
   toppingCardSelected: {
-    backgroundColor: '#FFF1EF',
+    backgroundColor: Palette.primaryRedSoft,
     borderColor: Palette.primaryRed,
   },
-  toppingCheckbox: {
-    width: 20,
-    height: 20,
-    borderRadius: Radius.xs,
-    borderWidth: 1.5,
-    borderColor: Palette.brandCharcoal,
+  optionCardDisabled: {
+    backgroundColor: Palette.surfaceContainer,
+    borderColor: Palette.hairlineWarm,
+    opacity: 0.72,
+  },
+  optionTextDisabled: {
+    color: Palette.textSecondary,
+  },
+  unavailableTag: {
+    ...Typography.labelSm,
+    color: Palette.primaryRed,
+    marginTop: 2,
+  },
+  toppingUnavailableIcon: {
+    width: 22,
+    height: 22,
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 10,
   },
-  checkboxTick: {
-    fontSize: 12,
-    color: Palette.primaryRed,
-    fontWeight: '900',
+  toppingCheckbox: {
+    width: 22,
+    height: 22,
+    borderRadius: Radius.xs,
+    borderWidth: 1.5,
+    borderColor: Palette.outline,
+    backgroundColor: Palette.cardWhite,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 10,
+  },
+  toppingCheckboxSelected: {
+    backgroundColor: Palette.primaryRed,
+    borderColor: Palette.primaryRed,
   },
   toppingTextContainer: {
     flex: 1,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: Spacing.sm,
   },
   toppingName: {
     fontSize: 13,
     fontWeight: '600',
-    color: Palette.brandCharcoal,
+    color: Palette.chocolateBrown,
+    flexShrink: 1,
   },
   toppingNameSelected: {
-    fontWeight: '800',
-    color: Palette.brandCharcoal,
+    fontWeight: '700',
+    color: Palette.chocolateBrown,
   },
   toppingPrice: {
+    ...Typography.monoSm,
     fontSize: 12,
-    fontWeight: '800',
-    color: Palette.primaryRed,
+    fontWeight: '700',
+    color: Palette.chocolateBrown,
+    flexShrink: 0,
   },
   charCounterText: {
+    ...Typography.monoSm,
     fontSize: 12,
     fontWeight: '700',
     color: Palette.textMuted,
@@ -1175,48 +1410,132 @@ const styles = StyleSheet.create({
     color: Palette.statusDanger,
   },
   textInput: {
-    backgroundColor: Palette.cardWhite,
+    backgroundColor: Palette.cardWarmIvory,
     borderRadius: Radius.md,
-    padding: 12,
+    padding: Spacing.md,
     color: Palette.brandCharcoal,
     fontSize: 13,
     textAlignVertical: 'top',
     borderWidth: 1,
-    borderColor: Palette.borderLight,
-    minHeight: 60,
+    borderColor: Palette.hairlineWarm,
+    minHeight: 68,
   },
-  errorBanner: {
-    backgroundColor: Palette.statusDangerBg,
-    paddingHorizontal: Spacing.lg,
-    paddingVertical: Spacing.sm,
-    borderLeftWidth: 4,
-    borderLeftColor: Palette.statusDanger,
+  breakdownCard: {
+    backgroundColor: Palette.cardWarmIvory,
+    borderRadius: Radius.lg,
+    borderWidth: 1,
+    borderColor: Palette.hairlineWarm,
+    overflow: 'hidden',
   },
-  errorText: {
-    fontSize: 12,
-    color: Palette.statusDanger,
+  breakdownHeader: {
+    backgroundColor: Palette.chocolateBrown,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm + 2,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  breakdownHeaderLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+  },
+  breakdownHeaderTitle: {
+    ...Typography.labelLg,
+    color: Palette.canvasCream,
     fontWeight: '700',
+  },
+  breakdownHeaderMeta: {
+    ...Typography.monoSm,
+    color: Palette.goldenOrange,
+    fontWeight: '700',
+  },
+  breakdownBody: {
+    padding: Spacing.md,
+    gap: Spacing.xs + 2,
+  },
+  breakdownSummaryRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    gap: Spacing.md,
+  },
+  breakdownSummaryLabel: {
+    ...Typography.labelMd,
+    color: Palette.textSecondary,
+    flexShrink: 0,
+  },
+  breakdownSummaryValue: {
+    ...Typography.bodySm,
+    fontSize: 12,
+    fontWeight: '600',
+    color: Palette.chocolateBrown,
+    flex: 1,
+    textAlign: 'right',
+  },
+  breakdownDivider: {
+    height: 1,
+    backgroundColor: Palette.hairlineWarm,
+    marginVertical: Spacing.xs,
+  },
+  breakdownPriceRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: Spacing.sm,
+  },
+  breakdownPriceLabel: {
+    ...Typography.body,
+    fontSize: 12.5,
+    color: Palette.textSecondary,
+    flex: 1,
+  },
+  breakdownPriceValue: {
+    ...Typography.monoAmount,
+    fontSize: 12.5,
+    color: Palette.chocolateBrown,
+  },
+  breakdownTotalRow: {
+    borderTopWidth: 1,
+    borderTopColor: Palette.hairlineWarm,
+    paddingTop: Spacing.sm,
+    marginTop: Spacing.xs,
+  },
+  breakdownTotalLabel: {
+    ...Typography.labelLg,
+    fontSize: 14,
+    fontWeight: '700',
+    color: Palette.chocolateBrown,
+  },
+  breakdownTotalValue: {
+    ...Typography.pricePrimary,
+    fontSize: 16,
+    fontWeight: '700',
+    color: Palette.primaryRed,
+  },
+  errorBannerWrap: {
+    paddingHorizontal: Spacing.lg,
+    paddingBottom: Spacing.xs,
   },
   footer: {
     paddingHorizontal: Spacing.lg,
-    paddingTop: 10,
+    paddingTop: Spacing.sm + 2,
     borderTopWidth: 1,
-    borderTopColor: Palette.borderLight,
-    backgroundColor: Palette.cardWhite,
-    ...Shadows.subtle,
+    borderTopColor: Palette.hairlineWarm,
+    backgroundColor: Palette.cardWarmIvory,
   },
   footerRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: Spacing.md,
   },
   stepperContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Palette.surfaceCream,
-    borderRadius: Radius.pill,
+    backgroundColor: Palette.canvasCream,
+    borderRadius: Radius.button,
     borderWidth: 1,
-    borderColor: Palette.borderLight,
+    borderColor: Palette.hairlineWarm,
     overflow: 'hidden',
   },
   stepperButton: {
@@ -1225,21 +1544,19 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  stepperButtonText: {
-    fontSize: 18,
-    color: Palette.brandCharcoal,
-    fontWeight: '800',
-  },
   stepperValue: {
-    paddingHorizontal: 12,
+    ...Typography.monoAmount,
+    paddingHorizontal: 10,
     fontSize: 15,
-    fontWeight: '900',
-    color: Palette.brandCharcoal,
+    fontWeight: '800',
+    color: Palette.chocolateBrown,
   },
   saveButton: {
     flex: 1,
+    flexDirection: 'row',
+    gap: Spacing.sm,
     backgroundColor: Palette.primaryRed,
-    borderRadius: Radius.md,
+    borderRadius: Radius.button,
     minHeight: 48,
     paddingVertical: 12,
     paddingHorizontal: 14,
@@ -1248,14 +1565,18 @@ const styles = StyleSheet.create({
     ...Shadows.elevated,
   },
   saveButtonDisabled: {
-    backgroundColor: Palette.borderMedium,
+    backgroundColor: Palette.surfaceContainerHigh,
+    borderWidth: 1,
+    borderColor: Palette.hairlineWarm,
     elevation: 0,
     shadowOpacity: 0,
   },
   saveButtonText: {
+    ...Typography.button,
+    fontVariant: ['tabular-nums'],
     fontSize: 14,
-    fontWeight: '800',
-    color: '#ffffff',
+    fontWeight: '700',
+    color: '#FFFFFF',
     letterSpacing: 0.2,
   },
 });

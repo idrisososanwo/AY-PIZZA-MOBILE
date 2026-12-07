@@ -1,0 +1,214 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AY Pizza — Digital Receipt</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'ay-red': '#B91C1C',
+        'ay-chocolate': '#3E2723',
+        'ay-cream': '#FFF7E6',
+        'ay-gold': '#F59E0B',
+        'ay-charcoal': '#1F1F1F',
+        'primary': '#3E2723',
+        'on-primary': '#FFF7E6',
+        'primary-container': '#F8F0DF',
+        'on-primary-container': '#2B1613',
+        'secondary': '#B91C1C',
+        'on-secondary': '#FFFFFF',
+        'secondary-container': '#FFEDEA',
+        'on-secondary-container': '#410002',
+        'tertiary': '#855300',
+        'on-tertiary': '#FFFFFF',
+        'tertiary-container': '#FFEEDE',
+        'on-tertiary-container': '#2A1700',
+        'surface': '#FFF7E6',
+        'on-surface': '#1F1F1F',
+        'surface-variant': '#F8F0DF',
+        'on-surface-variant': '#504442',
+        'surface-container-low': '#FFFBF2',
+        'surface-container': '#F8F0DF',
+        'surface-container-high': '#E9E2D1',
+        'outline': '#827472',
+        'outline-variant': '#D3C3C0',
+        'error': '#BA1A1A',
+        'on-error': '#FFFFFF',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '10px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        '2xl': '24px',
+        '3xl': '32px',
+      },
+      fontFamily: {
+        'display': ['"Playfair Display"', 'sans-serif'],
+        'headline': ['"Playfair Display"', 'sans-serif'],
+        'title': ['"Poppins"', 'sans-serif'],
+        'body': ['"Poppins"', 'sans-serif'],
+        'label': ['"Poppins"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['40px', { lineHeight: '46px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['30px', { lineHeight: '34px', letterSpacing: '-0.4px', fontWeight: '700' }],
+        'headline-lg': ['34px', { lineHeight: '40px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'headline-lg-mobile': ['24px', { lineHeight: '30px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-sm': ['13px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'body-lg': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['13px', { lineHeight: '19px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['11px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-md': ['11px', { lineHeight: '15px', letterSpacing: '0.3px', fontWeight: '500' }],
+        'label-sm': ['10px', { lineHeight: '14px', letterSpacing: '0.6px', fontWeight: '600' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['11px', { lineHeight: '15px', letterSpacing: '0.2px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'tap': '120ms',
+        'surface-enter': '240ms',
+      },
+      transitionDelay: {
+        'tap': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'tap': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;0,700;1,600&amp;family=Poppins:wght@400;500;600;700&amp;family=Spline+Sans+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased">
+  <div class="min-h-[884px] max-w-[390px] mx-auto bg-surface flex flex-col pb-[88px]" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Contextual Header -->
+    <header class="sticky top-0 z-30 bg-surface border-b border-outline-variant px-lg pt-md pb-sm flex items-center justify-between gap-sm">
+      <div class="flex items-center gap-sm min-w-0">
+        <a href="../order-details/OrderDetails.html" aria-label="Back to Order Details" class="inline-flex items-center justify-center w-11 h-11 rounded-sm bg-surface-container-low border border-outline-variant text-primary hover:bg-surface-container transition-colors duration-tap ease-tap shrink-0">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">arrow_back</span>
+        </a>
+        <div class="flex flex-col min-w-0">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-secondary uppercase tracking-wider">Official Receipt</span>
+          <h1 data-design-text-token="title-md" class="font-headline text-title-md text-primary leading-tight truncate" data-catalogue-slot="receipt-ref">AY-REF-SLOT</h1>
+        </div>
+      </div>
+
+      <span data-design-text-token="label-sm" class="font-label text-label-sm px-sm py-xs rounded-sm bg-tertiary-container text-on-tertiary-container uppercase shrink-0">Paid</span>
+    </header>
+
+    <!-- Digital Receipt Document -->
+    <main class="flex flex-col gap-xl px-lg pt-lg">
+
+      <article aria-label="Digital receipt" class="rounded-lg bg-surface-container-low border border-outline-variant overflow-hidden flex flex-col">
+        <!-- Brand Masthead -->
+        <div class="bg-primary text-on-primary p-lg flex flex-col items-center text-center gap-xs">
+          <span data-design-text-token="headline-md" class="font-headline text-headline-md text-on-primary tracking-tight">AY PIZZA</span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-ay-gold uppercase tracking-widest">Artisan Pizzas &amp; Fresh Soft-Serve</span>
+          <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-primary mt-xs">
+            Opposite King Jaja Hall, University of Lagos, Akoka, Lagos
+          </span>
+        </div>
+
+        <!-- Reference & Date -->
+        <div class="p-lg border-b border-outline-variant flex flex-col gap-xs">
+          <div class="flex items-center justify-between">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant uppercase">Order Reference</span>
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-primary tabular-nums" data-catalogue-slot="receipt-ref-body">AY-REF-SLOT</span>
+          </div>
+          <div class="flex items-center justify-between">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant uppercase">Date</span>
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-primary" data-catalogue-slot="receipt-date">Order date slot</span>
+          </div>
+          <div class="flex items-center justify-between">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant uppercase">Customer Access</span>
+            <span data-design-text-token="body-sm" class="font-body text-body-sm text-primary">Guest &amp; Account Saved</span>
+          </div>
+        </div>
+
+        <!-- Itemised Products -->
+        <div class="p-lg border-b border-outline-variant flex flex-col gap-md">
+          <h2 data-design-text-token="label-md" class="font-label text-label-md text-primary uppercase tracking-wider">Items</h2>
+
+          <div class="flex flex-col gap-xs">
+            <div class="flex items-start justify-between gap-md">
+              <span data-design-text-token="title-sm" class="font-title text-title-sm text-primary">1x Lagos Suya Special</span>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-primary tabular-nums shrink-0">₦—</span>
+            </div>
+            <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Size Option 01 • Crust Slot 01 • Extra Topping Slot 01</span>
+          </div>
+
+          <div class="flex flex-col gap-xs">
+            <div class="flex items-start justify-between gap-md">
+              <span data-design-text-token="title-sm" class="font-title text-title-sm text-primary">1x Half &amp; Half Pizza</span>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-primary tabular-nums shrink-0">₦—</span>
+            </div>
+            <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Left: Lagos Suya Special • Right: Pepperoni &amp; Chili</span>
+          </div>
+        </div>
+
+        <!-- Totals & Payment -->
+        <div class="p-lg flex flex-col gap-sm">
+          <div class="flex items-center justify-between">
+            <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Subtotal</span>
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-primary tabular-nums">₦—</span>
+          </div>
+          <div class="flex items-center justify-between">
+            <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Applicable Charges</span>
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-primary tabular-nums">₦—</span>
+          </div>
+          <div class="flex items-center justify-between pt-sm mt-xs border-t border-outline-variant">
+            <span data-design-text-token="title-md" class="font-title text-title-md text-primary">Total Paid</span>
+            <span data-design-text-token="title-md" class="font-mono text-title-md text-primary tabular-nums">₦—</span>
+          </div>
+
+          <div class="pt-md mt-xs border-t border-outline-variant flex items-center justify-between">
+            <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Paystack Channel</span>
+            <span data-design-text-token="title-sm" class="font-title text-title-sm text-primary">Confirmed Settlement</span>
+          </div>
+        </div>
+      </article>
+
+    </main>
+
+    <!-- PDF Receipt Download & Share Actions -->
+    <footer class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[390px] z-40 bg-surface-container-low border-t border-outline-variant px-lg py-md flex items-center gap-sm">
+      <button type="button" class="h-11 px-lg rounded-sm border border-outline-variant bg-surface text-primary hover:bg-surface-container inline-flex items-center justify-center gap-xs transition-colors duration-tap ease-tap">
+        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">share</span>
+        <span data-design-text-token="label-lg" class="font-label text-label-lg">Share</span>
+      </button>
+
+      <button type="button" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" class="flex-1 h-11 inline-flex items-center justify-center gap-sm px-xl rounded-sm bg-secondary text-on-secondary hover:bg-primary transition-colors duration-tap ease-tap">
+        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">picture_as_pdf</span>
+        <span data-design-text-token="label-lg" class="font-label text-label-lg">Download PDF Receipt</span>
+      </button>
+    </footer>
+
+  </div>
+
+
+</body></html>

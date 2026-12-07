@@ -99,16 +99,16 @@ describe('Phase 3.1.3 — Cart Menu-Navigation CTA Deduplication', () => {
 
     it('preserves cart-back-to-menu-btn and empty-cart-explore-btn testIDs in CartView.tsx', () => {
       expect(cartViewSource).toContain('testID="cart-back-to-menu-btn"');
-      expect(cartViewSource).toContain('← Back to Menu');
+      expect(cartViewSource).toContain('Back to Menu');
       expect(cartViewSource).toContain('testID="empty-cart-explore-btn"');
-      expect(cartViewSource).toContain('Explore Full Menu 🍕');
+      expect(cartViewSource).toContain('Explore Full Menu');
     });
 
     it('preserves the empty state container, messaging, and suggestions in CartView.tsx', () => {
       expect(cartViewSource).toContain('testID="cart-empty-state"');
       expect(cartViewSource).toContain('Your Cart is Empty');
       expect(cartViewSource).toContain('testID="empty-cart-suggestions"');
-      expect(cartViewSource).toContain('Popular on Campus 🔥');
+      expect(cartViewSource).toContain('Popular on Campus');
     });
   });
 

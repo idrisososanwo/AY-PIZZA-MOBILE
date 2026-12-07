@@ -1,0 +1,232 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AY Pizza — Product Details</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'ay-red': '#B91C1C',
+        'ay-chocolate': '#3E2723',
+        'ay-cream': '#FFF7E6',
+        'ay-gold': '#F59E0B',
+        'ay-charcoal': '#1F1F1F',
+        'primary': '#3E2723',
+        'on-primary': '#FFF7E6',
+        'primary-container': '#F8F0DF',
+        'on-primary-container': '#2B1613',
+        'secondary': '#B91C1C',
+        'on-secondary': '#FFFFFF',
+        'secondary-container': '#FFEDEA',
+        'on-secondary-container': '#410002',
+        'tertiary': '#855300',
+        'on-tertiary': '#FFFFFF',
+        'tertiary-container': '#FFEEDE',
+        'on-tertiary-container': '#2A1700',
+        'surface': '#FFF7E6',
+        'on-surface': '#1F1F1F',
+        'surface-variant': '#F8F0DF',
+        'on-surface-variant': '#504442',
+        'surface-container-low': '#FFFBF2',
+        'surface-container': '#F8F0DF',
+        'surface-container-high': '#E9E2D1',
+        'outline': '#827472',
+        'outline-variant': '#D3C3C0',
+        'error': '#BA1A1A',
+        'on-error': '#FFFFFF',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '10px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        '2xl': '24px',
+        '3xl': '32px',
+      },
+      fontFamily: {
+        'display': ['"Playfair Display"', 'sans-serif'],
+        'headline': ['"Playfair Display"', 'sans-serif'],
+        'title': ['"Poppins"', 'sans-serif'],
+        'body': ['"Poppins"', 'sans-serif'],
+        'label': ['"Poppins"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['40px', { lineHeight: '46px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['30px', { lineHeight: '34px', letterSpacing: '-0.4px', fontWeight: '700' }],
+        'headline-lg': ['34px', { lineHeight: '40px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'headline-lg-mobile': ['24px', { lineHeight: '30px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-sm': ['13px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'body-lg': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['13px', { lineHeight: '19px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['11px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-md': ['11px', { lineHeight: '15px', letterSpacing: '0.3px', fontWeight: '500' }],
+        'label-sm': ['10px', { lineHeight: '14px', letterSpacing: '0.6px', fontWeight: '600' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['11px', { lineHeight: '15px', letterSpacing: '0.2px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'tap': '120ms',
+        'surface-enter': '240ms',
+      },
+      transitionDelay: {
+        'tap': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'tap': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;0,700;1,600&amp;family=Poppins:wght@400;500;600;700&amp;family=Spline+Sans+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased">
+  <div class="min-h-[884px] max-w-[390px] mx-auto bg-surface flex flex-col pb-[88px]" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Contextual Header -->
+    <header class="sticky top-0 z-30 bg-surface border-b border-outline-variant px-lg pt-md pb-sm flex items-center justify-between gap-sm">
+      <div class="flex items-center gap-sm min-w-0">
+        <a href="../menu-main/MenuMain.html" aria-label="Back to Menu" class="inline-flex items-center justify-center w-9 h-9 rounded-sm bg-surface-container-low border border-outline-variant text-primary hover:bg-surface-container transition-colors duration-tap ease-tap shrink-0">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">arrow_back</span>
+        </a>
+        <div class="flex flex-col min-w-0">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-secondary uppercase tracking-wider">Pizza Menu</span>
+          <span data-design-text-token="title-sm" class="font-title text-title-sm text-primary truncate">Product Details</span>
+        </div>
+      </div>
+
+      <button type="button" aria-label="Cart with 3 items" data-component-id="button-icon-header" data-component-type="button" data-component-variant="icon" class="relative inline-flex items-center justify-center w-9 h-9 rounded-sm bg-surface-container-low border border-outline-variant text-primary hover:bg-primary hover:text-on-primary transition-colors duration-tap ease-tap shrink-0">
+        <span class="material-symbols-outlined text-[19px]" aria-hidden="true">shopping_bag</span>
+        <span id="cart-count-pd" data-design-text-token="mono-sm" class="font-mono text-mono-sm absolute -top-1 -right-1 min-w-4 h-4 px-xs rounded-full bg-secondary text-on-secondary flex items-center justify-center tabular-nums">3</span>
+      </button>
+    </header>
+
+    <!-- Main Product Showcase -->
+    <main class="flex flex-col gap-2xl px-lg pt-lg">
+
+      <!-- Prominent Food Photography -->
+      <section aria-label="Product photograph" class="rounded-lg overflow-hidden border border-outline-variant bg-surface-container-low">
+        <img src="https://lh3.googleusercontent.com/aida/ALJJyrAMltwRaLFKLg4MoVj1iET7p-5XkPlscSy3ttEDb75sU7shCD-waAIa-Pytz-wkCWyBV5o9T89ihQY1C4JmWSbUwRWlmIDjaD6XrExEm8uMwJUTxhx6qG7LLcY2siRRWDii7PJvXbN1DP47FIDEZsEUXD-prmYlBYuBaf-mgLsVKU2ZToJMt_NZNzmbg2a0_KqmIk9YNHZAjbJ3hw5cFbcQzriakpenKH05Ibt3CnvwDalsC3v6UlecmOhPxtVy" alt="Lagos Suya Special artisan pizza" class="w-full aspect-[4/3] object-cover">
+      </section>
+
+      <!-- Product Title, Availability, Price & Description -->
+      <section aria-label="Product information" class="flex flex-col gap-md">
+        <div class="flex items-center justify-between gap-sm">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm px-sm py-xs rounded-sm bg-tertiary-container text-on-tertiary-container uppercase tracking-wider">
+            Available
+          </span>
+          <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant" data-catalogue-slot="category">Category: Pizza</span>
+        </div>
+
+        <div class="flex items-start justify-between gap-md">
+          <h1 data-design-text-token="headline-lg-mobile" class="font-headline text-headline-lg-mobile text-primary text-balance" data-catalogue-slot="product-name">
+            Lagos Suya Special
+          </h1>
+          <span data-design-text-token="headline-md" class="font-mono text-headline-md text-primary tabular-nums shrink-0" data-catalogue-slot="product-price">₦—</span>
+        </div>
+
+        <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant text-pretty" data-catalogue-slot="product-description">
+          Editable product description slot loaded directly from the AY Pizza catalogue.
+        </p>
+      </section>
+
+      <!-- Relevant Product Information -->
+      <section aria-label="Product details" class="rounded-md bg-surface-container-low border border-outline-variant p-md flex flex-col gap-md">
+        <div class="flex items-center justify-between gap-md pb-sm border-b border-outline-variant">
+          <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface-variant">Preparation</span>
+          <span data-design-text-token="body-sm" class="font-body text-body-sm text-primary" data-catalogue-slot="prep-note">Made to order</span>
+        </div>
+        <div class="flex items-center justify-between gap-md pb-sm border-b border-outline-variant">
+          <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface-variant">Customisation</span>
+          <span data-design-text-token="body-sm" class="font-body text-body-sm text-primary">Supported for this item</span>
+        </div>
+        <div class="flex items-center justify-between gap-md">
+          <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface-variant">Dietary &amp; Allergens</span>
+          <span data-design-text-token="body-sm" class="font-body text-body-sm text-primary" data-catalogue-slot="allergen-note">Catalogue note slot</span>
+        </div>
+      </section>
+
+      <!-- Customisation Entry Points -->
+      <section aria-label="Ordering options" class="flex flex-col gap-sm">
+        <a href="../product-customisation/ProductCustomisation.html" class="flex items-center justify-between gap-md p-md rounded-md bg-surface-container-low border border-outline-variant hover:border-primary transition-colors duration-tap ease-tap">
+          <div class="flex items-center gap-md">
+            <span class="material-symbols-outlined text-[20px] text-primary" aria-hidden="true">tune</span>
+            <div class="flex flex-col">
+              <span data-design-text-token="title-sm" class="font-title text-title-sm text-primary">Customise Size, Crust &amp; Toppings</span>
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Configure supported catalogue options</span>
+            </div>
+          </div>
+          <span class="material-symbols-outlined text-[18px] text-on-surface-variant" aria-hidden="true">chevron_right</span>
+        </a>
+
+        <a href="../product-half-half/ProductHalfHalf.html" class="flex items-center justify-between gap-md p-md rounded-md bg-surface-container-low border border-outline-variant hover:border-primary transition-colors duration-tap ease-tap">
+          <div class="flex items-center gap-md">
+            <span class="material-symbols-outlined text-[20px] text-secondary" aria-hidden="true">contrast</span>
+            <div class="flex flex-col">
+              <span data-design-text-token="title-sm" class="font-title text-title-sm text-primary">Order as Half &amp; Half</span>
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Pair two supported pizza halves</span>
+            </div>
+          </div>
+          <span class="material-symbols-outlined text-[18px] text-on-surface-variant" aria-hidden="true">chevron_right</span>
+        </a>
+      </section>
+
+    </main>
+
+    <!-- Persistent Bottom Ordering Action -->
+    <footer class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[390px] z-40 bg-surface-container-low border-t border-outline-variant px-lg py-md flex items-center justify-between gap-md">
+      <div class="flex items-center border border-outline-variant rounded-sm bg-surface">
+        <button type="button" aria-label="Decrease quantity" onclick="updateQtyPd(-1)" class="w-9 h-9 inline-flex items-center justify-center text-primary hover:bg-surface-container">
+          <span class="material-symbols-outlined text-[16px]" aria-hidden="true">remove</span>
+        </button>
+        <span id="qty-pd" data-design-text-token="mono-md" class="font-mono text-mono-md text-primary px-sm tabular-nums">1</span>
+        <button type="button" aria-label="Increase quantity" onclick="updateQtyPd(1)" class="w-9 h-9 inline-flex items-center justify-center text-primary hover:bg-surface-container">
+          <span class="material-symbols-outlined text-[16px]" aria-hidden="true">add</span>
+        </button>
+      </div>
+
+      <button type="button" onclick="addPdToCart()" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" class="flex-1 inline-flex items-center justify-center gap-sm px-lg py-sm rounded-sm bg-secondary text-on-secondary hover:bg-primary transition-colors duration-tap ease-tap">
+        <span data-design-text-token="label-lg" class="font-label text-label-lg">Add to Cart</span>
+        <span data-design-text-token="mono-md" class="font-mono text-mono-md tabular-nums">₦—</span>
+      </button>
+    </footer>
+
+  </div>
+
+  <script>
+    let qtyPd = 1;
+    function updateQtyPd(delta) {
+      qtyPd = Math.max(1, qtyPd + delta);
+      document.getElementById('qty-pd').textContent = String(qtyPd);
+    }
+    function addPdToCart() {
+      const el = document.getElementById('cart-count-pd');
+      el.textContent = String(parseInt(el.textContent || '0', 10) + qtyPd);
+    }
+  </script>
+
+
+</body></html>

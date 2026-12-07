@@ -57,6 +57,15 @@ jest.mock('expo-clipboard', () => ({
   getStringAsync: jest.fn(async () => ''),
 }));
 
+// Mock for expo-font (Expo SDK 58 / v58.0.11 runtime loader)
+jest.mock('expo-font', () => ({
+  useFonts: jest.fn(() => [true, null]),
+  loadAsync: jest.fn(async () => {}),
+  isLoaded: jest.fn(() => true),
+  isLoading: jest.fn(() => false),
+  getLoadedFonts: jest.fn(() => ['PlayfairDisplay-SemiBold']),
+}));
+
 // Mock for expo-file-system (Expo SDK 58 File & Paths API)
 const mockFileCreate = jest.fn();
 const mockFileWrite = jest.fn(async () => {});

@@ -46,7 +46,7 @@ describe('Phase 4.1.2: Unified Product Sheet Layout & Content Visibility', () =>
     it('positions sticky footer outside ScrollView with safe area handling', () => {
       expect(customizerContent).toContain('Math.max(insets.bottom, 12)');
       expect(customizerContent).toContain('footer: {');
-      expect(customizerContent).toContain('backgroundColor: Palette.cardWhite,');
+      expect(customizerContent).toContain('backgroundColor: Palette.cardWarmIvory,');
     });
   });
 
@@ -100,14 +100,15 @@ describe('Phase 4.1.2: Unified Product Sheet Layout & Content Visibility', () =>
       expect(customizerContent).toContain('minHeight: 52');
     });
 
-    it('preserves crust selection, toppings checkboxes and touch targets', () => {
+    it('preserves toppings checkboxes and accessible >= 44dp touch targets without unsupported crust controls', () => {
       expect(customizerContent).toContain('accessibilityRole="checkbox"');
-      expect(customizerContent).toContain('minHeight: 44'); // toppingCard
+      expect(customizerContent).toContain('minHeight: 48'); // toppingCard (>= 44dp)
+      expect(customizerContent).not.toContain('Select Crust');
     });
 
     it('preserves kitchen special instructions text input', () => {
       expect(customizerContent).toContain('Special Kitchen Instructions');
-      expect(customizerContent).toContain('placeholder="e.g. Extra crispy crust, less spicy sauce..."');
+      expect(customizerContent).toContain('placeholder="e.g. Well-done bake, less spicy sauce, extra napkins..."');
     });
   });
 

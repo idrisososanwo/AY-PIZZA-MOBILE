@@ -6,6 +6,7 @@ import { Brand } from '../constants/brand';
 import { Palette, Radius, Shadows, Typography, Spacing } from '../theme';
 import { getProductImage } from '../constants/images';
 import { AYBadge } from './ui/AYBadge';
+import { AYIcon } from './ui/AYIcon';
 import { AYModalCloseButton } from './common/AYModalCloseButton';
 
 interface ProductDetailModalProps {
@@ -37,7 +38,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
           {/* Subtle Sheet Grab Handle */}
           <View style={styles.sheetHandleBar} />
 
-          {/* Hero Image with Close button overlay */}
+          {/* Hero Image with Close Button Overlay & Stitch Framing */}
           <View style={styles.imageHeroContainer}>
             <Image source={foodImage} style={styles.imageHero} resizeMode="cover" />
             <AYModalCloseButton
@@ -57,25 +58,27 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
               />
             </View>
 
-            {product.isAvailable && (
-              <View style={styles.freshBadgeContainer}>
-                <AYBadge
-                  label="🔥 Baked Fresh"
-                  variant="promo"
-                />
-              </View>
-            )}
+            <View style={styles.freshBadgeContainer}>
+              <AYBadge
+                label={product.isAvailable ? 'Available' : 'Out of Stock'}
+                variant={product.isAvailable ? 'promo' : 'outOfStock'}
+              />
+            </View>
           </View>
 
           <ScrollView style={styles.scrollBody} showsVerticalScrollIndicator={false}>
             {/* Title & Price Header */}
             <View style={styles.titlePriceRow}>
               <View style={styles.titleColumn}>
+                <Text style={styles.categorySubtitle}>
+                  AY Campus Gourmet • {product.categorySlug}
+                </Text>
                 <Text style={styles.productTitle}>{product.name}</Text>
-                <Text style={styles.categorySubtitle}>AY Campus Gourmet • {product.categorySlug}</Text>
               </View>
               <View style={styles.priceColumn}>
-                <Text style={styles.pricePrefix}>Starting at</Text>
+                <Text style={styles.pricePrefix}>
+                  {hasCustomizations ? 'Starting at' : 'Price'}
+                </Text>
                 <Text style={styles.priceValue}>₦{product.basePrice.toLocaleString()}</Text>
               </View>
             </View>
@@ -88,7 +91,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
               <View style={styles.sectionContainer}>
                 <View style={styles.sectionHeaderRow}>
                   <Text style={styles.sectionTitle}>Available Sizes</Text>
-                  <Text style={styles.sectionHint}>Select size during customization</Text>
+                  <Text style={styles.sectionHint}>Select size during customisation</Text>
                 </View>
                 <View style={styles.chipsContainer}>
                   {product.sizes.map((s) => (
@@ -107,15 +110,15 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
               </View>
             )}
 
-            {/* Preparation / Campus Note */}
+            {/* Verified Preparation & Campus Note (Zero Allergen Placeholders) */}
             <View style={styles.locationNote}>
               <View style={styles.locationNoteIconCircle}>
-                <Text style={styles.locationNoteIcon}>🍕</Text>
+                <AYIcon name="local_pizza" size={18} color={Palette.primaryRed} />
               </View>
               <View style={styles.locationNoteContent}>
-                <Text style={styles.locationNoteHeading}>Campus Hand-Tossed Quality</Text>
+                <Text style={styles.locationNoteHeading}>Made to Order at UNILAG</Text>
                 <Text style={styles.locationNoteText}>
-                  Hand-tossed & baked fresh to order at AY Pizza, {Brand.location.address}. Rapid delivery to campus hostels and faculty offices.
+                  Freshly prepared at AY Pizza, {Brand.location.address}. Rapid delivery to campus hostels and faculty offices.
                 </Text>
               </View>
             </View>
@@ -140,12 +143,17 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                     : `Add ${product.name} to order for ₦${product.basePrice.toLocaleString()}`
               }
             >
+              <AYIcon
+                name={hasCustomizations ? 'tune' : 'shopping_bag'}
+                size={18}
+                color="#FFFFFF"
+              />
               <Text style={styles.ctaButtonText}>
                 {!product.isAvailable
                   ? 'Currently Out of Stock'
                   : hasCustomizations
-                    ? 'Configure & Customize 🍕'
-                    : `Add to Order • ₦${product.basePrice.toLocaleString()} 🛒`}
+                    ? 'Configure & Customize'
+                    : `Add to Order • ₦${product.basePrice.toLocaleString()}`}
               </Text>
             </TouchableOpacity>
           </View>
@@ -169,7 +177,7 @@ const styles = StyleSheet.create({
     paddingBottom: Spacing.xl,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: Palette.borderLight,
+    borderColor: Palette.hairlineWarm,
     ...Shadows.modal,
   },
   sheetHandleBar: {
@@ -183,9 +191,11 @@ const styles = StyleSheet.create({
   },
   imageHeroContainer: {
     width: '100%',
-    height: 240,
+    height: 220,
     position: 'relative',
-    backgroundColor: Palette.surfaceCream,
+    backgroundColor: Palette.surfaceContainer,
+    borderBottomWidth: 1,
+    borderBottomColor: Palette.hairlineWarm,
   },
   imageHero: {
     width: '100%',
@@ -197,11 +207,6 @@ const styles = StyleSheet.create({
     right: 10,
     zIndex: 10,
     ...Shadows.subtle,
-  },
-  closeButtonText: {
-    fontSize: 18,
-    color: '#FFFFFF',
-    fontWeight: '800',
   },
   categoryBadgeContainer: {
     position: 'absolute',
@@ -225,42 +230,40 @@ const styles = StyleSheet.create({
   },
   titleColumn: {
     flex: 1,
+    minWidth: 0,
     marginRight: Spacing.md,
   },
   productTitle: {
-    ...Typography.pageTitle,
+    ...Typography.headlineMd,
     color: Palette.brandCharcoal,
     fontSize: 22,
-    fontWeight: '900',
+    lineHeight: 28,
   },
   categorySubtitle: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: Palette.textMuted,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-    marginTop: 2,
+    ...Typography.labelSm,
+    color: Palette.primaryRed,
+    letterSpacing: 0.6,
+    marginBottom: 2,
   },
   priceColumn: {
     alignItems: 'flex-end',
+    flexShrink: 0,
   },
   pricePrefix: {
-    fontSize: 10,
-    fontWeight: '700',
+    ...Typography.pricePrefix,
     color: Palette.textMuted,
-    textTransform: 'uppercase',
     letterSpacing: 0.5,
   },
   priceValue: {
     ...Typography.priceLarge,
-    fontSize: 22,
-    fontWeight: '900',
+    fontSize: 21,
+    fontWeight: '700',
     color: Palette.primaryRed,
   },
   descriptionText: {
     ...Typography.body,
     fontSize: 14,
-    lineHeight: 22,
+    lineHeight: 21,
     color: Palette.textSecondary,
     marginBottom: Spacing.lg,
   },
@@ -274,10 +277,10 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.sm,
   },
   sectionTitle: {
-    ...Typography.sectionTitle,
-    fontSize: 15,
-    fontWeight: '800',
-    color: Palette.brandCharcoal,
+    ...Typography.headlineMd,
+    fontSize: 16,
+    lineHeight: 22,
+    color: Palette.chocolateBrown,
   },
   sectionHint: {
     fontSize: 11,
@@ -292,23 +295,23 @@ const styles = StyleSheet.create({
   sizeChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Palette.cardWhite,
+    backgroundColor: Palette.cardWarmIvory,
     paddingHorizontal: 14,
     paddingVertical: 10,
     borderRadius: Radius.button,
     borderWidth: 1,
-    borderColor: Palette.borderLight,
-    ...Shadows.subtle,
+    borderColor: Palette.hairlineWarm,
   },
   sizeChipName: {
     fontSize: 13,
     fontWeight: '700',
-    color: Palette.brandCharcoal,
+    color: Palette.chocolateBrown,
     marginRight: 6,
   },
   sizeChipPrice: {
+    ...Typography.monoSm,
     fontSize: 12,
-    fontWeight: '800',
+    fontWeight: '700',
     color: Palette.primaryRed,
   },
   sizeChipBase: {
@@ -319,33 +322,30 @@ const styles = StyleSheet.create({
   locationNote: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    backgroundColor: Palette.cardWhite,
+    backgroundColor: Palette.cardWarmIvory,
     borderRadius: Radius.lg,
     padding: Spacing.md,
     borderWidth: 1,
-    borderColor: Palette.borderLight,
+    borderColor: Palette.hairlineWarm,
     marginBottom: Spacing.lg,
-    ...Shadows.subtle,
   },
   locationNoteIconCircle: {
-    width: 32,
-    height: 32,
+    width: 34,
+    height: 34,
     borderRadius: Radius.pill,
-    backgroundColor: Palette.surfaceCream,
+    backgroundColor: Palette.primaryRedSoft,
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: Spacing.sm,
   },
-  locationNoteIcon: {
-    fontSize: 16,
-  },
   locationNoteContent: {
     flex: 1,
+    minWidth: 0,
   },
   locationNoteHeading: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: Palette.brandCharcoal,
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: Palette.chocolateBrown,
     marginBottom: 2,
   },
   locationNoteText: {
@@ -356,28 +356,33 @@ const styles = StyleSheet.create({
   modalFooter: {
     paddingHorizontal: Spacing.lg,
     paddingTop: Spacing.sm,
-    backgroundColor: Palette.canvasCream,
+    backgroundColor: Palette.cardWarmIvory,
     borderTopWidth: 1,
-    borderTopColor: Palette.borderSubtle,
+    borderTopColor: Palette.hairlineWarm,
   },
   ctaButton: {
     backgroundColor: Palette.primaryRed,
-    borderRadius: Radius.md,
+    borderRadius: Radius.button,
     minHeight: 52,
     paddingVertical: 14,
+    flexDirection: 'row',
+    gap: Spacing.sm,
     alignItems: 'center',
     justifyContent: 'center',
     ...Shadows.elevated,
   },
   ctaButtonDisabled: {
-    backgroundColor: Palette.borderMedium,
+    backgroundColor: Palette.surfaceContainerHigh,
+    borderWidth: 1,
+    borderColor: Palette.hairlineWarm,
     elevation: 0,
     shadowOpacity: 0,
   },
   ctaButtonText: {
     ...Typography.button,
-    fontSize: 16,
-    fontWeight: '800',
+    fontVariant: ['tabular-nums'],
+    fontSize: 15,
+    fontWeight: '700',
     color: '#FFFFFF',
     letterSpacing: 0.3,
   },

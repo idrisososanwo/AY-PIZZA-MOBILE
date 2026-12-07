@@ -9,8 +9,9 @@ import {
   Alert,
   RefreshControl,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors } from '../constants/colors';
-import { Palette, Radius, Shadows, Spacing } from '../theme';
+import { Palette, Radius, Shadows, Spacing, Typography, FontFamilies } from '../theme';
 import { GuestReceiptStore, GuestReceiptRecord } from '../domains/order/guest-receipt-store';
 import { Order, OrderStatus } from '../types/order';
 import { orderService } from '../domains/order/order-service';
@@ -19,6 +20,7 @@ import { Product } from '../types/catalog';
 import { OrderTrackingModal } from './OrderTrackingModal';
 import { OrderReceiptModal } from './OrderReceiptModal';
 import { CancelOrderConfirmationModal } from './CancelOrderConfirmationModal';
+import { AYIcon, AYIconName } from './ui';
 
 interface OrdersScreenProps {
   userId?: string | null;
@@ -34,13 +36,16 @@ interface UnifiedOrderEntry {
   receiptToken?: string;
 }
 
+export type OrdersFilterTab = 'all' | 'active' | 'completed' | 'cancelled';
+
 export const OrdersScreen: React.FC<OrdersScreenProps> = ({
   userId,
   catalogProducts,
   onExploreMenu,
   onNavigateToCart,
 }) => {
-  const [activeTab, setActiveTab] = useState<'active' | 'completed' | 'cancelled'>('active');
+  const insets = useSafeAreaInsets();
+  const [activeTab, setActiveTab] = useState<OrdersFilterTab>('active');
   const [loading, setLoading] = useState(true);
   const [orderEntries, setOrderEntries] = useState<UnifiedOrderEntry[]>([]);
   const [fetchedOrders, setFetchedOrders] = useState<Map<string, Order>>(new Map());
@@ -158,7 +163,9 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({
   });
 
   const displayList =
-    activeTab === 'active'
+    activeTab === 'all'
+      ? orderEntries
+      : activeTab === 'active'
       ? activeEntries
       : activeTab === 'completed'
       ? completedEntries
@@ -193,6 +200,7 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({
             lineTotal: (item.basePrice + (item.sizePrice || 0)) * item.quantity,
             customizations: item.customizations || [],
             halfSecondaryFlavor: item.halfSecondaryFlavor || undefined,
+            flavors: Array.isArray(item.flavors) && item.flavors.length > 0 ? item.flavors : undefined,
             specialInstructions: item.specialInstructions || undefined,
             itemHash: `reorder_${order.id}_${liveProduct.id}_${i}`,
           });
@@ -202,7 +210,7 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({
 
       if (addedCount > 0) {
         Alert.alert(
-          'Added to Cart! 🛒',
+          'Added to Cart',
           `Reordered ${addedCount} available item(s) from Order #${order.orderNumber}.`,
           [
             { text: 'View Cart', onPress: onNavigateToCart },
@@ -272,41 +280,44 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({
     };
   }, [selectedReceiptOrder?.order?.id, selectedReceiptOrder?.receiptToken]);
 
-  const getStatusBadge = (status?: OrderStatus) => {
+  const getStatusBadge = (
+    status?: OrderStatus
+  ): { label: string; bg: string; text: string; icon: AYIconName } => {
     switch (status) {
       case 'CONFIRMED':
-        return { label: 'Confirmed 💳', bg: '#FFF3DD', text: Colors.charcoal };
+        return { label: 'Confirmed', bg: Palette.amberSoft, text: Palette.tertiaryText, icon: 'check_circle' };
       case 'ACCEPTED':
-        return { label: 'Kitchen Accepted 👨‍🍳', bg: '#FFF1EF', text: Colors.primaryRed };
+        return { label: 'Kitchen Accepted', bg: Palette.primaryRedSoft, text: Palette.primaryRed, icon: 'inventory_2' };
       case 'PREPARING':
-        return { label: 'In Pizza Oven 🔥', bg: '#FFF1EF', text: Colors.primaryRed };
+        return { label: 'Baking in Oven', bg: Palette.amberSoft, text: Palette.tertiaryText, icon: 'local_pizza' };
       case 'READY_FOR_PICKUP':
-        return { label: 'Ready for Pickup 📦', bg: '#EBF8F0', text: Colors.freshGreen };
+        return { label: 'Ready', bg: Palette.statusSuccessBg, text: Palette.statusSuccess, icon: 'inventory_2' };
       case 'IN_TRANSIT':
-        return { label: 'Courier On Way 🛵', bg: '#F3E8FF', text: '#7C3AED' };
+        return { label: 'Out for Delivery', bg: Palette.statusInfoBg, text: Palette.statusInfo, icon: 'local_shipping' };
       case 'DELIVERED':
-        return { label: 'Completed ✅', bg: '#EBF8F0', text: Colors.freshGreen };
+        return { label: 'Completed', bg: Palette.surfaceContainer, text: Palette.chocolateBrown, icon: 'verified' };
       case 'CANCELLED':
-        return { label: 'Cancelled 🚫', bg: Colors.softTomato, text: Colors.primaryRed };
+        return { label: 'Cancelled', bg: Palette.primaryRedSoft, text: Palette.statusDanger, icon: 'block' };
       case 'REFUNDED':
-        return { label: 'Refunded 💳', bg: '#EBF8F0', text: Colors.freshGreen };
+        return { label: 'Refunded', bg: Palette.statusSuccessBg, text: Palette.statusSuccess, icon: 'check_circle' };
       default:
-        return { label: 'Processing ⏱️', bg: '#FFF3DD', text: Colors.charcoal };
+        return { label: 'Processing', bg: Palette.amberSoft, text: Palette.tertiaryText, icon: 'hourglass_top' };
     }
   };
 
   const getPaymentStatusText = (order?: Order) => {
     if (!order) return 'Verified Record';
-    if (order.status === 'REFUNDED') return 'Refund Confirmed ✅';
+    if (order.status === 'REFUNDED') return 'Refund Confirmed';
     if (order.status === 'CANCELLED') {
-      if (order.refundStatus === 'REFUNDED') return 'Refund Confirmed ✅';
+      if (order.refundStatus === 'REFUNDED') return 'Refund Confirmed';
       if (order.refundStatus === 'REFUND_REQUIRED' || order.refundStatus === 'REFUND_PENDING') {
-        return 'Refund Pending Review ⏳';
+        return 'Refund Pending Review';
       }
-      return 'Payment Cancelled';
+      return 'Order Cancelled';
     }
     if (
       [
+        'PAID',
         'CONFIRMED',
         'ACCEPTED',
         'PREPARING',
@@ -315,48 +326,67 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({
         'DELIVERED',
       ].includes(order.status)
     ) {
-      return 'Paid via Paystack ✅';
+      return 'Paid via Paystack';
     }
-    return 'Payment Pending ⏳';
+    return 'Payment Pending';
   };
+
+  const filterTabs: { key: OrdersFilterTab; label: string; count: number }[] = [
+    { key: 'all', label: 'All', count: orderEntries.length },
+    { key: 'active', label: 'Active', count: activeEntries.length },
+    { key: 'completed', label: 'Completed', count: completedEntries.length },
+    { key: 'cancelled', label: 'Cancelled', count: cancelledEntries.length },
+  ];
 
   return (
     <View style={styles.container}>
-      {/* Tab Segment Selector */}
-      <View style={styles.tabSelector}>
-        <TouchableOpacity
-          style={[styles.segmentBtn, activeTab === 'active' && styles.segmentBtnActive]}
-          onPress={() => setActiveTab('active')}
-          activeOpacity={0.8}
-        >
-          <Text style={[styles.segmentText, activeTab === 'active' && styles.segmentTextActive]}>
-            Active ({activeEntries.length})
-          </Text>
-        </TouchableOpacity>
+      {/* Stitch Editorial Header + Underline Status Filter Tabs */}
+      <View style={styles.headerBlock}>
+        <View style={styles.titleRow}>
+          <View>
+            <Text style={styles.headerEyebrow}>ORDER HISTORY</Text>
+            <Text style={styles.headerTitle}>Orders</Text>
+          </View>
+          <View style={styles.headerCountPill}>
+            <Text style={styles.headerCountText}>
+              {orderEntries.length} {orderEntries.length === 1 ? 'Order' : 'Orders'}
+            </Text>
+          </View>
+        </View>
 
-        <TouchableOpacity
-          style={[styles.segmentBtn, activeTab === 'completed' && styles.segmentBtnActive]}
-          onPress={() => setActiveTab('completed')}
-          activeOpacity={0.8}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.tabsRow}
+          accessibilityRole="tablist"
         >
-          <Text style={[styles.segmentText, activeTab === 'completed' && styles.segmentTextActive]}>
-            Completed ({completedEntries.length})
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={[styles.segmentBtn, activeTab === 'cancelled' && styles.segmentBtnActive]}
-          onPress={() => setActiveTab('cancelled')}
-          activeOpacity={0.8}
-        >
-          <Text style={[styles.segmentText, activeTab === 'cancelled' && styles.segmentTextActive]}>
-            Cancelled ({cancelledEntries.length})
-          </Text>
-        </TouchableOpacity>
+          {filterTabs.map((tab) => {
+            const isSelected = activeTab === tab.key;
+            return (
+              <TouchableOpacity
+                key={tab.key}
+                style={[styles.filterTab, isSelected && styles.filterTabActive]}
+                onPress={() => setActiveTab(tab.key)}
+                activeOpacity={0.8}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: isSelected }}
+                accessibilityLabel={`${tab.label} orders (${tab.count})`}
+                testID={`orders-tab-${tab.key}`}
+              >
+                <Text style={[styles.filterTabText, isSelected && styles.filterTabTextActive]}>
+                  {tab.label} ({tab.count})
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
       </View>
 
       <ScrollView
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingBottom: Math.max(insets.bottom + 84, 96) },
+        ]}
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
@@ -368,31 +398,47 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({
         }
       >
         {loading ? (
-          <View style={styles.loadingContainer}>
+          <View style={styles.loadingContainer} testID="orders-loading-state">
             <ActivityIndicator size="large" color={Colors.primaryRed} />
             <Text style={styles.loadingText}>Fetching order receipts...</Text>
           </View>
         ) : displayList.length === 0 ? (
           /* EMPTY STATE */
-          <View style={styles.emptyContainer}>
-            <Text style={styles.emptyIcon}>{activeTab === 'cancelled' ? '🚫' : '🍕'}</Text>
+          <View style={styles.emptyContainer} testID={`orders-empty-${activeTab}`}>
+            <View style={styles.emptyIconCircle}>
+              <AYIcon
+                name={activeTab === 'cancelled' ? 'block' : 'receipt_long'}
+                size={28}
+                color={activeTab === 'cancelled' ? Palette.statusDanger : Palette.chocolateBrown}
+              />
+            </View>
             <Text style={styles.emptyTitle}>
-              {activeTab === 'active'
+              {activeTab === 'all'
+                ? 'No Orders Yet'
+                : activeTab === 'active'
                 ? 'No Active Orders'
                 : activeTab === 'completed'
                 ? 'No Completed Orders Yet'
                 : 'No Cancelled Orders'}
             </Text>
             <Text style={styles.emptySubtitle}>
-              {activeTab === 'active'
-                ? 'When you order delicious pizza, you can track baking and delivery progression right here!'
+              {activeTab === 'all' || activeTab === 'active'
+                ? 'When you order handcrafted pizzas or soft-serve treats, you can track oven baking and delivery progression right here.'
                 : activeTab === 'completed'
-                ? 'Orders confirmed on this device or your account will be archived here for easy receipt viewing and reordering.'
+                ? 'Completed orders confirmed on this device or your account appear here for instant receipt access and reordering.'
                 : 'Orders cancelled prior to kitchen acceptance or refunded appear here.'}
             </Text>
             {activeTab !== 'cancelled' && (
-              <TouchableOpacity style={styles.exploreBtn} onPress={onExploreMenu} activeOpacity={0.85}>
-                <Text style={styles.exploreBtnText}>Browse AY Pizza Menu 🍕</Text>
+              <TouchableOpacity
+                style={styles.exploreBtn}
+                onPress={onExploreMenu}
+                activeOpacity={0.85}
+                accessibilityRole="button"
+                accessibilityLabel="Browse AY Pizza Menu"
+                testID="orders-empty-browse-btn"
+              >
+                <AYIcon name="restaurant_menu" size={16} color="#FFFFFF" />
+                <Text style={styles.exploreBtnText}>Browse AY Pizza Menu</Text>
               </TouchableOpacity>
             )}
           </View>
@@ -402,13 +448,26 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({
             const order = fetchedOrders.get(rec.orderId);
             const badge = getStatusBadge(order?.status);
             const paymentStatusText = getPaymentStatusText(order);
+            const isCardCancelled = order?.status === 'CANCELLED' || order?.status === 'REFUNDED';
+            const isCardCompleted = order?.status === 'DELIVERED';
+            const isCardActive = !isCardCancelled && !isCardCompleted;
 
             return (
-              <View key={rec.orderId} style={styles.orderCard}>
+              <View
+                key={rec.orderId}
+                style={[
+                  styles.orderCard,
+                  isCardActive && styles.orderCardActive,
+                  isCardCancelled && styles.orderCardCancelled,
+                ]}
+                testID={`order-card-${rec.orderId}`}
+              >
                 {/* Header */}
                 <View style={styles.orderHeaderRow}>
-                  <View>
-                    <Text style={styles.orderNumberText}>Order #{rec.orderNumber}</Text>
+                  <View style={styles.orderHeaderLeft}>
+                    <Text style={styles.orderNumberText} numberOfLines={1}>
+                      #{rec.orderNumber}
+                    </Text>
                     <Text style={styles.orderDateText}>
                       {new Date(rec.savedAt).toLocaleDateString('en-GB', {
                         day: 'numeric',
@@ -420,6 +479,7 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({
                     </Text>
                   </View>
                   <View style={[styles.statusBadge, { backgroundColor: badge.bg }]}>
+                    <AYIcon name={badge.icon} size={12} color={badge.text} />
                     <Text style={[styles.statusBadgeText, { color: badge.text }]}>
                       {badge.label}
                     </Text>
@@ -434,16 +494,27 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({
                         <Text key={idx} style={styles.itemLine}>
                           {item.quantity}x {item.productName}
                           {item.sizeName ? ` (${item.sizeName})` : ''}
+                          {item.halfSecondaryFlavor ? ` + ${item.halfSecondaryFlavor}` : ''}
+                          {Array.isArray(item.flavors) && item.flavors.length > 0
+                            ? ` (${item.flavors.join(', ')})`
+                            : ''}
                         </Text>
                       ))}
                     </View>
 
                     <View style={styles.fulfillmentRow}>
-                      <Text style={styles.fulfillmentText}>
-                        {order.fulfillmentType === 'delivery'
-                          ? `🛵 Campus Delivery to ${order.landmarkName || 'UNILAG'}`
-                          : '🏬 Pickup at King Jaja Hall'}
-                      </Text>
+                      <View style={styles.fulfillmentLeft}>
+                        <AYIcon
+                          name={order.fulfillmentType === 'delivery' ? 'local_shipping' : 'storefront'}
+                          size={14}
+                          color={Palette.textSecondary}
+                        />
+                        <Text style={styles.fulfillmentText} numberOfLines={1}>
+                          {order.fulfillmentType === 'delivery'
+                            ? `Delivery to ${order.landmarkName || 'UNILAG'}`
+                            : 'Pickup at King Jaja Hall'}
+                        </Text>
+                      </View>
                       <Text style={styles.totalPriceText}>₦{order.total.toLocaleString()}</Text>
                     </View>
 
@@ -461,12 +532,23 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({
                         </Text>
                         {order.refundStatus &&
                           order.refundStatus !== 'NOT_APPLICABLE' && (
-                            <Text style={styles.cancelledRefundText}>
-                              💳{' '}
-                              {order.refundStatus === 'REFUNDED'
-                                ? 'Refund Confirmed to Original Payment Method ✅'
-                                : 'Refund Processing — Manager Review in Progress ⏳'}
-                            </Text>
+                            <View style={styles.cancelledRefundRow}>
+                              <AYIcon
+                                name={order.refundStatus === 'REFUNDED' ? 'check_circle' : 'hourglass_top'}
+                                size={13}
+                                color={order.refundStatus === 'REFUNDED' ? Palette.statusSuccess : Palette.primaryRed}
+                              />
+                              <Text
+                                style={[
+                                  styles.cancelledRefundText,
+                                  order.refundStatus === 'REFUNDED' && { color: Palette.statusSuccess },
+                                ]}
+                              >
+                                {order.refundStatus === 'REFUNDED'
+                                  ? 'Refund Confirmed to Original Payment Method'
+                                  : 'Refund Processing — Manager Review in Progress'}
+                              </Text>
+                            </View>
                           )}
                       </View>
                     )}
@@ -479,7 +561,21 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({
 
                 {/* Actions */}
                 <View style={styles.orderFooterActions}>
-                  {activeTab === 'active' ? (
+                  <TouchableOpacity
+                    style={styles.detailsBtn}
+                    onPress={() => handleViewReceipt(rec)}
+                    activeOpacity={0.8}
+                    accessibilityRole="button"
+                    accessibilityLabel={`View receipt for order ${rec.orderNumber}`}
+                    testID={`order-details-btn-${rec.orderId}`}
+                  >
+                    <AYIcon name="receipt_long" size={14} color={Palette.chocolateBrown} />
+                    <Text style={styles.detailsBtnText}>
+                      {isCardCancelled ? 'Details' : 'Receipt'}
+                    </Text>
+                  </TouchableOpacity>
+
+                  {isCardActive ? (
                     <TouchableOpacity
                       style={styles.trackLiveBtn}
                       onPress={() =>
@@ -489,32 +585,30 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({
                         })
                       }
                       activeOpacity={0.85}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Track order ${rec.orderNumber} live`}
+                      testID={`order-track-btn-${rec.orderId}`}
                     >
-                      <Text style={styles.trackLiveBtnText}>Track Order Live 📡</Text>
+                      <AYIcon name="near_me" size={14} color="#FFFFFF" />
+                      <Text style={styles.trackLiveBtnText}>Track Live</Text>
                     </TouchableOpacity>
-                  ) : (
+                  ) : !isCardCancelled ? (
                     <TouchableOpacity
                       style={styles.reorderBtn}
                       onPress={() => handleReorder(order)}
                       activeOpacity={0.85}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Reorder items from order ${rec.orderNumber}`}
+                      testID={`order-reorder-btn-${rec.orderId}`}
                     >
-                      <Text style={styles.reorderBtnText}>Reorder Items 🔄</Text>
+                      <AYIcon name="sync" size={14} color={Palette.warmCream} />
+                      <Text style={styles.reorderBtnText}>Reorder</Text>
                     </TouchableOpacity>
-                  )}
-
-                  <TouchableOpacity
-                    style={styles.detailsBtn}
-                    onPress={() => handleViewReceipt(rec)}
-                    activeOpacity={0.8}
-                  >
-                    <Text style={styles.detailsBtnText}>
-                      {activeTab === 'cancelled' ? 'View Details 🧾' : 'View Receipt 🧾'}
-                    </Text>
-                  </TouchableOpacity>
+                  ) : null}
                 </View>
 
                 {/* Cancel Order (Eligible strictly while in CONFIRMED pre-kitchen acceptance status) */}
-                {activeTab === 'active' &&
+                {(activeTab === 'active' || activeTab === 'all') &&
                   order?.status === 'CONFIRMED' && (
                   <TouchableOpacity
                     style={styles.cancelOrderBtn}
@@ -527,9 +621,12 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({
                       })
                     }
                     activeOpacity={0.8}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Cancel order ${rec.orderNumber}`}
                     testID={`order-cancel-btn-${rec.orderId}`}
                   >
-                    <Text style={styles.cancelOrderBtnText}>Cancel Order ✕</Text>
+                    <AYIcon name="close" size={14} color={Palette.statusDanger} />
+                    <Text style={styles.cancelOrderBtnText}>Cancel Order</Text>
                   </TouchableOpacity>
                 )}
               </View>
@@ -618,7 +715,7 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({
                 setSelectedReceiptOrder(null);
                 await loadOrders();
                 Alert.alert(
-                  'Order Cancelled 🚫',
+                  'Order Cancelled',
                   'Your order has been cancelled successfully. If payment was completed, a refund has been flagged for manager review.'
                 );
               } else {
@@ -642,42 +739,70 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: Palette.canvasCream,
   },
-  tabSelector: {
-    flexDirection: 'row',
-    backgroundColor: Palette.cardWhite,
-    padding: Spacing.sm,
+  headerBlock: {
+    backgroundColor: Palette.cardWarmIvory,
+    paddingHorizontal: Spacing.lg,
+    paddingTop: Spacing.md,
     borderBottomWidth: 1,
-    borderBottomColor: Palette.borderLight,
-    gap: 6,
+    borderBottomColor: Palette.hairlineWarm,
   },
-  segmentBtn: {
-    flex: 1,
-    paddingVertical: 10,
+  titleRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
     alignItems: 'center',
-    borderRadius: Radius.button,
+    marginBottom: Spacing.sm,
+  },
+  headerEyebrow: {
+    ...Typography.labelSm,
+    color: Palette.primaryRed,
+    marginBottom: 2,
+  },
+  headerTitle: {
+    ...Typography.headlineMd,
+    fontSize: 22,
+    lineHeight: 28,
+    color: Palette.chocolateBrown,
+  },
+  headerCountPill: {
+    backgroundColor: Palette.surfaceContainer,
+    borderWidth: 1,
+    borderColor: Palette.hairlineWarm,
+    borderRadius: Radius.pill,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  headerCountText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: Palette.chocolateBrown,
+    fontVariant: FontFamilies.tabularVariant,
+  },
+  tabsRow: {
+    flexDirection: 'row',
+    gap: Spacing.lg,
+  },
+  filterTab: {
     minHeight: 44,
     justifyContent: 'center',
-    backgroundColor: Palette.surfaceCream,
-    borderWidth: 1,
-    borderColor: Palette.borderLight,
+    borderBottomWidth: 2,
+    borderBottomColor: 'transparent',
+    paddingVertical: Spacing.xs,
   },
-  segmentBtnActive: {
-    backgroundColor: Palette.primaryRed,
-    borderColor: Palette.primaryRed,
-    ...Shadows.subtle,
+  filterTabActive: {
+    borderBottomColor: Palette.primaryRed,
   },
-  segmentText: {
+  filterTabText: {
     fontSize: 13,
-    fontWeight: '700',
-    color: Palette.brandCharcoal,
+    fontWeight: '600',
+    color: Palette.textSecondary,
+    fontVariant: FontFamilies.tabularVariant,
   },
-  segmentTextActive: {
-    color: '#FFFFFF',
+  filterTabTextActive: {
     fontWeight: '800',
+    color: Palette.chocolateBrown,
   },
   scrollContent: {
     padding: Spacing.lg,
-    paddingBottom: 40,
   },
   loadingContainer: {
     alignItems: 'center',
@@ -686,42 +811,56 @@ const styles = StyleSheet.create({
   },
   loadingText: {
     marginTop: 12,
-    color: Palette.brandCharcoal,
+    color: Palette.chocolateBrown,
     fontSize: 14,
     fontWeight: '600',
   },
   emptyContainer: {
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 60,
+    backgroundColor: Palette.cardWarmIvory,
+    borderRadius: Radius.lg,
+    borderWidth: 1,
+    borderColor: Palette.hairlineWarm,
+    paddingVertical: 44,
     paddingHorizontal: Spacing.xxl,
+    marginTop: Spacing.sm,
   },
-  emptyIcon: {
-    fontSize: 48,
-    marginBottom: 12,
+  emptyIconCircle: {
+    width: 60,
+    height: 60,
+    borderRadius: Radius.md,
+    backgroundColor: Palette.surfaceContainer,
+    borderWidth: 1,
+    borderColor: Palette.hairlineWarm,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 14,
   },
   emptyTitle: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: Palette.brandCharcoal,
-    marginBottom: 8,
+    ...Typography.headlineMd,
+    color: Palette.chocolateBrown,
+    marginBottom: 6,
+    textAlign: 'center',
   },
   emptySubtitle: {
     fontSize: 13,
     color: Palette.textSecondary,
     textAlign: 'center',
-    lineHeight: 18,
+    lineHeight: 19,
     marginBottom: 20,
   },
   exploreBtn: {
+    flexDirection: 'row',
+    gap: 8,
     backgroundColor: Palette.primaryRed,
-    paddingHorizontal: 20,
+    paddingHorizontal: 22,
     paddingVertical: 12,
     borderRadius: Radius.md,
-    minHeight: 44,
+    minHeight: 48,
     justifyContent: 'center',
     alignItems: 'center',
-    ...Shadows.elevated,
+    ...Shadows.subtle,
   },
   exploreBtnText: {
     color: '#FFFFFF',
@@ -729,35 +868,52 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
   orderCard: {
-    backgroundColor: Palette.cardWhite,
+    backgroundColor: Palette.cardWarmIvory,
     borderRadius: Radius.lg,
     padding: Spacing.lg,
     marginBottom: Spacing.md,
     borderWidth: 1,
-    borderColor: Palette.borderLight,
-    ...Shadows.card,
+    borderColor: Palette.hairlineWarm,
+  },
+  orderCardActive: {
+    borderColor: Palette.chocolateBrown,
+    borderWidth: 1.5,
+    ...Shadows.subtle,
+  },
+  orderCardCancelled: {
+    opacity: 0.92,
   },
   orderHeaderRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 12,
+    alignItems: 'flex-start',
+    gap: 8,
+    marginBottom: 10,
+  },
+  orderHeaderLeft: {
+    flex: 1,
+    minWidth: 0,
   },
   orderNumberText: {
     fontSize: 15,
-    fontWeight: '900',
-    color: Palette.brandCharcoal,
+    fontWeight: '800',
+    color: Palette.chocolateBrown,
+    fontVariant: FontFamilies.tabularVariant,
   },
   orderDateText: {
     fontSize: 11,
-    color: Palette.textMuted,
+    color: Palette.textSecondary,
     marginTop: 2,
     fontWeight: '500',
   },
   statusBadge: {
-    paddingHorizontal: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 9,
     paddingVertical: 4,
-    borderRadius: Radius.xs,
+    borderRadius: Radius.smTight,
+    flexShrink: 0,
   },
   statusBadgeText: {
     fontSize: 11,
@@ -765,7 +921,7 @@ const styles = StyleSheet.create({
   },
   orderBody: {
     borderTopWidth: 1,
-    borderTopColor: Palette.borderSubtle,
+    borderTopColor: Palette.hairlineWarm,
     paddingTop: 10,
   },
   itemsSummaryBox: {
@@ -776,15 +932,24 @@ const styles = StyleSheet.create({
     color: Palette.brandCharcoal,
     fontWeight: '600',
     marginBottom: 3,
+    lineHeight: 18,
   },
   fulfillmentRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 8,
     marginTop: 6,
-    paddingTop: 6,
+    paddingTop: 8,
     borderTopWidth: 1,
-    borderTopColor: Palette.borderSubtle,
+    borderTopColor: Palette.hairlineWarm,
+  },
+  fulfillmentLeft: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
   },
   fulfillmentText: {
     fontSize: 12,
@@ -793,8 +958,10 @@ const styles = StyleSheet.create({
   },
   totalPriceText: {
     fontSize: 16,
-    fontWeight: '900',
+    fontWeight: '800',
     color: Palette.primaryRed,
+    fontVariant: FontFamilies.tabularVariant,
+    flexShrink: 0,
   },
   paymentStatusRow: {
     flexDirection: 'row',
@@ -803,33 +970,39 @@ const styles = StyleSheet.create({
   },
   paymentStatusLabel: {
     fontSize: 11,
-    color: Palette.textMuted,
+    color: Palette.textSecondary,
     marginRight: 6,
     fontWeight: '600',
   },
   paymentStatusValue: {
     fontSize: 12,
-    color: Palette.brandCharcoal,
+    color: Palette.chocolateBrown,
     fontWeight: '700',
   },
   cancelledCallout: {
-    backgroundColor: '#FEF2F2',
+    backgroundColor: Palette.primaryRedSoft,
     padding: 10,
     borderRadius: Radius.sm,
     marginTop: 8,
-    borderLeftWidth: 3,
-    borderLeftColor: Palette.primaryRed,
+    borderWidth: 1,
+    borderColor: Palette.borderBrandRed,
   },
   cancelledReasonText: {
     fontSize: 11,
-    color: Palette.primaryRed,
+    color: Palette.onRedSoft,
     fontWeight: '700',
   },
+  cancelledRefundRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    marginTop: 4,
+  },
   cancelledRefundText: {
+    flex: 1,
     fontSize: 11,
-    color: '#991B1B',
-    marginTop: 3,
-    fontWeight: '600',
+    color: Palette.primaryRed,
+    fontWeight: '700',
   },
   loadingOrderNotice: {
     fontSize: 12,
@@ -841,15 +1014,21 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     marginTop: 12,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: Palette.hairlineWarm,
     gap: 10,
   },
   trackLiveBtn: {
     flex: 1,
+    flexDirection: 'row',
+    gap: 6,
     backgroundColor: Palette.primaryRed,
     paddingVertical: 10,
+    paddingHorizontal: 14,
     minHeight: 44,
     justifyContent: 'center',
-    borderRadius: Radius.button,
+    borderRadius: Radius.sm,
     alignItems: 'center',
     ...Shadows.subtle,
   },
@@ -860,50 +1039,55 @@ const styles = StyleSheet.create({
   },
   reorderBtn: {
     flex: 1,
-    backgroundColor: Palette.surfaceCream,
+    flexDirection: 'row',
+    gap: 6,
+    backgroundColor: Palette.chocolateBrown,
     paddingVertical: 10,
+    paddingHorizontal: 14,
     minHeight: 44,
     justifyContent: 'center',
-    borderRadius: Radius.button,
+    borderRadius: Radius.sm,
     alignItems: 'center',
-    borderWidth: 1,
-    borderColor: Palette.primaryRed,
   },
   reorderBtnText: {
-    color: Palette.primaryRed,
+    color: Palette.warmCream,
     fontSize: 13,
     fontWeight: '800',
   },
   detailsBtn: {
-    backgroundColor: Palette.surfaceCream,
+    flexDirection: 'row',
+    gap: 6,
+    backgroundColor: Palette.canvasCream,
     paddingVertical: 10,
     paddingHorizontal: 14,
     minHeight: 44,
     justifyContent: 'center',
     alignItems: 'center',
-    borderRadius: Radius.button,
+    borderRadius: Radius.sm,
     borderWidth: 1,
-    borderColor: Palette.borderLight,
+    borderColor: Palette.hairlineWarm,
   },
   detailsBtnText: {
-    color: Palette.brandCharcoal,
+    color: Palette.chocolateBrown,
     fontSize: 12,
     fontWeight: '700',
   },
   cancelOrderBtn: {
+    flexDirection: 'row',
+    gap: 6,
     marginTop: 8,
     paddingVertical: 10,
     minHeight: 44,
-    borderRadius: Radius.button,
+    borderRadius: Radius.sm,
     borderWidth: 1,
-    borderColor: '#FCA5A5',
-    backgroundColor: '#FEF2F2',
+    borderColor: Palette.borderBrandRed,
+    backgroundColor: Palette.primaryRedSoft,
     alignItems: 'center',
     justifyContent: 'center',
   },
   cancelOrderBtnText: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#DC2626',
+    color: Palette.statusDanger,
   },
 });

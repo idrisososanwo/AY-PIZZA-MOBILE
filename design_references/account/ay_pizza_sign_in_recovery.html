@@ -1,0 +1,345 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AY Pizza — Sign In &amp; Recovery</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'ay-red': '#B91C1C',
+        'ay-chocolate': '#3E2723',
+        'ay-cream': '#FFF7E6',
+        'ay-gold': '#F59E0B',
+        'ay-charcoal': '#1F1F1F',
+        'primary': '#3E2723',
+        'on-primary': '#FFF7E6',
+        'primary-container': '#F8F0DF',
+        'on-primary-container': '#2B1613',
+        'secondary': '#B91C1C',
+        'on-secondary': '#FFFFFF',
+        'secondary-container': '#FFEDEA',
+        'on-secondary-container': '#410002',
+        'tertiary': '#855300',
+        'on-tertiary': '#FFFFFF',
+        'tertiary-container': '#FFEEDE',
+        'on-tertiary-container': '#2A1700',
+        'surface': '#FFF7E6',
+        'on-surface': '#1F1F1F',
+        'surface-variant': '#F8F0DF',
+        'on-surface-variant': '#504442',
+        'surface-container-low': '#FFFBF2',
+        'surface-container': '#F8F0DF',
+        'surface-container-high': '#E9E2D1',
+        'outline': '#827472',
+        'outline-variant': '#D3C3C0',
+        'error': '#BA1A1A',
+        'on-error': '#FFFFFF',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '10px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        '2xl': '24px',
+        '3xl': '32px',
+      },
+      fontFamily: {
+        'display': ['"Playfair Display"', 'sans-serif'],
+        'headline': ['"Playfair Display"', 'sans-serif'],
+        'title': ['"Poppins"', 'sans-serif'],
+        'body': ['"Poppins"', 'sans-serif'],
+        'label': ['"Poppins"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['40px', { lineHeight: '46px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['30px', { lineHeight: '34px', letterSpacing: '-0.4px', fontWeight: '700' }],
+        'headline-lg': ['34px', { lineHeight: '40px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'headline-lg-mobile': ['24px', { lineHeight: '30px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-sm': ['13px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'body-lg': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['13px', { lineHeight: '19px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['11px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-md': ['11px', { lineHeight: '15px', letterSpacing: '0.3px', fontWeight: '500' }],
+        'label-sm': ['10px', { lineHeight: '14px', letterSpacing: '0.6px', fontWeight: '600' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['11px', { lineHeight: '15px', letterSpacing: '0.2px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'tap': '120ms',
+        'surface-enter': '240ms',
+      },
+      transitionDelay: {
+        'tap': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'tap': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;0,700;1,600&amp;family=Poppins:wght@400;500;600;700&amp;family=Spline+Sans+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased">
+  <div class="min-h-[884px] max-w-[390px] mx-auto bg-surface flex flex-col justify-between px-lg py-xl gap-2xl" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Top Brand Mark & Guest Exit -->
+    <header class="flex items-center justify-between gap-sm">
+      <div class="flex items-center gap-sm">
+        <div class="w-9 h-9 rounded-sm bg-primary text-on-primary flex items-center justify-center shrink-0">
+          <span data-design-text-token="title-sm" class="font-headline text-title-sm tracking-tight">AY</span>
+        </div>
+        <div class="flex flex-col">
+          <span data-design-text-token="title-md" class="font-headline text-title-md text-primary leading-tight">AY Pizza</span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-secondary uppercase tracking-wider">Artisan Pizzas &amp; Soft-Serve</span>
+        </div>
+      </div>
+
+      <a href="../concept-b-food-discovery/ConceptBFoodDiscovery.html" class="h-11 px-md rounded-sm border border-outline-variant bg-surface-container-low text-primary hover:bg-surface-container inline-flex items-center justify-center">
+        <span data-design-text-token="label-md" class="font-label text-label-md">Order as Guest</span>
+      </a>
+    </header>
+
+    <!-- Main Auth Card -->
+    <main class="flex flex-col gap-lg">
+      <!-- Mode Switcher (Sign In / Create Account / Forgot / Reset) -->
+      <nav aria-label="Authentication mode" class="grid grid-cols-2 gap-xs p-xs rounded-md bg-surface-container border border-outline-variant">
+        <button type="button" onclick="setAuthMode(&#39;signin&#39;, this)" class="auth-tab h-11 rounded-sm bg-primary text-on-primary font-label text-label-md">
+          <span data-design-text-token="label-md" class="font-label text-label-md">Sign In</span>
+        </button>
+        <button type="button" onclick="setAuthMode(&#39;register&#39;, this)" class="auth-tab h-11 rounded-sm text-on-surface-variant hover:text-primary font-label text-label-md">
+          <span data-design-text-token="label-md" class="font-label text-label-md">Create Account</span>
+        </button>
+      </nav>
+
+      <!-- Feedback Banner (Error / Success / Loading states) -->
+      <div id="auth-feedback" class="hidden rounded-md p-md border flex items-start gap-sm" role="status">
+        <span id="auth-feedback-icon" class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">info</span>
+        <span id="auth-feedback-text" data-design-text-token="body-sm" class="font-body text-body-sm"></span>
+      </div>
+
+      <!-- Panel 1: Sign In -->
+      <section id="panel-signin" aria-label="Sign in" class="rounded-md bg-surface-container-low border border-outline-variant p-lg flex flex-col gap-md">
+        <div class="flex flex-col gap-xs">
+          <h1 data-design-text-token="headline-lg-mobile" class="font-headline text-headline-lg-mobile text-primary">Welcome back</h1>
+          <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant text-pretty">
+            Sign in with your email to access saved UNILAG delivery addresses and order history.
+          </p>
+        </div>
+
+        <form onsubmit="handleAuthSubmit(event, &#39;signin&#39;)" class="flex flex-col gap-md">
+          <div class="flex flex-col gap-xs">
+            <label for="signin-email" data-design-text-token="label-md" class="font-label text-label-md text-primary">Email Address</label>
+            <input id="signin-email" type="email" required placeholder="name@unilag.edu.ng" class="w-full h-11 rounded-sm bg-surface border border-outline-variant px-md text-body-md font-body text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:ring-1 focus:ring-primary">
+          </div>
+
+          <div class="flex flex-col gap-xs">
+            <div class="flex items-center justify-between">
+              <label for="signin-password" data-design-text-token="label-md" class="font-label text-label-md text-primary">Password</label>
+              <button type="button" onclick="setAuthMode(&#39;forgot&#39;)" class="h-11 px-xs text-secondary underline underline-offset-4">
+                <span data-design-text-token="label-md" class="font-label text-label-md">Forgot password?</span>
+              </button>
+            </div>
+            <input id="signin-password" type="password" required placeholder="Enter your password" class="w-full h-11 rounded-sm bg-surface border border-outline-variant px-md text-body-md font-body text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:ring-1 focus:ring-primary">
+          </div>
+
+          <button type="submit" class="w-full h-11 px-xl rounded-sm bg-secondary text-on-secondary hover:bg-primary inline-flex items-center justify-center gap-sm transition-colors duration-tap ease-tap">
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Sign In</span>
+          </button>
+        </form>
+      </section>
+
+      <!-- Panel 2: Account Registration -->
+      <section id="panel-register" aria-label="Create account" class="hidden rounded-md bg-surface-container-low border border-outline-variant p-lg flex flex-col gap-md">
+        <div class="flex flex-col gap-xs">
+          <h1 data-design-text-token="headline-lg-mobile" class="font-headline text-headline-lg-mobile text-primary">Create an account</h1>
+          <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant text-pretty">
+            Save your UNILAG hostel or campus drop-off details for faster future orders.
+          </p>
+        </div>
+
+        <form onsubmit="handleAuthSubmit(event, &#39;register&#39;)" class="flex flex-col gap-md">
+          <div class="flex flex-col gap-xs">
+            <label for="reg-name" data-design-text-token="label-md" class="font-label text-label-md text-primary">Full Name</label>
+            <input id="reg-name" type="text" required placeholder="Your full name" class="w-full h-11 rounded-sm bg-surface border border-outline-variant px-md text-body-md font-body text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:ring-1 focus:ring-primary">
+          </div>
+
+          <div class="flex flex-col gap-xs">
+            <label for="reg-email" data-design-text-token="label-md" class="font-label text-label-md text-primary">Email Address</label>
+            <input id="reg-email" type="email" required placeholder="name@unilag.edu.ng" class="w-full h-11 rounded-sm bg-surface border border-outline-variant px-md text-body-md font-body text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:ring-1 focus:ring-primary">
+          </div>
+
+          <div class="flex flex-col gap-xs">
+            <label for="reg-password" data-design-text-token="label-md" class="font-label text-label-md text-primary">Password</label>
+            <input id="reg-password" type="password" minlength="6" required placeholder="Minimum 6 characters" class="w-full h-11 rounded-sm bg-surface border border-outline-variant px-md text-body-md font-body text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:ring-1 focus:ring-primary">
+          </div>
+
+          <button type="submit" class="w-full h-11 px-xl rounded-sm bg-secondary text-on-secondary hover:bg-primary inline-flex items-center justify-center gap-sm transition-colors duration-tap ease-tap">
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Create Account</span>
+          </button>
+        </form>
+      </section>
+
+      <!-- Panel 3: Forgot Password -->
+      <section id="panel-forgot" aria-label="Forgot password" class="hidden rounded-md bg-surface-container-low border border-outline-variant p-lg flex flex-col gap-md">
+        <div class="flex flex-col gap-xs">
+          <h1 data-design-text-token="headline-lg-mobile" class="font-headline text-headline-lg-mobile text-primary">Reset your password</h1>
+          <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant text-pretty">
+            Enter your account email and we will send a password recovery link.
+          </p>
+        </div>
+
+        <form onsubmit="handleAuthSubmit(event, &#39;forgot&#39;)" class="flex flex-col gap-md">
+          <div class="flex flex-col gap-xs">
+            <label for="forgot-email" data-design-text-token="label-md" class="font-label text-label-md text-primary">Email Address</label>
+            <input id="forgot-email" type="email" required placeholder="name@unilag.edu.ng" class="w-full h-11 rounded-sm bg-surface border border-outline-variant px-md text-body-md font-body text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:ring-1 focus:ring-primary">
+          </div>
+
+          <button type="submit" class="w-full h-11 px-xl rounded-sm bg-secondary text-on-secondary hover:bg-primary inline-flex items-center justify-center gap-sm transition-colors duration-tap ease-tap">
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Send Recovery Link</span>
+          </button>
+
+          <button type="button" onclick="setAuthMode(&#39;reset&#39;)" class="h-11 px-md rounded-sm border border-outline-variant bg-surface text-primary">
+            <span data-design-text-token="label-md" class="font-label text-label-md">I have a recovery link</span>
+          </button>
+        </form>
+      </section>
+
+      <!-- Panel 4: Password Reset -->
+      <section id="panel-reset" aria-label="Set new password" class="hidden rounded-md bg-surface-container-low border border-outline-variant p-lg flex flex-col gap-md">
+        <div class="flex flex-col gap-xs">
+          <h1 data-design-text-token="headline-lg-mobile" class="font-headline text-headline-lg-mobile text-primary">Choose a new password</h1>
+          <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant text-pretty">
+            Enter a new password for your AY Pizza account.
+          </p>
+        </div>
+
+        <form onsubmit="handleAuthSubmit(event, &#39;reset&#39;)" class="flex flex-col gap-md">
+          <div class="flex flex-col gap-xs">
+            <label for="reset-pass-1" data-design-text-token="label-md" class="font-label text-label-md text-primary">New Password</label>
+            <input id="reset-pass-1" type="password" minlength="6" required placeholder="Minimum 6 characters" class="w-full h-11 rounded-sm bg-surface border border-outline-variant px-md text-body-md font-body text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:ring-1 focus:ring-primary">
+          </div>
+
+          <div class="flex flex-col gap-xs">
+            <label for="reset-pass-2" data-design-text-token="label-md" class="font-label text-label-md text-primary">Confirm Password</label>
+            <input id="reset-pass-2" type="password" minlength="6" required placeholder="Re-enter password" class="w-full h-11 rounded-sm bg-surface border border-outline-variant px-md text-body-md font-body text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:ring-1 focus:ring-primary">
+          </div>
+
+          <button type="submit" class="w-full h-11 px-xl rounded-sm bg-secondary text-on-secondary hover:bg-primary inline-flex items-center justify-center gap-sm transition-colors duration-tap ease-tap">
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Update Password</span>
+          </button>
+        </form>
+      </section>
+
+      <!-- Guest Ordering Distinction Card -->
+      <section aria-label="Guest ordering option" class="rounded-md bg-surface-container border border-outline-variant p-md flex flex-col gap-sm">
+        <div class="flex items-start gap-sm">
+          <span class="material-symbols-outlined text-[20px] text-primary shrink-0 mt-0.5" aria-hidden="true">shopping_bag</span>
+          <div class="flex flex-col gap-xs">
+            <span data-design-text-token="title-sm" class="font-title text-title-sm text-primary">Ordering without an account?</span>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant text-pretty">
+              Guest checkout is always available. You will receive an order reference for live tracking and receipt access.
+            </p>
+          </div>
+        </div>
+        <a href="../checkout/Checkout.html" class="h-11 px-md rounded-sm border border-primary bg-surface text-primary hover:bg-surface-container-low inline-flex items-center justify-center">
+          <span data-design-text-token="label-md" class="font-label text-label-md">Continue as Guest</span>
+        </a>
+      </section>
+    </main>
+
+    <!-- Footer Support Link -->
+    <footer class="pt-md border-t border-outline-variant flex items-center justify-between gap-sm">
+      <a href="../support/Support.html" class="h-11 inline-flex items-center gap-xs text-primary hover:text-secondary">
+        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">support_agent</span>
+        <span data-design-text-token="label-md" class="font-label text-label-md">Need help signing in?</span>
+      </a>
+      <a href="../account/Account.html" class="h-11 inline-flex items-center text-on-surface-variant hover:text-primary">
+        <span data-design-text-token="label-md" class="font-label text-label-md">Account</span>
+      </a>
+    </footer>
+
+  </div>
+
+  <script>
+    function setAuthMode(mode, tabBtn) {
+      ['signin', 'register', 'forgot', 'reset'].forEach(p => {
+        document.getElementById('panel-' + p).classList.add('hidden');
+      });
+      document.getElementById('panel-' + mode).classList.remove('hidden');
+      document.getElementById('auth-feedback').classList.add('hidden');
+
+      if (tabBtn) {
+        document.querySelectorAll('.auth-tab').forEach(b => {
+          b.classList.remove('bg-primary', 'text-on-primary');
+          b.classList.add('text-on-surface-variant');
+        });
+        tabBtn.classList.add('bg-primary', 'text-on-primary');
+        tabBtn.classList.remove('text-on-surface-variant');
+      }
+    }
+
+    function showFeedback(type, msg) {
+      const box = document.getElementById('auth-feedback');
+      const icon = document.getElementById('auth-feedback-icon');
+      const text = document.getElementById('auth-feedback-text');
+      box.classList.remove('hidden', 'bg-secondary-container', 'text-on-secondary-container', 'border-error', 'bg-tertiary-container', 'text-on-tertiary-container', 'border-primary');
+      if (type === 'error') {
+        box.classList.add('bg-secondary-container', 'text-on-secondary-container', 'border-error');
+        icon.textContent = 'error';
+      } else {
+        box.classList.add('bg-tertiary-container', 'text-on-tertiary-container', 'border-primary');
+        icon.textContent = 'check_circle';
+      }
+      text.textContent = msg;
+    }
+
+    function handleAuthSubmit(e, mode) {
+      e.preventDefault();
+      if (mode === 'reset') {
+        const p1 = document.getElementById('reset-pass-1').value;
+        const p2 = document.getElementById('reset-pass-2').value;
+        if (p1 !== p2) {
+          showFeedback('error', 'Passwords do not match. Please re-enter both fields.');
+          return;
+        }
+        showFeedback('success', 'Your password has been updated. You can now sign in.');
+        return;
+      }
+      if (mode === 'forgot') {
+        showFeedback('success', 'If an account matches that email, a password recovery link has been sent.');
+        return;
+      }
+      if (mode === 'register') {
+        showFeedback('success', 'Account created. Check your email to confirm your session.');
+        return;
+      }
+      window.location.href = '../account/Account.html';
+    }
+  </script>
+
+
+</body></html>

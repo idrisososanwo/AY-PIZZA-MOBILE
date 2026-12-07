@@ -14,8 +14,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView, type WebViewProps } from 'react-native-webview';
 import { Brand } from '../constants/brand';
 import { Colors } from '../constants/colors';
-import { Palette, Radius } from '../theme';
+import { Palette, Radius, Typography, FontFamilies } from '../theme';
 import { AYModalCloseButton } from './common/AYModalCloseButton';
+import { AYIcon } from './ui';
 
 type ShouldStartLoadRequest = Parameters<NonNullable<WebViewProps['onShouldStartLoadWithRequest']>>[0];
 type WebViewNavigation = Parameters<NonNullable<WebViewProps['onNavigationStateChange']>>[0];
@@ -374,7 +375,8 @@ export const PaystackWebViewModal: React.FC<PaystackWebViewModalProps> = ({
             <View style={styles.titleRow}>
               <Text style={styles.headerTitle}>Paystack Secure Checkout</Text>
               <View style={styles.httpsPill} testID="webview-https-indicator">
-                <Text style={styles.httpsPillText}>🔒 HTTPS</Text>
+                <AYIcon name="lock" size={11} color={Palette.chocolateBrown} />
+                <Text style={styles.httpsPillText}>HTTPS</Text>
               </View>
             </View>
             <Text style={styles.headerSubtitle} numberOfLines={1}>
@@ -541,9 +543,9 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 14,
     paddingVertical: 10,
-    backgroundColor: '#FFF7E6',
-    borderBottomWidth: 2,
-    borderBottomColor: '#B91C1C',
+    backgroundColor: Palette.cardWarmIvory,
+    borderBottomWidth: 1,
+    borderBottomColor: Palette.hairlineWarm,
     gap: 8,
   },
   headerLeft: {
@@ -557,28 +559,33 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   headerTitle: {
-    fontSize: 15,
-    fontWeight: '800',
-    color: '#3E2723',
+    ...Typography.headlineMd,
+    fontSize: 16,
+    lineHeight: 22,
+    color: Palette.chocolateBrown,
   },
   httpsPill: {
-    backgroundColor: '#FEF3C7',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: Palette.amberSoft,
     borderWidth: 1,
-    borderColor: '#F59E0B',
-    borderRadius: Radius.sm,
+    borderColor: Palette.goldenOrange,
+    borderRadius: Radius.smTight,
     paddingHorizontal: 6,
     paddingVertical: 2,
   },
   httpsPillText: {
     fontSize: 10,
     fontWeight: '800',
-    color: '#3E2723',
+    color: Palette.chocolateBrown,
   },
   headerSubtitle: {
     fontSize: 11,
     fontWeight: '600',
-    color: '#6B5E59',
+    color: Palette.textSecondary,
     marginTop: 2,
+    fontVariant: FontFamilies.tabularVariant,
   },
   headerRight: {
     flexDirection: 'row',
@@ -587,12 +594,13 @@ const styles = StyleSheet.create({
   },
   browserFallbackBtn: {
     paddingHorizontal: 10,
-    paddingVertical: 8,
-    minHeight: 38,
-    borderRadius: Radius.md,
+    paddingVertical: 10,
+    minHeight: 44,
+    minWidth: 44,
+    borderRadius: Radius.sm,
     borderWidth: 1,
-    borderColor: '#D6C7B4',
-    backgroundColor: '#FFFFFF',
+    borderColor: Palette.hairlineWarm,
+    backgroundColor: Palette.cardWhite,
     justifyContent: 'center',
     alignItems: 'center',
   },
