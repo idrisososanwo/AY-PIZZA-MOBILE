@@ -457,24 +457,24 @@ describe('Customer Account Experience & Domain Services', () => {
       expect(res.success).toBe(false);
     });
 
-    it('safely logs deletion request in audit_logs table', async () => {
-      const mockInsert = jest.fn().mockResolvedValueOnce({ error: null });
-      (supabase.from as jest.Mock).mockReturnValue({ insert: mockInsert });
+    it('submits deletion request via authoritative SECURITY DEFINER RPC without writing directly to audit_logs', async () => {
+      (supabase.rpc as jest.Mock).mockResolvedValueOnce({
+        data: {
+          success: true,
+          already_requested: false,
+          code: 'DELETION_REQUEST_QUEUED',
+          request_id: 'del-req-123',
+        },
+        error: null,
+      });
 
       const res = await customerService.requestAccountDeletion('usr-123', 'Graduated from UNILAG');
       expect(res.success).toBe(true);
-      expect(supabase.from).toHaveBeenCalledWith('audit_logs');
-      expect(mockInsert).toHaveBeenCalledWith(
-        expect.objectContaining({
-          action: 'CUSTOMER_ACCOUNT_DELETION_REQUESTED',
-          performed_by: 'usr-123',
-          target_type: 'CUSTOMER_PROFILE',
-          target_id: 'usr-123',
-          details: expect.objectContaining({
-            reason: 'Graduated from UNILAG',
-          }),
-        })
-      );
+      expect(res.requestId).toBe('del-req-123');
+      expect(supabase.from).not.toHaveBeenCalledWith('audit_logs');
+      expect(supabase.rpc).toHaveBeenCalledWith('request_customer_account_deletion', {
+        p_reason: 'Graduated from UNILAG',
+      });
     });
   });
 

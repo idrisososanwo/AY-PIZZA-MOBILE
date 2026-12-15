@@ -13,9 +13,8 @@ import {
   Keyboard,
   TouchableWithoutFeedback,
 } from 'react-native';
-import Svg, { Path } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Colors } from '../constants/colors';
+import { FontFamilies, Palette, Radius, Spacing, Typography } from '../theme';
 import {
   signInCustomer,
   signUpCustomer,
@@ -23,6 +22,7 @@ import {
   resendVerificationEmail,
   updateCustomerPassword,
 } from '../domains/auth/auth-service';
+import { AYIcon, AYStatusBanner } from './ui';
 import { AYModalCloseButton } from './common/AYModalCloseButton';
 
 type AuthMode = 'signin' | 'signup' | 'forgot' | 'verification' | 'recovery';
@@ -48,7 +48,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   onSuccess,
   onRecoveryCompleted,
   onRecoveryAbandoned,
-  onNavigateHome,
 }) => {
   const insets = useSafeAreaInsets();
   const [mode, setMode] = useState<AuthMode>(initialMode);
@@ -157,12 +156,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       const res = await signUpCustomer(email, password, fullName, phone);
       if (res.success) {
         if (res.emailConfirmationRequired) {
-          // Supabase email confirmation required!
           setErrorMessage(null);
           setSuccessMessage('Account created! Please verify your email.');
           setMode('verification');
         } else {
-          // Immediate active session!
           resetForm();
           await onSuccess();
           onClose();
@@ -248,6 +245,29 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     }
   };
 
+  const panelCopy: Record<AuthMode, { title: string; subtitle: string }> = {
+    signin: {
+      title: 'Welcome back',
+      subtitle: 'Sign in with your email to access saved UNILAG delivery addresses and order history.',
+    },
+    signup: {
+      title: 'Create an account',
+      subtitle: 'Save your UNILAG hostel or campus drop-off details for faster future orders.',
+    },
+    forgot: {
+      title: 'Reset your password',
+      subtitle: 'Enter your account email and we will send a password recovery link.',
+    },
+    recovery: {
+      title: 'Choose a new password',
+      subtitle: 'Enter a new password for your verified AY Pizza recovery session.',
+    },
+    verification: {
+      title: 'Check Your Inbox',
+      subtitle: 'Please verify your email link to activate your account.',
+    },
+  };
+
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={handleCloseModal}>
       <KeyboardAvoidingView
@@ -259,17 +279,22 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           <View style={styles.backdropTouchDismiss} />
         </TouchableWithoutFeedback>
         <View style={[styles.sheetContainer, { paddingBottom: Math.max(insets.bottom, 20) }]}>
-          {/* Header */}
+          {/* Stitch Brand Header */}
           <View style={styles.sheetHeader}>
-            <View style={{ flex: 1, marginRight: 12 }}>
-              <Text style={styles.brandTitle}>AY PIZZA 🍕</Text>
-              <Text style={styles.headerSubtitle}>
-                {mode === 'signin' && 'Sign in to access your orders & saved addresses'}
-                {mode === 'signup' && 'Create your customer account'}
-                {mode === 'forgot' && 'Reset your account password'}
-                {mode === 'recovery' && 'Create a new password for your account'}
-                {mode === 'verification' && 'Verify your email to activate your account'}
-              </Text>
+            <View style={styles.headerBrandRow}>
+              <View style={styles.monogramBadge}>
+                <Text style={styles.monogramText}>AY</Text>
+              </View>
+              <View style={styles.headerTextWrap}>
+                <Text style={styles.brandTitle}>AY Pizza</Text>
+                <Text style={styles.headerSubtitle} numberOfLines={1}>
+                  {mode === 'signin' && 'Sign in to orders & saved addresses'}
+                  {mode === 'signup' && 'Create your customer account'}
+                  {mode === 'forgot' && 'Password recovery request'}
+                  {mode === 'recovery' && 'Verified password reset'}
+                  {mode === 'verification' && 'Email verification required'}
+                </Text>
+              </View>
             </View>
             <AYModalCloseButton
               onPress={handleCloseModal}
@@ -280,13 +305,15 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             />
           </View>
 
-          {/* Tab Selector (Sign In vs Create Account) */}
+          {/* Segmented Mode Switcher (Sign In vs Create Account) */}
           {mode !== 'forgot' && mode !== 'verification' && mode !== 'recovery' && (
             <View style={styles.tabSelector}>
               <TouchableOpacity
                 style={[styles.tabButton, mode === 'signin' && styles.tabButtonActive]}
                 onPress={() => handleSwitchMode('signin')}
                 activeOpacity={0.8}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: mode === 'signin' }}
               >
                 <Text style={[styles.tabButtonText, mode === 'signin' && styles.tabButtonTextActive]}>
                   Sign In
@@ -296,6 +323,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 style={[styles.tabButton, mode === 'signup' && styles.tabButtonActive]}
                 onPress={() => handleSwitchMode('signup')}
                 activeOpacity={0.8}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: mode === 'signup' }}
               >
                 <Text style={[styles.tabButtonText, mode === 'signup' && styles.tabButtonTextActive]}>
                   Create Account
@@ -315,12 +344,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           >
             {/* Error Banner (and invalid/expired recovery notice when no recovery session exists) */}
             {(errorMessage || (mode === 'recovery' && !hasRecoverySession)) && (
-              <View style={styles.errorBanner} testID="recovery-error-banner">
-                <Text style={styles.errorText}>
-                  ⚠️{' '}
-                  {errorMessage ||
-                    'This password recovery link is invalid or has expired. Please request a new recovery link.'}
-                </Text>
+              <View style={styles.bannerWrap} testID="recovery-error-banner">
+                <AYStatusBanner
+                  variant="error"
+                  message={
+                    errorMessage ||
+                    'This password recovery link is invalid or has expired. Please request a new recovery link.'
+                  }
+                />
                 {isEmailUnconfirmed && (
                   <TouchableOpacity
                     style={styles.resendInlineBtn}
@@ -329,9 +360,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     activeOpacity={0.85}
                   >
                     {resending ? (
-                      <ActivityIndicator size="small" color={Colors.primaryRed} />
+                      <ActivityIndicator size="small" color={Palette.primaryRed} />
                     ) : (
-                      <Text style={styles.resendInlineBtnText}>Resend Verification Email ✉️</Text>
+                      <>
+                        <AYIcon name="mail" size={14} color={Palette.primaryRed} />
+                        <Text style={styles.resendInlineBtnText}>Resend Verification Email</Text>
+                      </>
                     )}
                   </TouchableOpacity>
                 )}
@@ -341,7 +375,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     onPress={() => handleSwitchMode('signin')}
                     activeOpacity={0.85}
                   >
-                    <Text style={styles.resendInlineBtnText}>Sign In to Your Account →</Text>
+                    <Text style={styles.resendInlineBtnText}>Sign In to Your Account</Text>
+                    <AYIcon name="arrow_forward" size={14} color={Palette.primaryRed} />
                   </TouchableOpacity>
                 )}
                 {mode === 'recovery' && !hasRecoverySession && (
@@ -351,7 +386,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     activeOpacity={0.85}
                     testID="btn-request-new-recovery"
                   >
-                    <Text style={styles.resendInlineBtnText}>Request New Recovery Link →</Text>
+                    <Text style={styles.resendInlineBtnText}>Request New Recovery Link</Text>
+                    <AYIcon name="arrow_forward" size={14} color={Palette.primaryRed} />
                   </TouchableOpacity>
                 )}
               </View>
@@ -359,80 +395,81 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
             {/* Success Banner */}
             {successMessage && (
-              <View style={styles.successBanner}>
-                <Text style={styles.successText}>✅ {successMessage}</Text>
+              <View style={styles.bannerWrap}>
+                <AYStatusBanner variant="success" message={successMessage} />
               </View>
             )}
 
             {/* MODE: EMAIL VERIFICATION REQUIRED */}
             {mode === 'verification' ? (
-              <View style={styles.verificationContainer}>
-                <View style={styles.verificationIconBox}>
-                  <Text style={styles.verificationIcon}>✉️</Text>
-                </View>
+              <View style={styles.panelCard}>
+                <View style={styles.verificationContainer}>
+                  <View style={styles.verificationIconBox}>
+                    <AYIcon name="mail" size={30} color={Palette.primaryRed} />
+                  </View>
 
-                <Text style={styles.verificationTitle}>Check Your Inbox</Text>
-                <Text style={styles.verificationSubtitle}>
-                  We sent an account confirmation link to:
-                </Text>
-                <View style={styles.emailBadge}>
-                  <Text style={styles.emailBadgeText}>{email || 'your email address'}</Text>
-                </View>
-
-                <Text style={styles.verificationInstructions}>
-                  Please click the link inside the email to verify your account. Once verified, you can sign in to view your orders and sync saved delivery addresses.
-                </Text>
-
-                <View style={styles.verificationTipBox}>
-                  <Text style={styles.verificationTipText}>
-                    💡 <Text style={{ fontWeight: '700' }}>Can&apos;t find it?</Text> Check your Spam or Promotions folder. Links can take up to 2 minutes to arrive.
+                  <Text style={styles.verificationTitle}>Check Your Inbox</Text>
+                  <Text style={styles.verificationSubtitle}>
+                    We sent an account confirmation link to:
                   </Text>
+                  <View style={styles.emailBadge}>
+                    <Text style={styles.emailBadgeText}>{email || 'your email address'}</Text>
+                  </View>
+
+                  <Text style={styles.verificationInstructions}>
+                    Please click the link inside the email to verify your account. Once verified, you can sign in to view your orders and sync saved delivery addresses.
+                  </Text>
+
+                  <AYStatusBanner
+                    variant="warning"
+                    icon="info"
+                    title="Can't find it?"
+                    message="Check your Spam or Promotions folder. Links can take up to 2 minutes to arrive."
+                    style={styles.verificationTipBanner}
+                  />
+
+                  <TouchableOpacity
+                    style={[styles.resendActionBtn, resending && styles.btnDisabled]}
+                    onPress={handleResendVerification}
+                    disabled={resending}
+                    activeOpacity={0.85}
+                  >
+                    {resending ? (
+                      <ActivityIndicator color={Palette.chocolateBrown} />
+                    ) : (
+                      <>
+                        <AYIcon name="mail" size={16} color={Palette.chocolateBrown} />
+                        <Text style={styles.resendActionText}>Resend Verification Link</Text>
+                      </>
+                    )}
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={styles.primaryActionBtn}
+                    onPress={() => handleSwitchMode('signin')}
+                    activeOpacity={0.85}
+                  >
+                    <Text style={styles.primaryActionText}>I&apos;ve Confirmed — Sign In</Text>
+                    <AYIcon name="arrow_forward" size={15} color="#FFFFFF" />
+                  </TouchableOpacity>
                 </View>
-
-                {/* Resend Verification Button */}
-                <TouchableOpacity
-                  style={[styles.resendActionBtn, resending && styles.btnDisabled]}
-                  onPress={handleResendVerification}
-                  disabled={resending}
-                  activeOpacity={0.85}
-                >
-                  {resending ? (
-                    <ActivityIndicator color={Colors.charcoal} />
-                  ) : (
-                    <Text style={styles.resendActionText}>Resend Verification Link ✉️</Text>
-                  )}
-                </TouchableOpacity>
-
-                {/* Sign In Button */}
-                <TouchableOpacity
-                  style={styles.primaryActionBtn}
-                  onPress={() => handleSwitchMode('signin')}
-                  activeOpacity={0.85}
-                >
-                  <Text style={styles.primaryActionText}>I&apos;ve Confirmed — Sign In →</Text>
-                </TouchableOpacity>
-
-                {/* Continue as Guest */}
-                <TouchableOpacity
-                  style={styles.guestDismissBtn}
-                  onPress={handleCloseModal}
-                  activeOpacity={0.8}
-                >
-                  <Text style={styles.guestDismissText}>Continue as Guest 🍕</Text>
-                </TouchableOpacity>
               </View>
             ) : (
-              /* REGULAR FORMS (SIGNIN, SIGNUP, FORGOT) */
-              <>
-                {/* Form Fields: Sign Up Mode */}
+              /* REGULAR FORMS (SIGNIN, SIGNUP, FORGOT, RECOVERY) */
+              <View style={styles.panelCard}>
+                <View style={styles.panelIntro}>
+                  <Text style={styles.panelTitle}>{panelCopy[mode].title}</Text>
+                  <Text style={styles.panelSubtitle}>{panelCopy[mode].subtitle}</Text>
+                </View>
+
                 {mode === 'signup' && (
                   <>
                     <Text style={styles.fieldLabel}>Full Name *</Text>
                     <TextInput
                       style={styles.input}
                       placeholder="e.g. Adebayo Idris"
-                      placeholderTextColor={Colors.textMuted}
-                      selectionColor={Colors.primaryRed}
+                      placeholderTextColor={Palette.textMuted}
+                      selectionColor={Palette.primaryRed}
                       value={fullName}
                       onChangeText={setFullName}
                       autoCapitalize="words"
@@ -440,10 +477,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
                     <Text style={styles.fieldLabel}>Phone Number *</Text>
                     <TextInput
-                      style={styles.input}
+                      style={[styles.input, styles.tabularInput]}
                       placeholder="e.g. 0812 345 6789"
-                      placeholderTextColor={Colors.textMuted}
-                      selectionColor={Colors.primaryRed}
+                      placeholderTextColor={Palette.textMuted}
+                      selectionColor={Palette.primaryRed}
                       value={phone}
                       onChangeText={setPhone}
                       keyboardType="phone-pad"
@@ -451,15 +488,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   </>
                 )}
 
-                {/* Form Fields: Email (All Non-Recovery Modes) */}
                 {mode !== 'recovery' && (
                   <>
                     <Text style={styles.fieldLabel}>Email Address *</Text>
                     <TextInput
                       style={styles.input}
                       placeholder="e.g. adebayo@unilag.edu.ng"
-                      placeholderTextColor={Colors.textMuted}
-                      selectionColor={Colors.primaryRed}
+                      placeholderTextColor={Palette.textMuted}
+                      selectionColor={Palette.primaryRed}
                       value={email}
                       onChangeText={setEmail}
                       keyboardType="email-address"
@@ -469,18 +505,29 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   </>
                 )}
 
-                {/* Form Fields: Password (Sign In, Sign Up, or Valid Recovery Session) */}
                 {mode !== 'forgot' && (mode !== 'recovery' || hasRecoverySession) && (
                   <>
-                    <Text style={styles.fieldLabel}>
-                      {mode === 'recovery' ? 'New Password *' : 'Password *'}
-                    </Text>
+                    <View style={styles.passwordLabelRow}>
+                      <Text style={styles.fieldLabel}>
+                        {mode === 'recovery' ? 'New Password *' : 'Password *'}
+                      </Text>
+                      {mode === 'signin' && (
+                        <TouchableOpacity
+                          style={styles.forgotBtn}
+                          onPress={() => handleSwitchMode('forgot')}
+                          activeOpacity={0.8}
+                          hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+                        >
+                          <Text style={styles.forgotBtnText}>Forgot password?</Text>
+                        </TouchableOpacity>
+                      )}
+                    </View>
                     <View style={styles.passwordFieldWrap}>
                       <TextInput
                         style={styles.passwordInput}
                         placeholder="At least 6 characters"
-                        placeholderTextColor={Colors.textMuted}
-                        selectionColor={Colors.primaryRed}
+                        placeholderTextColor={Palette.textMuted}
+                        selectionColor={Palette.primaryRed}
                         value={password}
                         onChangeText={setPassword}
                         secureTextEntry={!showPassword}
@@ -497,23 +544,16 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                         hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                         testID="btn-toggle-password-visibility"
                       >
-                        {showPassword ? (
-                          <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke={Colors.charcoal} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                            <Path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-                            <Path d="M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z" />
-                          </Svg>
-                        ) : (
-                          <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke={Colors.textMuted} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                            <Path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
-                            <Path d="M1 1l22 22" />
-                          </Svg>
-                        )}
+                        <AYIcon
+                          name={showPassword ? 'visibility' : 'visibility_off'}
+                          size={20}
+                          color={showPassword ? Palette.chocolateBrown : Palette.textMuted}
+                        />
                       </TouchableOpacity>
                     </View>
                   </>
                 )}
 
-                {/* Confirm New Password (Valid Recovery Session Only) */}
                 {mode === 'recovery' && hasRecoverySession && (
                   <>
                     <Text style={styles.fieldLabel}>Confirm New Password *</Text>
@@ -521,8 +561,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       <TextInput
                         style={styles.passwordInput}
                         placeholder="Re-enter your new password"
-                        placeholderTextColor={Colors.textMuted}
-                        selectionColor={Colors.primaryRed}
+                        placeholderTextColor={Palette.textMuted}
+                        selectionColor={Palette.primaryRed}
                         value={confirmPassword}
                         onChangeText={setConfirmPassword}
                         secureTextEntry={!showPassword}
@@ -534,18 +574,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   </>
                 )}
 
-                {/* Forgot Password Link */}
-                {mode === 'signin' && (
-                  <TouchableOpacity
-                    style={styles.forgotBtn}
-                    onPress={() => handleSwitchMode('forgot')}
-                    activeOpacity={0.8}
-                  >
-                    <Text style={styles.forgotBtnText}>Forgot password?</Text>
-                  </TouchableOpacity>
-                )}
-
-                {/* Primary Action Button (hidden when recovery lacks an active session) */}
                 {(mode !== 'recovery' || hasRecoverySession) && (
                   <TouchableOpacity
                     style={[styles.primaryActionBtn, loading && styles.btnDisabled]}
@@ -575,27 +603,38 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   </TouchableOpacity>
                 )}
 
-                {/* Back to sign in link for forgot / recovery mode */}
                 {(mode === 'forgot' || mode === 'recovery') && (
                   <TouchableOpacity
                     style={styles.backToSignInBtn}
                     onPress={() => handleSwitchMode('signin')}
                     activeOpacity={0.8}
                   >
-                    <Text style={styles.backToSignInText}>← Back to Sign In</Text>
+                    <AYIcon name="arrow_back" size={14} color={Palette.chocolateBrown} />
+                    <Text style={styles.backToSignInText}>Back to Sign In</Text>
                   </TouchableOpacity>
                 )}
-
-                {/* Guest Dismissal */}
-                <TouchableOpacity
-                  style={styles.guestDismissBtn}
-                  onPress={handleCloseModal}
-                  activeOpacity={0.8}
-                >
-                  <Text style={styles.guestDismissText}>Continue as Guest 🍕</Text>
-                </TouchableOpacity>
-              </>
+              </View>
             )}
+
+            {/* Stitch Origin-Return Guest Dismissal Card */}
+            <View style={styles.guestCard}>
+              <View style={styles.guestCardHeader}>
+                <AYIcon name="shopping_bag" size={18} color={Palette.chocolateBrown} />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.guestCardTitle}>Ordering without an account?</Text>
+                  <Text style={styles.guestCardSub}>
+                    Guest checkout is always available. You will receive an order reference for live tracking and receipt access.
+                  </Text>
+                </View>
+              </View>
+              <TouchableOpacity
+                style={styles.guestDismissBtn}
+                onPress={handleCloseModal}
+                activeOpacity={0.8}
+              >
+                <Text style={styles.guestDismissText}>Continue as Guest</Text>
+              </TouchableOpacity>
+            </View>
           </ScrollView>
         </View>
       </KeyboardAvoidingView>
@@ -606,307 +645,359 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(39, 33, 31, 0.65)',
+    backgroundColor: Palette.surfaceScrim,
     justifyContent: 'flex-end',
   },
+  backdropTouchDismiss: {
+    flex: 1,
+  },
   sheetContainer: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: Palette.canvasCream,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
-    maxHeight: '90%',
-    paddingBottom: 24,
+    maxHeight: '92%',
     borderWidth: 1,
-    borderColor: 'rgba(39, 33, 31, 0.08)',
+    borderColor: Palette.hairlineWarm,
+    overflow: 'hidden',
   },
   sheetHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    padding: 18,
+    backgroundColor: Palette.cardWarmIvory,
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: Spacing.md,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(39, 33, 31, 0.06)',
+    borderBottomColor: Palette.hairlineWarm,
+    gap: Spacing.sm,
+  },
+  headerBrandRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+    minWidth: 0,
+    gap: Spacing.sm + 2,
+  },
+  monogramBadge: {
+    width: 36,
+    height: 36,
+    borderRadius: Radius.smTight,
+    backgroundColor: Palette.chocolateBrown,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  monogramText: {
+    fontFamily: FontFamilies.displaySemiBold,
+    fontSize: 15,
+    color: Palette.warmCream,
+    includeFontPadding: false,
+  },
+  headerTextWrap: {
+    flex: 1,
+    minWidth: 0,
   },
   brandTitle: {
+    ...Typography.headlineMd,
     fontSize: 18,
-    fontWeight: '900',
-    color: Colors.primaryRed,
-    letterSpacing: 0.5,
+    lineHeight: 22,
+    color: Palette.chocolateBrown,
   },
   headerSubtitle: {
-    fontSize: 12,
-    color: Colors.textSecondary,
-    marginTop: 2,
-  },
-  closeBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: 'rgba(39, 33, 31, 0.08)',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  closeBtnText: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: Colors.charcoal,
+    fontSize: 11.5,
+    color: Palette.textSecondary,
+    marginTop: 1,
   },
   tabSelector: {
     flexDirection: 'row',
-    backgroundColor: Colors.warmCream,
-    marginHorizontal: 18,
-    marginTop: 14,
-    borderRadius: 12,
-    padding: 4,
+    backgroundColor: Palette.surfaceContainer,
+    marginHorizontal: Spacing.lg,
+    marginTop: Spacing.md,
+    borderRadius: Radius.sm,
+    borderWidth: 1,
+    borderColor: Palette.hairlineWarm,
+    padding: 3,
+    gap: 4,
   },
   tabButton: {
     flex: 1,
-    paddingVertical: 10,
-    minHeight: 40,
+    paddingVertical: 8,
+    minHeight: 44,
     justifyContent: 'center',
     alignItems: 'center',
-    borderRadius: 9,
+    borderRadius: Radius.smTight,
   },
   tabButtonActive: {
-    backgroundColor: '#FFFFFF',
-    shadowColor: '#27211F',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.08,
-    shadowRadius: 3,
-    elevation: 2,
+    backgroundColor: Palette.chocolateBrown,
   },
   tabButtonText: {
     fontSize: 13,
-    fontWeight: '700',
-    color: Colors.textSecondary,
+    fontWeight: '600',
+    color: Palette.textSecondary,
   },
   tabButtonTextActive: {
-    color: Colors.charcoal,
-    fontWeight: '800',
+    color: Palette.warmCream,
+    fontWeight: '700',
   },
   scrollBody: {
-    paddingHorizontal: 18,
+    paddingHorizontal: Spacing.lg,
   },
   scrollContent: {
-    paddingTop: 16,
+    paddingTop: Spacing.md,
     paddingBottom: 24,
   },
-  errorBanner: {
-    backgroundColor: Colors.softTomato,
-    padding: 10,
-    borderRadius: 10,
-    marginBottom: 14,
+  bannerWrap: {
+    marginBottom: Spacing.md,
+    gap: Spacing.xs + 2,
+  },
+  resendInlineBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    alignSelf: 'flex-start',
+    backgroundColor: Palette.cardWarmIvory,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 8,
+    minHeight: 40,
+    borderRadius: Radius.smTight,
     borderWidth: 1,
-    borderColor: 'rgba(201, 35, 43, 0.2)',
+    borderColor: Palette.primaryRed,
   },
-  errorText: {
+  resendInlineBtnText: {
+    color: Palette.primaryRed,
     fontSize: 12,
-    color: Colors.primaryRed,
-    fontWeight: '600',
-    lineHeight: 16,
-  },
-  successBanner: {
-    backgroundColor: 'rgba(40, 122, 75, 0.1)',
-    padding: 10,
-    borderRadius: 10,
-    marginBottom: 14,
-    borderWidth: 1,
-    borderColor: 'rgba(40, 122, 75, 0.25)',
-  },
-  successText: {
-    fontSize: 12,
-    color: Colors.freshGreen,
     fontWeight: '700',
-    lineHeight: 16,
+  },
+  panelCard: {
+    backgroundColor: Palette.cardWarmIvory,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    borderColor: Palette.hairlineWarm,
+    padding: Spacing.lg,
+    marginBottom: Spacing.md,
+  },
+  panelIntro: {
+    marginBottom: Spacing.xs,
+  },
+  panelTitle: {
+    ...Typography.headlineMd,
+    fontSize: 22,
+    lineHeight: 28,
+    color: Palette.chocolateBrown,
+    marginBottom: 4,
+  },
+  panelSubtitle: {
+    ...Typography.body,
+    fontSize: 12.5,
+    color: Palette.textSecondary,
+    lineHeight: 18,
   },
   fieldLabel: {
     fontSize: 12,
     fontWeight: '700',
-    color: Colors.charcoal,
+    color: Palette.chocolateBrown,
     marginBottom: 6,
-    marginTop: 10,
+    marginTop: 12,
+  },
+  passwordLabelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 12,
+    marginBottom: 6,
+  },
+  forgotBtn: {
+    paddingVertical: 2,
+  },
+  forgotBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: Palette.primaryRed,
+    textDecorationLine: 'underline',
   },
   input: {
-    backgroundColor: Colors.warmCream,
-    borderRadius: 10,
-    paddingHorizontal: 14,
+    backgroundColor: Palette.canvasCream,
+    borderRadius: Radius.sm,
+    paddingHorizontal: Spacing.md + 2,
     paddingVertical: 11,
     minHeight: 48,
     fontSize: 14,
-    color: Colors.charcoal,
+    color: Palette.brandCharcoal,
     borderWidth: 1,
-    borderColor: 'rgba(39, 33, 31, 0.12)',
+    borderColor: Palette.hairlineWarm,
+  },
+  tabularInput: {
+    fontVariant: FontFamilies.tabularVariant,
   },
   passwordFieldWrap: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Colors.warmCream,
-    borderRadius: 10,
+    backgroundColor: Palette.canvasCream,
+    borderRadius: Radius.sm,
     borderWidth: 1,
-    borderColor: 'rgba(39, 33, 31, 0.12)',
+    borderColor: Palette.hairlineWarm,
     minHeight: 48,
   },
   passwordInput: {
     flex: 1,
-    paddingHorizontal: 14,
+    paddingHorizontal: Spacing.md + 2,
     paddingVertical: 11,
     minHeight: 48,
     fontSize: 14,
-    color: Colors.charcoal,
+    color: Palette.brandCharcoal,
   },
   passwordToggleBtn: {
-    paddingHorizontal: 14,
+    paddingHorizontal: Spacing.md + 2,
     paddingVertical: 10,
     justifyContent: 'center',
     alignItems: 'center',
     minWidth: 44,
     minHeight: 44,
   },
-  backdropTouchDismiss: {
-    flex: 1,
-  },
-  forgotBtn: {
-    alignSelf: 'flex-end',
-    marginTop: 8,
-    paddingVertical: 4,
-  },
-  forgotBtnText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: Colors.primaryRed,
-  },
   primaryActionBtn: {
-    backgroundColor: Colors.primaryRed,
-    borderRadius: 12,
-    paddingVertical: 14,
+    flexDirection: 'row',
     alignItems: 'center',
-    marginTop: 20,
-    shadowColor: Colors.primaryRed,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 4,
-    elevation: 3,
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: Palette.primaryRed,
+    borderRadius: Radius.sm,
+    paddingVertical: 13,
+    minHeight: 48,
+    marginTop: Spacing.lg,
+    width: '100%',
   },
   btnDisabled: {
     opacity: 0.65,
   },
   primaryActionText: {
     color: '#FFFFFF',
-    fontSize: 15,
-    fontWeight: '800',
+    fontSize: 14.5,
+    fontWeight: '700',
+    letterSpacing: 0.2,
   },
   backToSignInBtn: {
+    flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
     paddingVertical: 12,
-    marginTop: 6,
+    minHeight: 44,
+    marginTop: 8,
   },
   backToSignInText: {
-    color: Colors.charcoal,
+    color: Palette.chocolateBrown,
     fontSize: 13,
     fontWeight: '700',
+  },
+  guestCard: {
+    backgroundColor: Palette.surfaceContainer,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    borderColor: Palette.hairlineWarm,
+    padding: Spacing.md,
+    gap: Spacing.sm + 2,
+  },
+  guestCardHeader: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: Spacing.sm + 2,
+  },
+  guestCardTitle: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: Palette.chocolateBrown,
+    marginBottom: 2,
+  },
+  guestCardSub: {
+    fontSize: 11.5,
+    color: Palette.textSecondary,
+    lineHeight: 16,
   },
   guestDismissBtn: {
+    backgroundColor: Palette.cardWarmIvory,
+    borderWidth: 1,
+    borderColor: Palette.chocolateBrown,
+    borderRadius: Radius.sm,
+    minHeight: 44,
     alignItems: 'center',
-    paddingVertical: 14,
-    marginTop: 8,
+    justifyContent: 'center',
+    paddingHorizontal: Spacing.md,
   },
   guestDismissText: {
-    color: Colors.textSecondary,
+    color: Palette.chocolateBrown,
     fontSize: 13,
-    fontWeight: '700',
-  },
-  resendInlineBtn: {
-    marginTop: 8,
-    alignSelf: 'flex-start',
-    backgroundColor: '#FFFFFF',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: Colors.primaryRed,
-  },
-  resendInlineBtnText: {
-    color: Colors.primaryRed,
-    fontSize: 12,
     fontWeight: '700',
   },
   verificationContainer: {
     alignItems: 'center',
-    paddingVertical: 12,
+    paddingVertical: Spacing.xs,
   },
   verificationIconBox: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: 'rgba(185, 28, 28, 0.08)',
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: Palette.primaryRedSoft,
+    borderWidth: 1,
+    borderColor: Palette.borderBrandRed,
     justifyContent: 'center',
     alignItems: 'center',
-    marginBottom: 16,
-  },
-  verificationIcon: {
-    fontSize: 32,
+    marginBottom: Spacing.md,
   },
   verificationTitle: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: Colors.charcoal,
+    ...Typography.headlineMd,
+    fontSize: 20,
+    color: Palette.chocolateBrown,
     marginBottom: 6,
     textAlign: 'center',
   },
   verificationSubtitle: {
     fontSize: 13,
-    color: Colors.textSecondary,
+    color: Palette.textSecondary,
     textAlign: 'center',
     marginBottom: 8,
   },
   emailBadge: {
-    backgroundColor: Colors.warmCream,
-    paddingHorizontal: 14,
+    backgroundColor: Palette.canvasCream,
+    paddingHorizontal: Spacing.md + 2,
     paddingVertical: 8,
-    borderRadius: 10,
+    borderRadius: Radius.sm,
     borderWidth: 1,
-    borderColor: 'rgba(39, 33, 31, 0.12)',
-    marginBottom: 16,
+    borderColor: Palette.hairlineWarm,
+    marginBottom: Spacing.md,
   },
   emailBadgeText: {
-    fontSize: 14,
+    fontSize: 13.5,
     fontWeight: '700',
-    color: Colors.primaryRed,
+    color: Palette.primaryRed,
   },
   verificationInstructions: {
     fontSize: 13,
     lineHeight: 20,
-    color: Colors.charcoal,
+    color: Palette.brandCharcoal,
     textAlign: 'center',
-    marginBottom: 16,
+    marginBottom: Spacing.md,
   },
-  verificationTipBox: {
-    backgroundColor: 'rgba(245, 158, 11, 0.1)',
-    borderRadius: 10,
-    padding: 12,
-    borderWidth: 1,
-    borderColor: 'rgba(245, 158, 11, 0.3)',
-    marginBottom: 20,
+  verificationTipBanner: {
     width: '100%',
-  },
-  verificationTipText: {
-    fontSize: 12,
-    lineHeight: 18,
-    color: '#8A5800',
+    marginBottom: Spacing.md,
   },
   resendActionBtn: {
-    backgroundColor: Colors.warmCream,
-    borderRadius: 12,
-    paddingVertical: 14,
+    flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: Palette.canvasCream,
+    borderRadius: Radius.sm,
+    paddingVertical: 12,
+    minHeight: 46,
     width: '100%',
     borderWidth: 1,
-    borderColor: 'rgba(39, 33, 31, 0.18)',
-    marginBottom: 10,
+    borderColor: Palette.hairlineWarm,
+    marginBottom: 2,
   },
   resendActionText: {
-    color: Colors.charcoal,
-    fontSize: 14,
+    color: Palette.chocolateBrown,
+    fontSize: 13.5,
     fontWeight: '700',
   },
 });
-

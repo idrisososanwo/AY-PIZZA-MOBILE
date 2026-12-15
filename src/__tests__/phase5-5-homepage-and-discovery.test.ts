@@ -72,7 +72,7 @@ describe('Phase 5.5-4: Homepage & Product Discovery Redesign', () => {
 
       // Change button affordance
       const changeBadge = locationRow.props.children[2];
-      expect(changeBadge.props.children.props.children).toBe('Change ▾');
+      expect(changeBadge.props.children.props.children).toBe('Change');
     });
 
     it('displays fallback guidance when no landmark is selected yet', () => {
@@ -141,24 +141,24 @@ describe('Phase 5.5-4: Homepage & Product Discovery Redesign', () => {
       const propsSlide0 = createDefaultHomeProps({ activeSlideIndex: 0 });
       const element0 = renderHome(propsSlide0);
       const heroCard0 = element0.props.children[3];
-      const overlay0 = heroCard0.props.children[1];
-      const title0 = overlay0.props.children[1].props.children[0];
+      const leftPane0 = heroCard0.props.children[0].props.children[0];
+      const title0 = leftPane0.props.children[1].props.children[0];
       expect(title0.props.children).toBe('Artisan Oven-Baked Pizza');
 
       // Slide 1: Fast Delivery Across Campus
       const propsSlide1 = createDefaultHomeProps({ activeSlideIndex: 1 });
       const element1 = renderHome(propsSlide1);
       const heroCard1 = element1.props.children[3];
-      const overlay1 = heroCard1.props.children[1];
-      const title1 = overlay1.props.children[1].props.children[0];
+      const leftPane1 = heroCard1.props.children[0].props.children[0];
+      const title1 = leftPane1.props.children[1].props.children[0];
       expect(title1.props.children).toBe('Fast Delivery Across Campus');
 
       // Slide 2: Desserts
       const propsSlide2 = createDefaultHomeProps({ activeSlideIndex: 2 });
       const element2 = renderHome(propsSlide2);
       const heroCard2 = element2.props.children[3];
-      const overlay2 = heroCard2.props.children[1];
-      const title2 = overlay2.props.children[1].props.children[0];
+      const leftPane2 = heroCard2.props.children[0].props.children[0];
+      const title2 = leftPane2.props.children[1].props.children[0];
       expect(title2.props.children).toBe('Creamy Soft-Serve & Shakes');
     });
 
@@ -168,7 +168,7 @@ describe('Phase 5.5-4: Homepage & Product Discovery Redesign', () => {
       const element = renderHome(props);
 
       const heroCard = element.props.children[3];
-      const dotsContainer = heroCard.props.children[2];
+      const dotsContainer = heroCard.props.children[1];
       expect(dotsContainer.props.testID).toBe('promo-pagination-dots');
 
       const dots = dotsContainer.props.children;
@@ -186,8 +186,8 @@ describe('Phase 5.5-4: Homepage & Product Discovery Redesign', () => {
       const heroCard = element.props.children[3];
       expect(heroCard.props.testID).toBe('brand-hero-card');
 
-      const overlay = heroCard.props.children[1];
-      const title = overlay.props.children[1].props.children[0];
+      const leftPane = heroCard.props.children[0].props.children[0];
+      const title = leftPane.props.children[1].props.children[0];
       expect(title.props.children).toBe('Artisan Oven-Baked Pizza');
     });
 
@@ -212,8 +212,9 @@ describe('Phase 5.5-4: Homepage & Product Discovery Redesign', () => {
 
       const element = renderHome(props);
       const heroCard = element.props.children[3];
-      const overlay = heroCard.props.children[1];
-      const actionBtn = overlay.props.children[2].props.children[0];
+      const leftPane = heroCard.props.children[0].props.children[0];
+      const footerChildren = leftPane.props.children[2].props.children;
+      const actionBtn = Array.isArray(footerChildren) ? footerChildren[0] : footerChildren;
 
       actionBtn.props.onPress();
       expect(onSelectCategory).toHaveBeenCalledWith('icecream');
@@ -249,22 +250,22 @@ describe('Phase 5.5-4: Homepage & Product Discovery Redesign', () => {
       const sweetChiliPizza = SEEDED_PRODUCTS.find((p) => p.name === 'Sweet Chili Chicken Pizza')!;
       const steakPizza = SEEDED_PRODUCTS.find((p) => p.name === 'Steak Pizza')!;
 
-      expect(getCulinaryBadge(tikkaPizza)).toEqual({ label: 'Spicy', icon: '🌶️' });
-      expect(getCulinaryBadge(sweetChiliPizza)).toEqual({ label: 'Spicy', icon: '🌶️' });
-      expect(getCulinaryBadge(steakPizza)).toEqual({ label: 'Spicy', icon: '🌶️' });
+      expect(getCulinaryBadge(tikkaPizza)).toEqual({ label: 'Spicy', icon: 'local_pizza' });
+      expect(getCulinaryBadge(sweetChiliPizza)).toEqual({ label: 'Spicy', icon: 'local_pizza' });
+      expect(getCulinaryBadge(steakPizza)).toEqual({ label: 'Spicy', icon: 'local_pizza' });
     });
 
     it('assigns authentic Vegetarian badges to verified veggie pizzas', () => {
       const veggiePizza = SEEDED_PRODUCTS.find((p) => p.name === 'Veggie Deluxe Pizza')!;
       const margherita = SEEDED_PRODUCTS.find((p) => p.name === 'Margherita Pizza')!;
 
-      expect(getCulinaryBadge(veggiePizza)).toEqual({ label: 'Vegetarian', icon: '🌱' });
-      expect(getCulinaryBadge(margherita)).toEqual({ label: 'Vegetarian', icon: '🌱' });
+      expect(getCulinaryBadge(veggiePizza)).toEqual({ label: 'Vegetarian', icon: 'check_circle' });
+      expect(getCulinaryBadge(margherita)).toEqual({ label: 'Vegetarian', icon: 'check_circle' });
     });
 
     it('assigns Real Dairy badges to ice cream and milkshake items', () => {
       const milkshake = SEEDED_PRODUCTS.find((p) => p.name === 'Milkshake')!;
-      expect(getCulinaryBadge(milkshake)).toEqual({ label: 'Real Dairy', icon: '🍨' });
+      expect(getCulinaryBadge(milkshake)).toEqual({ label: 'Real Dairy', icon: 'verified' });
     });
 
     it('does not assign badges to plain items, preventing visual noise', () => {

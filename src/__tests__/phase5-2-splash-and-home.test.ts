@@ -175,7 +175,7 @@ describe('Phase 5.2: Branded Splash Screen & Homepage Redesign', () => {
       const textColumn = headerRow.props.children[0];
       const titleText = textColumn.props.children[1];
 
-      expect(titleText.props.children).toBe('Hello, Idris 👋');
+      expect(titleText.props.children).toBe('Hello, Idris');
     });
 
     it('displays welcoming greeting for guest browsing', () => {
@@ -202,7 +202,7 @@ describe('Phase 5.2: Branded Splash Screen & Homepage Redesign', () => {
       const textColumn = headerRow.props.children[0];
       const titleText = textColumn.props.children[1];
 
-      expect(titleText.props.children).toBe('Welcome to AY Pizza 🍕');
+      expect(titleText.props.children).toBe('Welcome to AY Pizza');
     });
 
     it('invokes onOpenSearch when the search bar button is pressed', () => {
@@ -259,8 +259,8 @@ describe('Phase 5.2: Branded Splash Screen & Homepage Redesign', () => {
       const heroCard = element.props.children[3];
       expect(heroCard.props.testID).toBe('brand-hero-card');
 
-      const overlay = heroCard.props.children[1];
-      const copyBlock = overlay.props.children[1];
+      const heroLeftPane = heroCard.props.children[0].props.children[0];
+      const copyBlock = heroLeftPane.props.children[1];
       const heroTitle = copyBlock.props.children[0];
       const heroSubtitle = copyBlock.props.children[1];
 
@@ -269,8 +269,8 @@ describe('Phase 5.2: Branded Splash Screen & Homepage Redesign', () => {
       expect(heroSubtitle.props.children).toContain('100% melted mozzarella');
 
       // Check footer action
-      const footer = overlay.props.children[2];
-      const actionBtn = footer.props.children[0];
+      const footer = heroLeftPane.props.children[2];
+      const actionBtn = Array.isArray(footer.props.children) ? footer.props.children[0] : footer.props.children;
       actionBtn.props.onPress();
       expect(onExploreMenu).toHaveBeenCalledTimes(1);
     });

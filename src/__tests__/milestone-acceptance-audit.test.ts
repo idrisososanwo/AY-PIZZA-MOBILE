@@ -518,9 +518,16 @@ describe('AY PIZZA — CUSTOMER EXPERIENCE MILESTONE ACCEPTANCE TEST', () => {
       expect(isStaffRole('staff')).toBe(true);
     });
 
-    it('6.3: Account deletion request records audit trail in audit_logs', async () => {
-      const mockInsert = jest.fn().mockResolvedValueOnce({ error: null });
-      (supabase.from as jest.Mock).mockReturnValue({ insert: mockInsert });
+    it('6.3: Account deletion request invokes authoritative SECURITY DEFINER RPC cleanly', async () => {
+      (supabase.rpc as jest.Mock).mockResolvedValueOnce({
+        data: {
+          success: true,
+          already_requested: false,
+          code: 'DELETION_REQUEST_QUEUED',
+          request_id: 'del-req-audit-001',
+        },
+        error: null,
+      });
 
       const res = await customerService.requestAccountDeletion(
         'usr-compliance-001',
@@ -528,18 +535,11 @@ describe('AY PIZZA — CUSTOMER EXPERIENCE MILESTONE ACCEPTANCE TEST', () => {
       );
 
       expect(res.success).toBe(true);
-      expect(supabase.from).toHaveBeenCalledWith('audit_logs');
-      expect(mockInsert).toHaveBeenCalledWith(
-        expect.objectContaining({
-          action: 'CUSTOMER_ACCOUNT_DELETION_REQUESTED',
-          performed_by: 'usr-compliance-001',
-          target_type: 'CUSTOMER_PROFILE',
-          target_id: 'usr-compliance-001',
-          details: expect.objectContaining({
-            reason: 'Customer requested account closure',
-          }),
-        })
-      );
+      expect(res.requestId).toBe('del-req-audit-001');
+      expect(supabase.from).not.toHaveBeenCalledWith('audit_logs');
+      expect(supabase.rpc).toHaveBeenCalledWith('request_customer_account_deletion', {
+        p_reason: 'Customer requested account closure',
+      });
     });
   });
 

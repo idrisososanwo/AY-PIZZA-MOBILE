@@ -163,9 +163,9 @@ describe('Phase 1.6: Design System Consolidation & Customer App Stabilisation', 
       expect(homeContent).toContain("from '../theme'");
       expect(homeContent).toContain("from './ui'");
       expect(homeContent).toContain('AYButton');
-      expect(homeContent).toContain('AYCard');
-      expect(homeContent).toContain('AYBadge');
+      expect(homeContent).toContain('AYIcon');
       expect(homeContent).toContain('AYSectionHeader');
+      expect(homeContent).toContain('FontFamilies');
     });
 
     it('verifies MenuScreen uses AYInput and unified design tokens', () => {
@@ -194,7 +194,8 @@ describe('Phase 1.6: Design System Consolidation & Customer App Stabilisation', 
     it('verifies BottomTabBar adopts theme tokens and preserves >= 48dp touch targets', () => {
       const barContent = fs.readFileSync(path.join(componentsDir, 'BottomTabBar.tsx'), 'utf-8');
       expect(barContent).toContain("from '../theme'");
-      expect(barContent).toContain('Palette.cardWhite');
+      expect(barContent).toContain('Palette.cardWarmIvory');
+      expect(barContent).toContain('AYIcon');
       expect(barContent).toContain('minHeight: 48');
     });
   });

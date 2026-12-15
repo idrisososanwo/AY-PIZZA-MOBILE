@@ -25,8 +25,8 @@ describe('Phase 1.5: Order Tracking, Order History & Account Redesign Verificati
       expect(accountScreenContent).toContain("from '../theme'");
       expect(accountScreenContent).toContain('Palette.canvasCream');
       expect(accountScreenContent).toContain('Palette.primaryRed');
-      expect(accountScreenContent).toContain('Palette.cardWhite');
-      expect(accountScreenContent).toContain('Palette.brandCharcoal');
+      expect(accountScreenContent).toContain('Palette.cardWarmIvory');
+      expect(accountScreenContent).toContain('Palette.chocolateBrown');
       expect(accountScreenContent).toContain('Radius.lg');
     });
 
@@ -206,7 +206,7 @@ describe('Phase 1.5: Order Tracking, Order History & Account Redesign Verificati
       const placeholderMatches = addressesContent.match(/placeholderTextColor="#85746E"/g);
       expect(placeholderMatches).not.toBeNull();
       expect(placeholderMatches!.length).toBeGreaterThanOrEqual(6);
-      expect(addressesContent).toContain('selectionColor={Colors.primaryRed}');
+      expect(addressesContent).toContain('selectionColor={Palette.primaryRed}');
     });
 
     it('instantiates valid SavedAddressesModal element descriptor', () => {

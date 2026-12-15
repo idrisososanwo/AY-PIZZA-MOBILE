@@ -178,8 +178,15 @@ describe('Phase 4.2.8 — Secure Local Data & Account Deletion Cleanup', () => {
     expect(await GuestReceiptStore.getAllReceipts()).toHaveLength(3);
 
     // Explicitly confirming discarding unresolved recovery allows proceeding safely
-    const mockInsert = jest.fn().mockResolvedValueOnce({ error: null });
-    (supabase.from as jest.Mock).mockReturnValue({ insert: mockInsert });
+    (supabase.rpc as jest.Mock).mockResolvedValueOnce({
+      data: {
+        success: true,
+        already_requested: false,
+        code: 'DELETION_REQUEST_QUEUED',
+        request_id: 'del-req-pending-1',
+      },
+      error: null,
+    });
     const confirmed = await requestAccountDeletionWithCleanup('usr-pending-pay', 'Clean', {
       confirmDestructiveCleanup: true,
       allowDiscardUnresolvedPayment: true,
@@ -192,8 +199,15 @@ describe('Phase 4.2.8 — Secure Local Data & Account Deletion Cleanup', () => {
 
   it('clears session LAST after local cleanup succeeds and leaves Operations storage untouched (P428-1)', async () => {
     await seedAllCustomerLocalData();
-    const mockInsert = jest.fn().mockResolvedValueOnce({ error: null });
-    (supabase.from as jest.Mock).mockReturnValue({ insert: mockInsert });
+    (supabase.rpc as jest.Mock).mockResolvedValueOnce({
+      data: {
+        success: true,
+        already_requested: false,
+        code: 'DELETION_REQUEST_QUEUED',
+        request_id: 'del-req-order-1',
+      },
+      error: null,
+    });
 
     const callOrder: string[] = [];
     const origClearCart = cartStore.clearAllLocalData.bind(cartStore);
@@ -463,12 +477,12 @@ describe('Phase 4.2.8 — Secure Local Data & Account Deletion Cleanup', () => {
     expect(await AsyncStorage.getItem(ACCOUNT_DELETION_PROGRESS_KEY)).toBeNull();
   });
 
-  it('does NOT report deletion success or wipe local data when server audit_logs insert fails', async () => {
+  it('does NOT report deletion success or wipe local data when server deletion RPC fails', async () => {
     await seedAllCustomerLocalData();
-    const mockInsert = jest.fn().mockResolvedValueOnce({
+    (supabase.rpc as jest.Mock).mockResolvedValueOnce({
+      data: null,
       error: { message: 'new row violates row-level security policy' },
     });
-    (supabase.from as jest.Mock).mockReturnValue({ insert: mockInsert });
 
     const result = await requestAccountDeletionWithCleanup('usr-del-fail', 'Test failure', {
       confirmDestructiveCleanup: true,

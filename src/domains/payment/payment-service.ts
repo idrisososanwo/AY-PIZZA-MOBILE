@@ -50,6 +50,9 @@ export class PaymentService {
     if (Config.isProduction) {
       throw new Error('Payment simulation is strictly forbidden in production mode.');
     }
+    if (!Config.hasValidAppEnv || (Config.appEnv !== 'staging' && Config.appEnv !== 'development')) {
+      throw new Error('Payment simulation requires an explicit staging or development environment.');
+    }
     if (this.provider.simulateStagingPayment) {
       return this.provider.simulateStagingPayment(params);
     }

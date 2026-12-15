@@ -105,7 +105,8 @@ describe('Phase 5.5-9: Homepage Redesign & Food Discovery Experience', () => {
       const element = renderHome(props);
 
       const heroCard = element.props.children[3];
-      const heroImage = heroCard.props.children[0];
+      const heroRightPane = heroCard.props.children[0].props.children[1];
+      const heroImage = heroRightPane.props.children;
       expect(heroImage.props.style.opacity).toBe(1);
     });
   });
@@ -154,7 +155,7 @@ describe('Phase 5.5-9: Homepage Redesign & Food Discovery Experience', () => {
         expect(Array.isArray(priceValue.props.children) ? priceValue.props.children.join('') : priceValue.props.children).toBe('₦7,000');
       });
 
-      it('displays "Customize ⚙️" for configurable pizzas and "+ Add" for non-configurable items', () => {
+      it('displays "Customize" for configurable pizzas and "Add" for non-configurable items', () => {
         const props = createProps();
         const element = renderHome(props);
 
@@ -162,10 +163,12 @@ describe('Phase 5.5-9: Homepage Redesign & Food Discovery Experience', () => {
         const pizzaCard = shelf1.props.children[0];
         const footer = pizzaCard.props.children[1].props.children[1];
         const actionBtn = footer.props.children[1];
-        const actionBtnText = actionBtn.props.children;
+        const actionBtnText = actionBtn.props.children.find(
+          (child: any) => child && child.props && typeof child.props.children === 'string'
+        );
 
-        // Pizzas have crust sizes, so action is "Customize ⚙️"
-        expect(actionBtnText.props.children).toBe('Customize ⚙️');
+        // Pizzas have crust sizes, so action is "Customize" with AYIcon
+        expect(actionBtnText.props.children).toBe('Customize');
       });
 
       it('triggers onOpenCustomizer when action button is tapped with 44dp hitSlop', () => {
@@ -204,7 +207,7 @@ describe('Phase 5.5-9: Homepage Redesign & Food Discovery Experience', () => {
       it('assigns authentic "Real Dairy" culinary badge to dessert items', () => {
         const milkshake = SEEDED_PRODUCTS.find((p) => p.name === 'Milkshake')!;
         const badge = getCulinaryBadge(milkshake);
-        expect(badge).toEqual({ label: 'Real Dairy', icon: '🍨' });
+        expect(badge).toEqual({ label: 'Real Dairy', icon: 'verified' });
       });
 
       it('omits dessert shelf when category is filtered (e.g. to pizza)', () => {

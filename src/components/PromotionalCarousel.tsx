@@ -1,15 +1,8 @@
 /**
  * AY Pizza — Home Screen Promotional Carousel (Carousel B)
- * 
+ *
  * Independent promotional banner/carousel showcasing authentic campus ordering perks
  * and everyday benefits (UNILAG flat delivery, Half & Half pizza customization, zero-fee pickup).
- * 
- * Distinct from Carousel A (Brand Hero Banner).
- * - Location: Between Category Discovery and Featured Pizzas.
- * - Architecture: Pure functional component aligning with AY Pizza's established architecture.
- * - Interaction: Manual swipeable (left/right via PanResponder), accessible pagination pills,
- *   auto-rotation support, zero interference with vertical Home Screen scrolling.
- * - Authenticity: Uses verified operational perks; does not invent discounts, fake dates or timers.
  */
 
 import React from 'react';
@@ -19,10 +12,9 @@ import {
   Text,
   TouchableOpacity,
   PanResponder,
-  Platform,
 } from 'react-native';
-import { Colors } from '../constants/colors';
-import { Spacing, Radius } from '../constants/theme';
+import { FontFamilies, Palette, Radius, Spacing, Typography } from '../theme';
+import { AYIcon, AYIconName } from './ui';
 
 export interface PromotionalBenefit {
   id: string;
@@ -46,41 +38,51 @@ export const DEFAULT_PROMOTIONAL_BENEFITS: PromotionalBenefit[] = [
   {
     id: 'unilag-hostel-delivery',
     badge: 'EVERYDAY CAMPUS PERK',
-    badgeColor: Colors.freshGreen,
-    badgeTextColor: Colors.white,
+    badgeColor: Palette.statusSuccess,
+    badgeTextColor: '#FFFFFF',
     title: 'Flat ₦500 UNILAG Hostel Delivery',
     subtitle: 'Direct dispatch to all UNILAG residential halls, hostels & campus faculties.',
     highlightText: 'Guaranteed flat rate across campus',
-    actionText: 'Order Delivery 🛵',
+    actionText: 'Order Delivery',
     actionType: 'delivery',
-    icon: '🛵',
+    icon: 'local_shipping',
   },
   {
     id: 'half-and-half-pizza',
     badge: 'SIGNATURE CRAFT',
-    badgeColor: Colors.goldenOrange,
-    badgeTextColor: Colors.white,
+    badgeColor: Palette.goldenOrange,
+    badgeTextColor: Palette.brandCharcoal,
     title: 'Two Flavors in One Pizza',
     subtitle: 'Split your pizza between two distinct recipe toppings on stone oven crust.',
     highlightText: 'Half & Half on any size pizza',
-    actionText: 'Explore Pizzas 🍕',
+    actionText: 'Explore Pizzas',
     actionType: 'category',
     categorySlug: 'pizza',
-    icon: '🍕',
+    icon: 'local_pizza',
   },
   {
     id: 'free-counter-pickup',
     badge: 'ALWAYS ZERO FEE',
-    badgeColor: Colors.charcoal,
-    badgeTextColor: Colors.white,
+    badgeColor: Palette.chocolateBrown,
+    badgeTextColor: Palette.warmCream,
     title: 'Zero-Fee Kitchen Counter Pickup',
     subtitle: 'Collect piping hot directly from our stand opposite King Jaja Hall.',
     highlightText: '₦0 Delivery fee · Instant handover',
-    actionText: 'Switch to Pickup 🏪',
+    actionText: 'Switch to Pickup',
     actionType: 'pickup',
-    icon: '🏪',
+    icon: 'storefront',
   },
 ];
+
+function resolveOfferIcon(offer: PromotionalBenefit): AYIconName {
+  if (offer.actionType === 'delivery' || offer.icon === 'local_shipping') {
+    return 'local_shipping';
+  }
+  if (offer.actionType === 'pickup' || offer.icon === 'storefront') {
+    return 'storefront';
+  }
+  return 'local_pizza';
+}
 
 export interface PromotionalCarouselProps {
   offers?: PromotionalBenefit[];
@@ -108,7 +110,9 @@ export const PromotionalCarousel: React.FC<PromotionalCarouselProps> = ({
   const offerCount = offers.length;
   const safeIndex = activeSlideIndex >= 0 ? activeSlideIndex % offerCount : 0;
   const currentOffer = offers[safeIndex] || offers[0];
-  const accentColor = currentOffer.badgeColor || Colors.primaryRed;
+  const accentColor = currentOffer.badgeColor || Palette.primaryRed;
+  const badgeTextColor = currentOffer.badgeTextColor || '#FFFFFF';
+  const offerIconName = resolveOfferIcon(currentOffer);
 
   const handleNext = () => {
     if (onSelectSlide && offerCount > 1) {
@@ -168,11 +172,11 @@ export const PromotionalCarousel: React.FC<PromotionalCarouselProps> = ({
               { backgroundColor: accentColor },
             ]}
           >
-            <Text style={styles.badgeIcon}>{currentOffer.icon}</Text>
+            <AYIcon name={offerIconName} size={12} color={badgeTextColor} strokeWidth={2.1} />
             <Text
               style={[
                 styles.badgeText,
-                { color: currentOffer.badgeTextColor || Colors.white },
+                { color: badgeTextColor },
               ]}
               numberOfLines={1}
             >
@@ -187,7 +191,7 @@ export const PromotionalCarousel: React.FC<PromotionalCarouselProps> = ({
 
         {/* Content Section: Title & Everyday Benefit Description */}
         <View style={styles.contentBlock}>
-          <Text style={styles.title} numberOfLines={1}>
+          <Text style={styles.title} numberOfLines={2}>
             {currentOffer.title}
           </Text>
           <Text style={styles.subtitle} numberOfLines={2}>
@@ -197,7 +201,6 @@ export const PromotionalCarousel: React.FC<PromotionalCarouselProps> = ({
 
         {/* Bottom Action & Pagination Row */}
         <View style={styles.bottomRow}>
-          {/* Pagination Indicators */}
           {offerCount > 1 ? (
             <View
               style={styles.paginationContainer}
@@ -230,12 +233,9 @@ export const PromotionalCarousel: React.FC<PromotionalCarouselProps> = ({
             <View style={{ flex: 1 }} />
           )}
 
-          {/* Action Destination Button */}
+          {/* Compact Rectangular Action CTA */}
           <TouchableOpacity
-            style={[
-              styles.actionButton,
-              { backgroundColor: accentColor },
-            ]}
+            style={styles.actionButton}
             onPress={() => onSelectOffer && onSelectOffer(currentOffer)}
             activeOpacity={0.85}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
@@ -247,6 +247,7 @@ export const PromotionalCarousel: React.FC<PromotionalCarouselProps> = ({
             <Text style={styles.actionButtonText}>
               {currentOffer.actionText}
             </Text>
+            <AYIcon name="arrow_forward" size={13} color="#FFFFFF" strokeWidth={2.2} />
           </TouchableOpacity>
         </View>
       </View>
@@ -261,109 +262,102 @@ const styles = StyleSheet.create({
     marginVertical: Spacing.xs,
   },
   card: {
-    backgroundColor: Colors.cardWhite,
-    borderRadius: Radius.md + 2,
+    backgroundColor: Palette.cardWarmIvory,
+    borderRadius: Radius.md,
     borderWidth: 1,
-    borderColor: 'rgba(39, 33, 31, 0.08)',
+    borderColor: Palette.hairlineWarm,
     borderLeftWidth: 4,
     paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.sm + 2,
-    ...Platform.select({
-      ios: {
-        shadowColor: '#27211F',
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.05,
-        shadowRadius: 5,
-      },
-      android: {
-        elevation: 1.5,
-      },
-      web: {
-        boxShadow: '0 2px 8px rgba(39, 33, 31, 0.05)',
-      } as any,
-    }),
+    paddingVertical: Spacing.sm + 3,
   },
   topRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: Spacing.xs,
+    gap: Spacing.xs + 2,
+    marginBottom: Spacing.xs + 2,
   },
   badgePill: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: Spacing.sm - 1,
-    paddingVertical: 2.5,
-    borderRadius: Radius.pill,
-  },
-  badgeIcon: {
-    fontSize: 11,
-    marginRight: 4,
+    gap: 5,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 3,
+    borderRadius: Radius.smTight,
+    flexShrink: 0,
   },
   badgeText: {
     fontSize: 9.5,
     fontWeight: '800',
     letterSpacing: 0.4,
+    textTransform: 'uppercase',
   },
   highlightText: {
     fontSize: 10.5,
     fontWeight: '600',
-    color: Colors.textSecondary,
+    color: Palette.tertiaryText,
     flexShrink: 1,
-    marginLeft: Spacing.sm,
     textAlign: 'right',
+    fontVariant: FontFamilies.tabularVariant,
   },
   contentBlock: {
     marginVertical: 2,
   },
   title: {
-    fontSize: 14.5,
-    fontWeight: '800',
-    color: Colors.charcoal,
+    fontFamily: FontFamilies.displaySemiBold,
+    fontSize: 16,
+    lineHeight: 21,
+    color: Palette.chocolateBrown,
     letterSpacing: -0.2,
-    marginBottom: 2,
+    includeFontPadding: false,
+    marginBottom: 3,
   },
   subtitle: {
-    fontSize: 11.5,
-    color: Colors.textSecondary,
-    lineHeight: 15,
+    ...Typography.body,
+    fontSize: 12,
+    color: Palette.textSecondary,
+    lineHeight: 17,
   },
   bottomRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginTop: Spacing.xs + 2,
-    paddingTop: Spacing.xs - 2,
+    marginTop: Spacing.sm,
+    paddingTop: Spacing.xs,
+    gap: Spacing.sm,
   },
   paginationContainer: {
     flexDirection: 'row',
     alignItems: 'center',
   },
   paginationDot: {
-    height: 5,
-    borderRadius: 2.5,
-    marginRight: 4,
+    height: 6,
+    borderRadius: 3,
+    marginRight: 5,
   },
   paginationDotActive: {
-    width: 14,
+    width: 16,
   },
   paginationDotInactive: {
-    width: 5,
-    backgroundColor: 'rgba(39, 33, 31, 0.18)',
+    width: 6,
+    backgroundColor: Palette.hairlineWarm,
   },
   actionButton: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: Spacing.md - 2,
-    paddingVertical: 6,
-    borderRadius: Radius.pill,
-    minHeight: 34,
+    gap: 5,
+    backgroundColor: Palette.primaryRed,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 8,
+    borderRadius: Radius.smTight,
+    minHeight: 38,
   },
   actionButtonText: {
     fontSize: 11.5,
-    fontWeight: '800',
-    color: Colors.white,
+    fontWeight: '700',
+    color: '#FFFFFF',
     letterSpacing: 0.2,
   },
 });

@@ -50,18 +50,18 @@ describe('Fulfillment Method Selector — Soft-Rectangle Design System (Phase 3.
     const segmentContainer = fulfillmentCard.props.children[0];
 
     const containerStyle = flattenStyles(segmentContainer.props.style);
-    expect(containerStyle.borderRadius).toBe(Radius.md); // 12dp, not Radius.pill
+    expect(containerStyle.borderRadius).toBe(Radius.sm); // 8dp soft-rectangle container, not Radius.pill
     expect(containerStyle.borderRadius).not.toBe(Radius.pill);
 
     const [deliveryTab, pickupTab] = segmentContainer.props.children;
 
     const deliveryTabStyle = flattenStyles(deliveryTab.props.style);
-    expect(deliveryTabStyle.borderRadius).toBe(Radius.button); // 10dp, not Radius.pill
+    expect(deliveryTabStyle.borderRadius).toBe(Radius.smTight); // 6dp compact rectangular tab, not Radius.pill
     expect(deliveryTabStyle.borderRadius).not.toBe(Radius.pill);
     expect(deliveryTabStyle.minHeight).toBeGreaterThanOrEqual(44);
 
     const pickupTabStyle = flattenStyles(pickupTab.props.style);
-    expect(pickupTabStyle.borderRadius).toBe(Radius.button); // 10dp, not Radius.pill
+    expect(pickupTabStyle.borderRadius).toBe(Radius.smTight); // 6dp compact rectangular tab, not Radius.pill
     expect(pickupTabStyle.borderRadius).not.toBe(Radius.pill);
     expect(pickupTabStyle.minHeight).toBeGreaterThanOrEqual(44);
   });
@@ -73,14 +73,14 @@ describe('Fulfillment Method Selector — Soft-Rectangle Design System (Phase 3.
     const segmentContainer = fulfillmentCard.props.children[0];
     const [deliveryTab, pickupTab] = segmentContainer.props.children;
 
-    // Delivery is selected
+    // Delivery is selected (Stitch dark chocolate active indicator)
     expect(deliveryTab.props.accessibilityState.selected).toBe(true);
     const deliveryTabStyle = flattenStyles(deliveryTab.props.style);
-    expect(deliveryTabStyle.backgroundColor).toBe(Palette.primaryRed);
+    expect(deliveryTabStyle.backgroundColor).toBe(Palette.chocolateBrown);
 
     const deliveryLabel = deliveryTab.props.children[1];
     const deliveryLabelStyle = flattenStyles(deliveryLabel.props.style);
-    expect(deliveryLabelStyle.color).toBe('#FFFFFF');
+    expect(deliveryLabelStyle.color).toBe(Palette.warmCream);
 
     // Pickup is unselected
     expect(pickupTab.props.accessibilityState.selected).toBe(false);
@@ -89,7 +89,7 @@ describe('Fulfillment Method Selector — Soft-Rectangle Design System (Phase 3.
 
     const pickupLabel = pickupTab.props.children[1];
     const pickupLabelStyle = flattenStyles(pickupLabel.props.style);
-    expect(pickupLabelStyle.color).toBe(Palette.brandCharcoal);
+    expect(pickupLabelStyle.color).toBe(Palette.textSecondary);
   });
 
   it('correctly styles selected and unselected states in Pickup mode', () => {
@@ -106,16 +106,16 @@ describe('Fulfillment Method Selector — Soft-Rectangle Design System (Phase 3.
 
     const deliveryLabel = deliveryTab.props.children[1];
     const deliveryLabelStyle = flattenStyles(deliveryLabel.props.style);
-    expect(deliveryLabelStyle.color).toBe(Palette.brandCharcoal);
+    expect(deliveryLabelStyle.color).toBe(Palette.textSecondary);
 
-    // Pickup is selected
+    // Pickup is selected (Stitch dark chocolate active indicator)
     expect(pickupTab.props.accessibilityState.selected).toBe(true);
     const pickupTabStyle = flattenStyles(pickupTab.props.style);
-    expect(pickupTabStyle.backgroundColor).toBe(Palette.statusSuccess);
+    expect(pickupTabStyle.backgroundColor).toBe(Palette.chocolateBrown);
 
     const pickupLabel = pickupTab.props.children[1];
     const pickupLabelStyle = flattenStyles(pickupLabel.props.style);
-    expect(pickupLabelStyle.color).toBe('#FFFFFF');
+    expect(pickupLabelStyle.color).toBe(Palette.warmCream);
   });
 
   it('ensures touch targets meet minimum 44dp requirement for 360dp screen responsiveness', () => {

@@ -15,12 +15,13 @@ import {
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Colors } from '../constants/colors';
+import { ComponentMetrics, FontFamilies, Palette, Radius, Spacing, Typography } from '../theme';
 import { CustomerAddress, NewAddressInput } from '../domains/customer/customer-types';
 import { customerService } from '../domains/customer/customer-service';
 import { deliveryPricingEngine } from '../domains/delivery/delivery-pricing-engine';
 import { locationService, Coordinates } from '../domains/delivery/location-service';
 import { DeliveryLandmark } from '../types/delivery';
+import { AYIcon, AYStatusBanner } from './ui';
 import { AYModalCloseButton } from './common/AYModalCloseButton';
 import { GUEST_ADDRESSES_STORAGE_KEY } from '../domains/auth/local-data-cleanup';
 
@@ -81,7 +82,6 @@ export const SavedAddressesModal: React.FC<SavedAddressesModalProps> = ({
           setAddresses(res.addresses);
         }
       } else {
-        // Load guest addresses from local device storage
         try {
           const raw = await AsyncStorage.getItem(GUEST_ADDRESSES_STORAGE_KEY);
           if (raw) {
@@ -117,6 +117,7 @@ export const SavedAddressesModal: React.FC<SavedAddressesModalProps> = ({
     setDeliveryNotes('');
     setCoords(null);
     setLocationAssistNote(null);
+    setLandmarkDropdownOpen(false);
     setIsDefault(addresses.length === 0);
     setErrorMsg(null);
     setIsEditing(true);
@@ -139,12 +140,12 @@ export const SavedAddressesModal: React.FC<SavedAddressesModalProps> = ({
         : null
     );
     setLocationAssistNote(null);
+    setLandmarkDropdownOpen(false);
     setIsDefault(addr.isDefault);
     setErrorMsg(null);
     setIsEditing(true);
   };
 
-  // Optional GPS Location Assist
   const handleLocationAssist = async () => {
     try {
       setLocating(true);
@@ -181,7 +182,6 @@ export const SavedAddressesModal: React.FC<SavedAddressesModalProps> = ({
   };
 
   const handleSaveAddress = async () => {
-    // Validate required fields
     if (!estateOrHostel.trim() && !roomOrPlot.trim() && !streetAddress.trim()) {
       setErrorMsg('Please specify your hostel/estate name and room or building details.');
       return;
@@ -198,7 +198,6 @@ export const SavedAddressesModal: React.FC<SavedAddressesModalProps> = ({
       return;
     }
 
-    // Build composite detailed address
     const addressParts: string[] = [];
     if (estateOrHostel.trim()) addressParts.push(estateOrHostel.trim());
     if (roomOrPlot.trim()) addressParts.push(roomOrPlot.trim());
@@ -243,7 +242,6 @@ export const SavedAddressesModal: React.FC<SavedAddressesModalProps> = ({
           }
         }
       } else {
-        // Guest mode: Save address directly to local device storage
         try {
           let updatedList: CustomerAddress[] = [...addresses];
           if (editingAddressId) {
@@ -337,6 +335,10 @@ export const SavedAddressesModal: React.FC<SavedAddressesModalProps> = ({
     lm.name.toLowerCase().includes(landmarkSearch.toLowerCase())
   );
 
+  const defaultAddress = addresses.find((a) => a.isDefault) || addresses[0] || null;
+  const resolveLandmarkFee = (landmarkId: string) =>
+    landmarks.find((l) => l.id === landmarkId)?.fee ?? null;
+
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
       <KeyboardAvoidingView
@@ -344,35 +346,54 @@ export const SavedAddressesModal: React.FC<SavedAddressesModalProps> = ({
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <View style={[styles.sheetContainer, { paddingBottom: Math.max(insets.bottom, 20) }]}>
-          {/* Header */}
+          {/* Stitch Contextual Sheet Header */}
           <View style={styles.sheetHeader}>
-            <View>
-              <Text style={styles.title}>
-                {isEditing ? (editingAddressId ? 'Edit Address' : 'Add New Address') : 'Saved Delivery Addresses 📍'}
-              </Text>
-              <Text style={styles.subtitle}>
+            <View style={styles.headerTitleCol}>
+              <Text style={styles.headerEyebrow}>UNILAG DELIVERY</Text>
+              <Text style={styles.title} numberOfLines={1}>
                 {isEditing
-                  ? 'Hostels, faculty blocks, and surrounding Lagos Mainland'
-                  : 'Quickly select where to receive your hot pizza'}
+                  ? editingAddressId
+                    ? 'Edit Address'
+                    : 'Add New Address'
+                  : 'Saved Addresses'}
+              </Text>
+              <Text style={styles.subtitle} numberOfLines={1}>
+                {isEditing
+                  ? 'Hostels, faculties, and Lagos Mainland'
+                  : 'Select or manage delivery drop-off points'}
               </Text>
             </View>
-            <AYModalCloseButton
-              onPress={() => {
-                if (isEditing) {
-                  setIsEditing(false);
-                } else {
-                  onClose();
-                }
-              }}
-              variant="neutral"
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              accessibilityLabel="Close addresses"
-              testID="saved-addresses-close-btn"
-            />
+            <View style={styles.headerRightGroup}>
+              {!isEditing && (
+                <TouchableOpacity
+                  style={styles.headerAddBtn}
+                  onPress={openAddForm}
+                  activeOpacity={0.85}
+                  accessibilityRole="button"
+                  accessibilityLabel="Add new address"
+                >
+                  <AYIcon name="add" size={16} color="#FFFFFF" strokeWidth={2.4} />
+                  <Text style={styles.headerAddBtnText}>Add</Text>
+                </TouchableOpacity>
+              )}
+              <AYModalCloseButton
+                onPress={() => {
+                  if (isEditing) {
+                    setIsEditing(false);
+                  } else {
+                    onClose();
+                  }
+                }}
+                variant="neutral"
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                accessibilityLabel={isEditing ? 'Back to saved addresses' : 'Close addresses'}
+                testID="saved-addresses-close-btn"
+              />
+            </View>
           </View>
 
           {isEditing ? (
-            /* ADDRESS FORM */
+            /* DEDICATED ADD/EDIT FORM (Preserved view switch for 360dp keyboard ergonomics) */
             <ScrollView
               style={styles.scrollBody}
               contentContainerStyle={{ paddingBottom: Math.max(insets.bottom + 16, 28) }}
@@ -380,191 +401,199 @@ export const SavedAddressesModal: React.FC<SavedAddressesModalProps> = ({
               keyboardShouldPersistTaps="handled"
             >
               {errorMsg && (
-                <View style={styles.errorBanner}>
-                  <Text style={styles.errorText}>⚠️ {errorMsg}</Text>
-                </View>
+                <AYStatusBanner
+                  variant="error"
+                  message={errorMsg}
+                  style={styles.statusBannerSpacing}
+                />
               )}
 
-              {/* Address Type Selector */}
-              <Text style={styles.fieldLabel}>Address Label</Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipsRow}>
-                {ADDRESS_TYPE_CHIPS.map((chip) => (
-                  <TouchableOpacity
-                    key={chip}
-                    style={[styles.chip, title === chip && styles.chipActive]}
-                    onPress={() => setTitle(chip)}
-                  >
-                    <Text style={[styles.chipText, title === chip && styles.chipTextActive]}>
-                      {chip}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </ScrollView>
+              <View style={styles.formCard}>
+                {/* Address Type Chips */}
+                <Text style={styles.fieldLabel}>Address Label</Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipsRow}>
+                  {ADDRESS_TYPE_CHIPS.map((chip) => (
+                    <TouchableOpacity
+                      key={chip}
+                      style={[styles.chip, title === chip && styles.chipActive]}
+                      onPress={() => setTitle(chip)}
+                      activeOpacity={0.8}
+                    >
+                      <Text style={[styles.chipText, title === chip && styles.chipTextActive]}>
+                        {chip}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
 
-              {/* Optional GPS Assist Button */}
-              <View style={styles.gpsContainer}>
+                {/* Optional GPS Assistance Row */}
+                <View style={styles.gpsAssistCard}>
+                  <View style={styles.gpsAssistRow}>
+                    <AYIcon name="my_location" size={18} color={Palette.primaryRed} />
+                    <View style={styles.gpsCopyCol}>
+                      <Text style={styles.gpsLabel}>Optional GPS Assistance</Text>
+                      <Text style={styles.gpsSub}>
+                        {locationAssistNote || 'Attach campus coordinates if on-site'}
+                      </Text>
+                    </View>
+                    <TouchableOpacity
+                      style={styles.gpsBtn}
+                      onPress={handleLocationAssist}
+                      disabled={locating}
+                      activeOpacity={0.8}
+                    >
+                      {locating ? (
+                        <ActivityIndicator size="small" color={Palette.primaryRed} />
+                      ) : (
+                        <Text style={styles.gpsBtnText}>Locate</Text>
+                      )}
+                    </TouchableOpacity>
+                  </View>
+                </View>
+
+                {/* 19-Landmark Searchable Selector */}
+                <Text style={styles.fieldLabel}>Delivery Landmark & Zone *</Text>
                 <TouchableOpacity
-                  style={styles.gpsBtn}
-                  onPress={handleLocationAssist}
-                  disabled={locating}
+                  style={styles.dropdownBtn}
+                  onPress={() => setLandmarkDropdownOpen(!landmarkDropdownOpen)}
                   activeOpacity={0.8}
                 >
-                  {locating ? (
-                    <ActivityIndicator size="small" color={Colors.primaryRed} />
+                  <AYIcon name="location_on" size={18} color={Palette.primaryRed} />
+                  <View style={styles.dropdownCopyCol}>
+                    <Text style={styles.dropdownBtnText} numberOfLines={1}>
+                      {selectedLandmark ? selectedLandmark.name : 'Select Landmark'}
+                    </Text>
+                    <Text style={styles.dropdownSubtext}>
+                      Delivery fee: ₦{selectedLandmark ? selectedLandmark.fee.toLocaleString() : '0'} •{' '}
+                      {selectedLandmark?.isCampus ? 'UNILAG Campus' : 'Mainland'}
+                    </Text>
+                  </View>
+                  <Text style={styles.caret}>{landmarkDropdownOpen ? '▴' : '▾'}</Text>
+                </TouchableOpacity>
+
+                {landmarkDropdownOpen && (
+                  <View style={styles.dropdownList}>
+                    <TextInput
+                      style={styles.landmarkSearchInput}
+                      placeholder="Search landmark (e.g. Akoka, Yaba, Jaja)..."
+                      placeholderTextColor="#85746E"
+                      selectionColor={Palette.primaryRed}
+                      value={landmarkSearch}
+                      onChangeText={setLandmarkSearch}
+                    />
+                    <ScrollView style={{ maxHeight: 200 }} nestedScrollEnabled>
+                      {filteredLandmarks.map((lm) => {
+                        const selected = lm.id === selectedLandmark?.id;
+                        return (
+                          <TouchableOpacity
+                            key={lm.id}
+                            style={[styles.dropdownItem, selected && styles.dropdownItemSelected]}
+                            onPress={() => {
+                              setSelectedLandmark(lm);
+                              setLandmarkDropdownOpen(false);
+                            }}
+                          >
+                            <Text
+                              style={[
+                                styles.dropdownItemText,
+                                selected && styles.dropdownItemTextSelected,
+                              ]}
+                            >
+                              {lm.name} • ₦{lm.fee.toLocaleString()}
+                            </Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </ScrollView>
+                  </View>
+                )}
+
+                <Text style={styles.fieldLabel}>Hostel, Hall, Estate or Building Name *</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="e.g. King Jaja Hall, Moremi, Fagunwa, Staff Quarters"
+                  placeholderTextColor="#85746E"
+                  selectionColor={Palette.primaryRed}
+                  value={estateOrHostel}
+                  onChangeText={setEstateOrHostel}
+                />
+
+                <Text style={styles.fieldLabel}>Room, Flat, Floor or Office Number *</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="e.g. Block B, Room 14 / Floor 2, Office 204"
+                  placeholderTextColor="#85746E"
+                  selectionColor={Palette.primaryRed}
+                  value={roomOrPlot}
+                  onChangeText={setRoomOrPlot}
+                />
+
+                <Text style={styles.fieldLabel}>Street Name / Area (Optional)</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="e.g. Commercial Avenue, St. Finbarr's Road"
+                  placeholderTextColor="#85746E"
+                  selectionColor={Palette.primaryRed}
+                  value={streetAddress}
+                  onChangeText={setStreetAddress}
+                />
+
+                <Text style={styles.fieldLabel}>Contact Phone (Rider Call / WhatsApp) *</Text>
+                <TextInput
+                  style={[styles.input, styles.tabularText]}
+                  placeholder="e.g. 0812 345 6789"
+                  placeholderTextColor="#85746E"
+                  selectionColor={Palette.primaryRed}
+                  value={contactPhone}
+                  onChangeText={setContactPhone}
+                  keyboardType="phone-pad"
+                />
+
+                <Text style={styles.fieldLabel}>Delivery Instructions (Optional)</Text>
+                <TextInput
+                  style={[styles.input, styles.notesInput]}
+                  placeholder="e.g. Drop at porter's desk / Call when outside the hall gate"
+                  placeholderTextColor="#85746E"
+                  selectionColor={Palette.primaryRed}
+                  value={deliveryNotes}
+                  onChangeText={setDeliveryNotes}
+                  multiline
+                />
+
+                <View style={styles.switchRow}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.switchLabel}>Set as Default Delivery Address</Text>
+                    <Text style={styles.switchSubtext}>Use automatically for future deliveries</Text>
+                  </View>
+                  <Switch
+                    value={isDefault}
+                    onValueChange={setIsDefault}
+                    trackColor={{ false: '#E0D8D0', true: Palette.primaryRed }}
+                    thumbColor="#FFFFFF"
+                  />
+                </View>
+
+                <TouchableOpacity
+                  style={[styles.saveBtn, saving && styles.btnDisabled]}
+                  onPress={handleSaveAddress}
+                  disabled={saving}
+                  activeOpacity={0.85}
+                >
+                  {saving ? (
+                    <ActivityIndicator color="#FFFFFF" />
                   ) : (
-                    <Text style={styles.gpsBtnText}>📍 Use My Current Location (Optional Assist)</Text>
+                    <>
+                      <AYIcon name="location_on" size={16} color="#FFFFFF" />
+                      <Text style={styles.saveBtnText}>
+                        {editingAddressId ? 'Update Delivery Address' : 'Save Delivery Address'}
+                      </Text>
+                    </>
                   )}
                 </TouchableOpacity>
-                {locationAssistNote && (
-                  <Text style={styles.gpsNoteText}>✓ {locationAssistNote}</Text>
-                )}
               </View>
-
-              {/* Delivery Landmark Selector */}
-              <Text style={styles.fieldLabel}>Delivery Landmark & Zone *</Text>
-              <TouchableOpacity
-                style={styles.dropdownBtn}
-                onPress={() => setLandmarkDropdownOpen(!landmarkDropdownOpen)}
-                activeOpacity={0.8}
-              >
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.dropdownBtnText}>
-                    📍 {selectedLandmark ? selectedLandmark.name : 'Select Landmark'}
-                  </Text>
-                  <Text style={styles.dropdownSubtext}>
-                    Delivery fee: ₦{selectedLandmark ? selectedLandmark.fee.toLocaleString() : '0'} •{' '}
-                    {selectedLandmark?.isCampus ? 'UNILAG Campus' : 'Mainland'}
-                  </Text>
-                </View>
-                <Text style={styles.caret}>{landmarkDropdownOpen ? '▴' : '▾'}</Text>
-              </TouchableOpacity>
-
-              {landmarkDropdownOpen && (
-                <View style={styles.dropdownList}>
-                  <TextInput
-                    style={styles.landmarkSearchInput}
-                    placeholder="Search landmark (e.g. Akoka, Yaba, Jaja)..."
-                    placeholderTextColor="#85746E"
-                    selectionColor={Colors.primaryRed}
-                    value={landmarkSearch}
-                    onChangeText={setLandmarkSearch}
-                  />
-                  <ScrollView style={{ maxHeight: 200 }} nestedScrollEnabled>
-                    {filteredLandmarks.map((lm) => (
-                      <TouchableOpacity
-                        key={lm.id}
-                        style={[
-                          styles.dropdownItem,
-                          lm.id === selectedLandmark?.id && styles.dropdownItemSelected,
-                        ]}
-                        onPress={() => {
-                          setSelectedLandmark(lm);
-                          setLandmarkDropdownOpen(false);
-                        }}
-                      >
-                        <Text
-                          style={[
-                            styles.dropdownItemText,
-                            lm.id === selectedLandmark?.id && styles.dropdownItemTextSelected,
-                          ]}
-                        >
-                          {lm.name} • ₦{lm.fee.toLocaleString()}
-                        </Text>
-                      </TouchableOpacity>
-                    ))}
-                  </ScrollView>
-                </View>
-              )}
-
-              {/* Hostel / Estate / Building */}
-              <Text style={styles.fieldLabel}>Hostel, Hall, Estate or Building Name *</Text>
-              <TextInput
-                style={styles.input}
-                placeholder="e.g. King Jaja Hall, Moremi, Fagunwa, Staff Quarters"
-                placeholderTextColor="#85746E"
-                selectionColor={Colors.primaryRed}
-                value={estateOrHostel}
-                onChangeText={setEstateOrHostel}
-              />
-
-              {/* Room / Flat / Floor */}
-              <Text style={styles.fieldLabel}>Room, Flat, Floor or Office Number *</Text>
-              <TextInput
-                style={styles.input}
-                placeholder="e.g. Block B, Room 14 / Floor 2, Office 204"
-                placeholderTextColor="#85746E"
-                selectionColor={Colors.primaryRed}
-                value={roomOrPlot}
-                onChangeText={setRoomOrPlot}
-              />
-
-              {/* Street Name (Optional for off-campus) */}
-              <Text style={styles.fieldLabel}>Street Name / Area (Optional)</Text>
-              <TextInput
-                style={styles.input}
-                placeholder="e.g. Commercial Avenue, St. Finbarr's Road"
-                placeholderTextColor="#85746E"
-                selectionColor={Colors.primaryRed}
-                value={streetAddress}
-                onChangeText={setStreetAddress}
-              />
-
-              {/* Contact Phone Number */}
-              <Text style={styles.fieldLabel}>Contact Phone (Rider Call / WhatsApp) *</Text>
-              <TextInput
-                style={styles.input}
-                placeholder="e.g. 0812 345 6789"
-                placeholderTextColor="#85746E"
-                selectionColor={Colors.primaryRed}
-                value={contactPhone}
-                onChangeText={setContactPhone}
-                keyboardType="phone-pad"
-              />
-
-              {/* Delivery Instructions */}
-              <Text style={styles.fieldLabel}>Delivery Instructions (Optional)</Text>
-              <TextInput
-                style={[styles.input, styles.notesInput]}
-                placeholder="e.g. Drop at porter's desk / Call when outside the hall gate"
-                placeholderTextColor="#85746E"
-                selectionColor={Colors.primaryRed}
-                value={deliveryNotes}
-                onChangeText={setDeliveryNotes}
-                multiline
-              />
-
-              {/* Default Address Switch */}
-              <View style={styles.switchRow}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.switchLabel}>Set as Default Delivery Address</Text>
-                  <Text style={styles.switchSubtext}>Use automatically for future deliveries</Text>
-                </View>
-                <Switch
-                  value={isDefault}
-                  onValueChange={setIsDefault}
-                  trackColor={{ false: '#E0D8D0', true: Colors.primaryRed }}
-                  thumbColor="#FFFFFF"
-                />
-              </View>
-
-              {/* Save Button */}
-              <TouchableOpacity
-                style={[styles.saveBtn, saving && styles.btnDisabled]}
-                onPress={handleSaveAddress}
-                disabled={saving}
-                activeOpacity={0.85}
-              >
-                {saving ? (
-                  <ActivityIndicator color="#FFFFFF" />
-                ) : (
-                  <Text style={styles.saveBtnText}>
-                    {editingAddressId ? 'Update Delivery Address' : 'Save Delivery Address 📍'}
-                  </Text>
-                )}
-              </TouchableOpacity>
             </ScrollView>
           ) : (
-            /* ADDRESS LIST */
+            /* SAVED ADDRESSES LIST */
             <ScrollView
               style={styles.scrollBody}
               contentContainerStyle={{ paddingBottom: Math.max(insets.bottom + 12, 24) }}
@@ -572,111 +601,171 @@ export const SavedAddressesModal: React.FC<SavedAddressesModalProps> = ({
             >
               {loading ? (
                 <View style={styles.loadingBox}>
-                  <ActivityIndicator size="large" color={Colors.primaryRed} />
+                  <ActivityIndicator size="large" color={Palette.primaryRed} />
                   <Text style={styles.loadingText}>Loading saved addresses...</Text>
                 </View>
               ) : addresses.length === 0 ? (
                 <View style={styles.emptyBox}>
                   {!userId && (
-                    <View style={styles.guestNoticeBanner}>
-                      <Text style={styles.guestNoticeIcon}>💡</Text>
-                      <Text style={styles.guestNoticeText}>
-                        Guest Addresses: Saved on this device. Sign in from Account to sync across devices.
-                      </Text>
-                    </View>
+                    <AYStatusBanner
+                      variant="warning"
+                      icon="info"
+                      message="Guest Addresses: Saved on this device. Sign in from Account to sync across devices."
+                      style={styles.statusBannerSpacing}
+                    />
                   )}
-                  <Text style={styles.emptyEmoji}>📍</Text>
+                  <View style={styles.emptyIconCircle}>
+                    <AYIcon name="location_on" size={28} color={Palette.primaryRed} />
+                  </View>
                   <Text style={styles.emptyTitle}>No saved addresses yet</Text>
                   <Text style={styles.emptySubtitle}>
                     Save your hostel room or UNILAG location for instant 1-touch checkout.
                   </Text>
                   <TouchableOpacity style={styles.addBtn} onPress={openAddForm} activeOpacity={0.85}>
-                    <Text style={styles.addBtnText}>+ Add New Address</Text>
+                    <AYIcon name="add" size={16} color="#FFFFFF" strokeWidth={2.4} />
+                    <Text style={styles.addBtnText}>Add New Address</Text>
                   </TouchableOpacity>
                 </View>
               ) : (
                 <View style={{ paddingBottom: 20 }}>
                   {!userId && (
-                    <View style={styles.guestNoticeBanner}>
-                      <Text style={styles.guestNoticeIcon}>💡</Text>
-                      <Text style={styles.guestNoticeText}>
-                        Guest Addresses: Saved on this device. Sign in from Account to sync across devices.
-                      </Text>
+                    <AYStatusBanner
+                      variant="warning"
+                      icon="info"
+                      message="Guest Addresses: Saved on this device. Sign in from Account to sync across devices."
+                      style={styles.statusBannerSpacing}
+                    />
+                  )}
+
+                  {/* Stitch Selected Default Summary Banner */}
+                  {defaultAddress && (
+                    <View style={styles.selectedHeroBanner}>
+                      <AYIcon name="location_on" size={20} color={Palette.goldenOrange} />
+                      <View style={styles.selectedHeroCopy}>
+                        <Text style={styles.selectedHeroEyebrow}>SELECTED DEFAULT ADDRESS</Text>
+                        <Text style={styles.selectedHeroTitle} numberOfLines={1}>
+                          {defaultAddress.title || 'Saved Address'} • {defaultAddress.landmarkName}
+                        </Text>
+                        <Text style={styles.selectedHeroSub} numberOfLines={2}>
+                          {defaultAddress.detailedAddress}
+                        </Text>
+                      </View>
                     </View>
                   )}
-                  <TouchableOpacity style={styles.addBtnTop} onPress={openAddForm} activeOpacity={0.85}>
-                    <Text style={styles.addBtnTopText}>+ Add New Address</Text>
-                  </TouchableOpacity>
 
-                  {addresses.map((addr) => (
-                    <View
-                      key={addr.id}
-                      style={[styles.addressCard, addr.isDefault && styles.addressCardDefault]}
-                    >
-                      <View style={styles.cardHeader}>
-                        <View style={styles.titleRow}>
-                          <Text style={styles.addressTitleText}>🏷️ {addr.title || 'Saved Address'}</Text>
-                          {addr.isDefault && (
-                            <View style={styles.defaultBadge}>
-                              <Text style={styles.defaultBadgeText}>DEFAULT</Text>
+                  <Text style={styles.listHeading}>Your Saved Locations</Text>
+
+                  {addresses.map((addr) => {
+                    const lmFee = resolveLandmarkFee(addr.landmarkId);
+                    return (
+                      <View
+                        key={addr.id}
+                        style={[styles.addressCard, addr.isDefault && styles.addressCardDefault]}
+                      >
+                        <View style={styles.cardHeader}>
+                          <View style={styles.cardHeaderLeft}>
+                            <View style={styles.titleRow}>
+                              <Text style={styles.addressTitleText}>
+                                {addr.title || 'Saved Address'}
+                              </Text>
+                              {addr.isDefault && (
+                                <View style={styles.defaultBadge}>
+                                  <Text style={styles.defaultBadgeText}>DEFAULT</Text>
+                                </View>
+                              )}
                             </View>
-                          )}
-                        </View>
-                        <View style={styles.landmarkBadge}>
-                          <Text style={styles.landmarkBadgeText}>📍 {addr.landmarkName}</Text>
-                        </View>
-                      </View>
+                            <View style={styles.landmarkBadge}>
+                              <AYIcon name="near_me" size={12} color={Palette.primaryRed} />
+                              <Text style={styles.landmarkBadgeText}>
+                                {addr.landmarkName}
+                                {lmFee !== null ? ` • ₦${lmFee.toLocaleString()}` : ''}
+                              </Text>
+                            </View>
+                          </View>
 
-                      <Text style={styles.addressDetailText}>{addr.detailedAddress}</Text>
-                      <Text style={styles.addressPhoneText}>📞 {addr.contactPhone}</Text>
-                      {addr.deliveryNotes && (
-                        <Text style={styles.addressNotesText}>📝 Note: {addr.deliveryNotes}</Text>
-                      )}
-
-                      {/* Action Buttons */}
-                      <View style={styles.actionRow}>
-                        {onSelectAddress && (
                           <TouchableOpacity
-                            style={styles.selectBtn}
+                            style={[
+                              styles.defaultSelectCircleBtn,
+                              addr.isDefault && styles.defaultSelectCircleBtnActive,
+                            ]}
                             onPress={() => {
-                              onSelectAddress(addr);
-                              onClose();
+                              if (!addr.isDefault) handleSetDefault(addr.id);
                             }}
                             activeOpacity={0.8}
+                            accessibilityRole="button"
+                            accessibilityLabel={
+                              addr.isDefault ? 'Default delivery address' : 'Set as default address'
+                            }
                             hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
                           >
-                            <Text style={styles.selectBtnText}>Select for Order ✓</Text>
+                            <AYIcon
+                              name={addr.isDefault ? 'check' : 'radio_button_unchecked'}
+                              size={18}
+                              color={addr.isDefault ? Palette.warmCream : Palette.chocolateBrown}
+                            />
                           </TouchableOpacity>
-                        )}
-                        <TouchableOpacity
-                          style={styles.editBtn}
-                          onPress={() => openEditForm(addr)}
-                          activeOpacity={0.8}
-                          hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                        >
-                          <Text style={styles.editBtnText}>Edit ✏️</Text>
-                        </TouchableOpacity>
-                        {!addr.isDefault && (
+                        </View>
+
+                        <Text style={styles.addressDetailText}>{addr.detailedAddress}</Text>
+                        <View style={styles.metaLine}>
+                          <AYIcon name="call" size={13} color={Palette.textSecondary} />
+                          <Text style={styles.addressPhoneText}>{addr.contactPhone}</Text>
+                        </View>
+                        {addr.deliveryNotes ? (
+                          <View style={styles.metaLine}>
+                            <AYIcon name="description" size={13} color={Palette.textSecondary} />
+                            <Text style={styles.addressNotesText}>Note: {addr.deliveryNotes}</Text>
+                          </View>
+                        ) : null}
+
+                        {/* Action Buttons (Wraps cleanly on 360dp viewports) */}
+                        <View style={styles.actionRow}>
+                          {onSelectAddress && (
+                            <TouchableOpacity
+                              style={styles.selectBtn}
+                              onPress={() => {
+                                onSelectAddress(addr);
+                                onClose();
+                              }}
+                              activeOpacity={0.82}
+                              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                            >
+                              <AYIcon name="check" size={13} color="#FFFFFF" strokeWidth={2.4} />
+                              <Text style={styles.selectBtnText}>Use for Order</Text>
+                            </TouchableOpacity>
+                          )}
                           <TouchableOpacity
-                            style={styles.defaultBtn}
-                            onPress={() => handleSetDefault(addr.id)}
+                            style={styles.editBtn}
+                            onPress={() => openEditForm(addr)}
                             activeOpacity={0.8}
                             hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
                           >
-                            <Text style={styles.defaultBtnText}>Make Default</Text>
+                            <AYIcon name="edit" size={13} color={Palette.chocolateBrown} />
+                            <Text style={styles.editBtnText}>Edit</Text>
                           </TouchableOpacity>
-                        )}
-                        <TouchableOpacity
-                          style={styles.deleteBtn}
-                          onPress={() => handleDelete(addr)}
-                          activeOpacity={0.8}
-                          hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                        >
-                          <Text style={styles.deleteBtnText}>Delete 🗑️</Text>
-                        </TouchableOpacity>
+                          {!addr.isDefault && (
+                            <TouchableOpacity
+                              style={styles.defaultBtn}
+                              onPress={() => handleSetDefault(addr.id)}
+                              activeOpacity={0.8}
+                              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                            >
+                              <Text style={styles.defaultBtnText}>Make Default</Text>
+                            </TouchableOpacity>
+                          )}
+                          <TouchableOpacity
+                            style={styles.deleteBtn}
+                            onPress={() => handleDelete(addr)}
+                            activeOpacity={0.8}
+                            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                          >
+                            <AYIcon name="delete_outline" size={13} color={Palette.primaryRed} />
+                            <Text style={styles.deleteBtnText}>Delete</Text>
+                          </TouchableOpacity>
+                        </View>
                       </View>
-                    </View>
-                  ))}
+                    );
+                  })}
                 </View>
               )}
             </ScrollView>
@@ -690,245 +779,323 @@ export const SavedAddressesModal: React.FC<SavedAddressesModalProps> = ({
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.65)',
+    backgroundColor: Palette.surfaceScrim,
     justifyContent: 'flex-end',
   },
   sheetContainer: {
-    backgroundColor: Colors.warmCream,
+    backgroundColor: Palette.canvasCream,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
-    maxHeight: '90%',
+    maxHeight: '92%',
+    borderWidth: 1,
+    borderColor: Palette.hairlineWarm,
+    overflow: 'hidden',
   },
   sheetHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingTop: 18,
-    paddingBottom: 14,
+    backgroundColor: Palette.cardWarmIvory,
+    paddingHorizontal: Spacing.lg,
+    paddingTop: Spacing.md + 2,
+    paddingBottom: Spacing.md,
     borderBottomWidth: 1,
-    borderBottomColor: Colors.borderLight,
+    borderBottomColor: Palette.hairlineWarm,
+    gap: Spacing.sm,
+  },
+  headerTitleCol: {
+    flex: 1,
+    minWidth: 0,
+  },
+  headerEyebrow: {
+    ...Typography.labelSm,
+    color: Palette.primaryRed,
+    marginBottom: 1,
   },
   title: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: '#1F1F1F',
+    ...Typography.headlineMd,
+    fontSize: 19,
+    lineHeight: 24,
+    color: Palette.chocolateBrown,
   },
   subtitle: {
-    fontSize: 12,
-    color: Colors.textSecondary,
-    marginTop: 2,
+    fontSize: 11.5,
+    color: Palette.textSecondary,
+    marginTop: 1,
   },
-  guestNoticeBanner: {
+  headerRightGroup: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FFF1D6',
-    borderWidth: 1,
-    borderColor: '#F59E0B',
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-    marginBottom: 12,
+    gap: Spacing.sm,
+    flexShrink: 0,
   },
-  guestNoticeIcon: {
-    fontSize: 16,
-    marginRight: 8,
+  headerAddBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    backgroundColor: Palette.primaryRed,
+    borderRadius: Radius.smTight,
+    paddingHorizontal: Spacing.md,
+    minHeight: ComponentMetrics.minTouchTarget,
   },
-  guestNoticeText: {
-    flex: 1,
-    fontSize: 12,
-    color: '#3E2723',
-    lineHeight: 16,
-    fontWeight: '600',
-  },
-  closeBtn: {
-    padding: 8,
-    backgroundColor: 'rgba(62, 39, 35, 0.08)',
-    borderRadius: 16,
-  },
-  closeBtnText: {
-    fontSize: 14,
+  headerAddBtnText: {
+    color: '#FFFFFF',
+    fontSize: 12.5,
     fontWeight: '700',
-    color: '#1F1F1F',
   },
   scrollBody: {
-    paddingHorizontal: 20,
-    paddingTop: 14,
+    paddingHorizontal: Spacing.lg,
+    paddingTop: Spacing.md,
   },
-  errorBanner: {
-    backgroundColor: '#FFE5E5',
-    padding: 10,
-    borderRadius: 10,
-    marginBottom: 12,
+  statusBannerSpacing: {
+    marginBottom: Spacing.md,
   },
-  errorText: {
-    fontSize: 12,
-    color: Colors.primaryRed,
-    fontWeight: '600',
+  selectedHeroBanner: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: Spacing.md,
+    backgroundColor: Palette.chocolateBrown,
+    borderRadius: Radius.md,
+    padding: Spacing.md,
+    marginBottom: Spacing.md,
+  },
+  selectedHeroCopy: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
+  selectedHeroEyebrow: {
+    fontSize: 9.5,
+    fontWeight: '800',
+    color: Palette.goldenOrange,
+    letterSpacing: 0.6,
+  },
+  selectedHeroTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: Palette.warmCream,
+  },
+  selectedHeroSub: {
+    fontSize: 11.5,
+    color: 'rgba(255, 247, 230, 0.85)',
+    lineHeight: 16,
+  },
+  listHeading: {
+    ...Typography.headlineMd,
+    fontSize: 18,
+    lineHeight: 24,
+    color: Palette.chocolateBrown,
+    marginBottom: Spacing.sm + 2,
+  },
+  formCard: {
+    backgroundColor: Palette.cardWarmIvory,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    borderColor: Palette.hairlineWarm,
+    padding: Spacing.md,
+    marginBottom: Spacing.lg,
   },
   chipsRow: {
     flexDirection: 'row',
-    marginBottom: 14,
+    marginBottom: Spacing.md,
   },
   chip: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 16,
-    backgroundColor: '#FFFFFF',
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 8,
+    minHeight: 38,
+    justifyContent: 'center',
+    borderRadius: Radius.sm,
+    backgroundColor: Palette.surfaceContainer,
     borderWidth: 1,
-    borderColor: Colors.borderLight,
+    borderColor: Palette.hairlineWarm,
     marginRight: 8,
   },
   chipActive: {
-    backgroundColor: '#B91C1C',
-    borderColor: '#B91C1C',
+    backgroundColor: Palette.chocolateBrown,
+    borderColor: Palette.chocolateBrown,
   },
   chipText: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#1F1F1F',
+    color: Palette.chocolateBrown,
   },
   chipTextActive: {
-    color: '#FFFFFF',
+    color: Palette.warmCream,
+    fontWeight: '700',
   },
-  gpsContainer: {
-    marginBottom: 14,
+  gpsAssistCard: {
+    backgroundColor: Palette.surfaceContainer,
+    borderRadius: Radius.sm,
+    borderWidth: 1,
+    borderColor: Palette.hairlineWarm,
+    padding: Spacing.sm + 2,
+    marginBottom: Spacing.md,
+  },
+  gpsAssistRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+  },
+  gpsCopyCol: {
+    flex: 1,
+    minWidth: 0,
+  },
+  gpsLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: Palette.chocolateBrown,
+  },
+  gpsSub: {
+    fontSize: 11,
+    color: Palette.textSecondary,
+    marginTop: 1,
   },
   gpsBtn: {
-    backgroundColor: 'rgba(185, 28, 28, 0.08)',
+    backgroundColor: Palette.cardWarmIvory,
     borderWidth: 1,
-    borderColor: 'rgba(185, 28, 28, 0.25)',
-    borderRadius: 10,
-    paddingVertical: 10,
-    paddingHorizontal: 14,
+    borderColor: Palette.hairlineWarm,
+    borderRadius: Radius.smTight,
+    paddingHorizontal: Spacing.md,
+    minHeight: 40,
+    justifyContent: 'center',
     alignItems: 'center',
   },
   gpsBtnText: {
     fontSize: 12,
     fontWeight: '700',
-    color: Colors.primaryRed,
-  },
-  gpsNoteText: {
-    fontSize: 11,
-    color: '#15803D',
-    fontWeight: '600',
-    marginTop: 4,
-    textAlign: 'center',
+    color: Palette.chocolateBrown,
   },
   fieldLabel: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#1F1F1F',
+    color: Palette.chocolateBrown,
     marginBottom: 6,
     marginTop: 4,
   },
   input: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: Palette.canvasCream,
     borderWidth: 1,
-    borderColor: '#D4C9BF',
-    borderRadius: 10,
-    paddingHorizontal: 14,
+    borderColor: Palette.hairlineWarm,
+    borderRadius: Radius.sm,
+    paddingHorizontal: Spacing.md + 2,
     paddingVertical: 11,
+    minHeight: ComponentMetrics.inputMinHeight,
     fontSize: 14,
-    color: '#1F1F1F',
-    marginBottom: 12,
+    color: Palette.brandCharcoal,
+    marginBottom: Spacing.md,
+  },
+  tabularText: {
+    fontVariant: FontFamilies.tabularVariant,
   },
   notesInput: {
-    minHeight: 60,
+    minHeight: 68,
     textAlignVertical: 'top',
   },
   dropdownBtn: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: Palette.canvasCream,
     borderWidth: 1,
-    borderColor: '#D4C9BF',
-    borderRadius: 10,
-    paddingHorizontal: 14,
+    borderColor: Palette.hairlineWarm,
+    borderRadius: Radius.sm,
+    paddingHorizontal: Spacing.md,
     paddingVertical: 10,
+    minHeight: 48,
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 12,
+    gap: Spacing.sm,
+    marginBottom: Spacing.md,
+  },
+  dropdownCopyCol: {
+    flex: 1,
+    minWidth: 0,
   },
   dropdownBtnText: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#1F1F1F',
+    color: Palette.chocolateBrown,
   },
   dropdownSubtext: {
-    fontSize: 12,
-    color: Colors.textSecondary,
+    fontSize: 11.5,
+    color: Palette.textSecondary,
     marginTop: 2,
+    fontVariant: FontFamilies.tabularVariant,
   },
   caret: {
     fontSize: 14,
-    color: Colors.textSecondary,
+    color: Palette.textSecondary,
   },
   dropdownList: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: Palette.canvasCream,
     borderWidth: 1,
-    borderColor: '#D4C9BF',
-    borderRadius: 10,
-    padding: 8,
-    marginBottom: 14,
+    borderColor: Palette.hairlineWarm,
+    borderRadius: Radius.sm,
+    padding: Spacing.sm,
+    marginBottom: Spacing.md,
   },
   landmarkSearchInput: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: Palette.cardWarmIvory,
     borderWidth: 1,
-    borderColor: '#D4C9BF',
-    borderRadius: 8,
-    paddingHorizontal: 10,
+    borderColor: Palette.hairlineWarm,
+    borderRadius: Radius.smTight,
+    paddingHorizontal: Spacing.sm + 2,
     paddingVertical: 8,
+    minHeight: 42,
     fontSize: 13,
-    color: '#1F1F1F',
-    marginBottom: 8,
+    color: Palette.brandCharcoal,
+    marginBottom: Spacing.sm,
   },
   dropdownItem: {
     paddingVertical: 10,
-    paddingHorizontal: 12,
+    paddingHorizontal: Spacing.md,
     borderBottomWidth: 1,
-    borderBottomColor: '#F0EBE5',
+    borderBottomColor: Palette.surfaceContainer,
   },
   dropdownItemSelected: {
-    backgroundColor: 'rgba(185, 28, 28, 0.08)',
+    backgroundColor: Palette.primaryRedSoft,
   },
   dropdownItemText: {
     fontSize: 13,
-    color: '#1F1F1F',
+    color: Palette.chocolateBrown,
+    fontVariant: FontFamilies.tabularVariant,
   },
   dropdownItemTextSelected: {
     fontWeight: '700',
-    color: Colors.primaryRed,
+    color: Palette.primaryRed,
   },
   switchRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingVertical: 10,
-    marginBottom: 14,
+    marginBottom: Spacing.md,
   },
   switchLabel: {
     fontSize: 13,
     fontWeight: '700',
-    color: Colors.charcoal,
+    color: Palette.chocolateBrown,
   },
   switchSubtext: {
     fontSize: 11,
-    color: Colors.textSecondary,
+    color: Palette.textSecondary,
     marginTop: 2,
   },
   saveBtn: {
-    backgroundColor: '#B91C1C',
-    paddingVertical: 14,
-    borderRadius: 12,
+    flexDirection: 'row',
     alignItems: 'center',
-    marginTop: 6,
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: Palette.primaryRed,
+    paddingVertical: 13,
+    minHeight: ComponentMetrics.ctaMinHeight,
+    borderRadius: Radius.sm,
+    marginTop: 4,
   },
   btnDisabled: {
     opacity: 0.6,
   },
   saveBtnText: {
     color: '#FFFFFF',
-    fontSize: 15,
+    fontSize: 14.5,
     fontWeight: '700',
   },
   loadingBox: {
@@ -938,182 +1105,233 @@ const styles = StyleSheet.create({
   loadingText: {
     marginTop: 10,
     fontSize: 13,
-    color: Colors.textSecondary,
+    color: Palette.textSecondary,
   },
   emptyBox: {
-    paddingVertical: 40,
+    paddingVertical: 32,
     alignItems: 'center',
   },
-  emptyEmoji: {
-    fontSize: 40,
-    marginBottom: 10,
+  emptyIconCircle: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: Palette.cardWarmIvory,
+    borderWidth: 1,
+    borderColor: Palette.hairlineWarm,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: Spacing.md,
   },
   emptyTitle: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: Colors.charcoal,
+    ...Typography.headlineMd,
+    fontSize: 18,
+    color: Palette.chocolateBrown,
     marginBottom: 6,
   },
   emptySubtitle: {
     fontSize: 13,
-    color: Colors.textSecondary,
+    color: Palette.textSecondary,
     textAlign: 'center',
-    paddingHorizontal: 30,
+    paddingHorizontal: 24,
     marginBottom: 20,
     lineHeight: 18,
   },
   addBtn: {
-    backgroundColor: Colors.primaryRed,
-    paddingHorizontal: 20,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: Palette.primaryRed,
+    paddingHorizontal: Spacing.xl,
     paddingVertical: 12,
-    borderRadius: 12,
+    minHeight: ComponentMetrics.ctaMinHeight,
+    borderRadius: Radius.sm,
   },
   addBtnText: {
     color: '#FFFFFF',
     fontWeight: '700',
     fontSize: 14,
   },
-  addBtnTop: {
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: Colors.primaryRed,
-    paddingVertical: 10,
-    borderRadius: 10,
-    alignItems: 'center',
-    marginBottom: 12,
-  },
-  addBtnTopText: {
-    color: Colors.primaryRed,
-    fontWeight: '700',
-    fontSize: 13,
-  },
   addressCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 14,
-    padding: 14,
-    marginBottom: 12,
+    backgroundColor: Palette.cardWarmIvory,
+    borderRadius: Radius.md,
+    padding: Spacing.md,
+    marginBottom: Spacing.md,
     borderWidth: 1,
-    borderColor: Colors.borderLight,
+    borderColor: Palette.hairlineWarm,
   },
   addressCardDefault: {
-    borderColor: Colors.primaryRed,
+    borderColor: Palette.chocolateBrown,
     borderWidth: 1.5,
   },
   cardHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 8,
+    alignItems: 'flex-start',
+    marginBottom: Spacing.sm,
+    gap: Spacing.sm,
+  },
+  cardHeaderLeft: {
+    flex: 1,
+    minWidth: 0,
+    gap: 5,
   },
   titleRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
   },
   addressTitleText: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: Colors.charcoal,
-    marginRight: 6,
+    fontSize: 14,
+    fontWeight: '700',
+    color: Palette.chocolateBrown,
   },
   defaultBadge: {
-    backgroundColor: Colors.primaryRed,
-    paddingHorizontal: 6,
+    backgroundColor: Palette.amberSoft,
+    borderWidth: 1,
+    borderColor: Palette.borderGold,
+    paddingHorizontal: 7,
     paddingVertical: 2,
-    borderRadius: 6,
+    borderRadius: Radius.xs,
   },
   defaultBadgeText: {
-    color: '#FFFFFF',
+    color: Palette.tertiaryText,
     fontSize: 9,
     fontWeight: '800',
+    letterSpacing: 0.4,
   },
   landmarkBadge: {
-    backgroundColor: '#F3EFE9',
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 4,
+    backgroundColor: Palette.surfaceContainer,
     paddingHorizontal: 8,
     paddingVertical: 3,
-    borderRadius: 8,
+    borderRadius: Radius.xs + 2,
   },
   landmarkBadgeText: {
     fontSize: 11,
     fontWeight: '600',
-    color: Colors.charcoal,
+    color: Palette.chocolateBrown,
+    fontVariant: FontFamilies.tabularVariant,
+  },
+  defaultSelectCircleBtn: {
+    width: ComponentMetrics.minTouchTarget,
+    height: ComponentMetrics.minTouchTarget,
+    borderRadius: Radius.smTight,
+    borderWidth: 1,
+    borderColor: Palette.hairlineWarm,
+    backgroundColor: Palette.canvasCream,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  defaultSelectCircleBtnActive: {
+    backgroundColor: Palette.chocolateBrown,
+    borderColor: Palette.chocolateBrown,
   },
   addressDetailText: {
     fontSize: 13,
-    color: Colors.charcoal,
+    color: Palette.brandCharcoal,
     lineHeight: 18,
-    marginBottom: 4,
+    marginBottom: 6,
+  },
+  metaLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 3,
   },
   addressPhoneText: {
     fontSize: 12,
-    color: Colors.textSecondary,
-    marginBottom: 2,
+    color: Palette.textSecondary,
+    fontVariant: FontFamilies.tabularVariant,
   },
   addressNotesText: {
-    fontSize: 11,
-    color: Colors.textSecondary,
+    flex: 1,
+    fontSize: 11.5,
+    color: Palette.textSecondary,
     fontStyle: 'italic',
-    marginBottom: 6,
   },
   actionRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
-    marginTop: 8,
-    paddingTop: 8,
+    gap: Spacing.sm,
+    marginTop: Spacing.sm + 2,
+    paddingTop: Spacing.sm + 2,
     borderTopWidth: 1,
-    borderTopColor: '#F5EFEB',
+    borderTopColor: Palette.hairlineWarm,
   },
   selectBtn: {
-    backgroundColor: Colors.primaryRed,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 8,
-    marginRight: 8,
-    minHeight: 36,
-    justifyContent: 'center',
+    flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    backgroundColor: Palette.primaryRed,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 7,
+    borderRadius: Radius.smTight,
+    minHeight: 36,
   },
   selectBtnText: {
     color: '#FFFFFF',
-    fontSize: 11,
+    fontSize: 11.5,
     fontWeight: '700',
   },
   editBtn: {
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    marginRight: 6,
-    minHeight: 36,
-    justifyContent: 'center',
+    flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    backgroundColor: Palette.canvasCream,
+    borderWidth: 1,
+    borderColor: Palette.hairlineWarm,
+    borderRadius: Radius.smTight,
+    paddingHorizontal: Spacing.md - 2,
+    paddingVertical: 7,
+    minHeight: 36,
   },
   editBtnText: {
     fontSize: 12,
-    color: Colors.charcoal,
-    fontWeight: '600',
+    color: Palette.chocolateBrown,
+    fontWeight: '700',
   },
   defaultBtn: {
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    marginRight: 6,
+    backgroundColor: Palette.canvasCream,
+    borderWidth: 1,
+    borderColor: Palette.hairlineWarm,
+    borderRadius: Radius.smTight,
+    paddingHorizontal: Spacing.md - 2,
+    paddingVertical: 7,
     minHeight: 36,
     justifyContent: 'center',
     alignItems: 'center',
   },
   defaultBtnText: {
     fontSize: 12,
-    color: Colors.primaryRed,
-    fontWeight: '600',
+    color: Palette.chocolateBrown,
+    fontWeight: '700',
   },
   deleteBtn: {
-    paddingHorizontal: 8,
-    paddingVertical: 8,
-    marginLeft: 'auto',
-    minHeight: 36,
-    justifyContent: 'center',
+    flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    backgroundColor: Palette.canvasCream,
+    borderWidth: 1,
+    borderColor: Palette.borderBrandRed,
+    borderRadius: Radius.smTight,
+    paddingHorizontal: Spacing.md - 2,
+    paddingVertical: 7,
+    minHeight: 36,
+    marginLeft: 'auto',
   },
   deleteBtnText: {
     fontSize: 12,
-    color: '#991B1B',
-    fontWeight: '600',
+    color: Palette.primaryRed,
+    fontWeight: '700',
   },
 });

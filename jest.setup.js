@@ -1,6 +1,12 @@
 /* eslint-env jest */
 jest.setTimeout(30000);
 
+// Explicit test-harness environment declaration for offline unit/UI suites.
+// Production env.ts itself never defaults missing EXPO_PUBLIC_APP_ENV to 'development'.
+if (process.env.EXPO_PUBLIC_APP_ENV === undefined) {
+  process.env.EXPO_PUBLIC_APP_ENV = 'development';
+}
+
 jest.mock('@react-native-async-storage/async-storage', () =>
   require('@react-native-async-storage/async-storage/jest/async-storage-mock')
 );

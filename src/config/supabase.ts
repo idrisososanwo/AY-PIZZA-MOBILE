@@ -6,9 +6,19 @@
 
 import { createClient } from '@supabase/supabase-js';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Config } from './env';
+import { Config, validateEnvironmentConfig, type EnvironmentValidationResult } from './env';
 import { getAuthStorageKey } from './app-variant';
 import { Database } from '../types/database';
+
+export const supabaseEnvironmentValidation: EnvironmentValidationResult = validateEnvironmentConfig();
+
+if (!supabaseEnvironmentValidation.valid) {
+  // Log sanitized error category messages only (never raw keys, tokens, or URLs)
+  console.error(
+    '[SupabaseConfig] Invalid environment configuration:',
+    supabaseEnvironmentValidation.errors.join(' | ')
+  );
+}
 
 const authStorageKey = getAuthStorageKey();
 

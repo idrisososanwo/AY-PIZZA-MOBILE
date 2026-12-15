@@ -202,12 +202,12 @@ describe('Phase 5.4.3 / Step 4: Wider Visual Harmonisation', () => {
 
     it('provides selectionColor and hitSlop in SavedAddressesModal', () => {
       expect(savedAddressesFile).toContain('hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}');
-      expect(savedAddressesFile).toContain('selectionColor={Colors.primaryRed}');
+      expect(savedAddressesFile).toContain('selectionColor={Palette.primaryRed}');
     });
 
     it('provides selectionColor and minHeight in AuthModal', () => {
       expect(authModalFile).toContain('hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}');
-      expect(authModalFile).toContain('selectionColor={Colors.primaryRed}');
+      expect(authModalFile).toContain('selectionColor={Palette.primaryRed}');
       expect(authModalFile).toContain('minHeight: 48');
     });
 

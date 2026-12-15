@@ -124,9 +124,9 @@ describe('Phase 5.4.3 / Step 1: Critical Contrast & Theming Remediation', () => 
     });
 
     it('ensures SavedAddressesModal form inputs have explicit foreground, background, and placeholder', () => {
-      expect(addressesSource).toContain("color: '#1F1F1F'");
-      expect(addressesSource).toContain("backgroundColor: '#FFFFFF'");
-      expect(addressesSource).toContain("borderColor: '#D4C9BF'");
+      expect(addressesSource).toContain('color: Palette.brandCharcoal');
+      expect(addressesSource).toContain('backgroundColor: Palette.canvasCream');
+      expect(addressesSource).toContain('borderColor: Palette.hairlineWarm');
       // All inputs use explicit #85746E placeholder
       const placeholderMatches = addressesSource.match(/placeholderTextColor="#85746E"/g);
       expect(placeholderMatches).not.toBeNull();

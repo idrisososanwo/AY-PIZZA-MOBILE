@@ -8,9 +8,16 @@ import {
   Image,
   PanResponder,
 } from 'react-native';
-import { Palette, Radius, Shadows, Typography, Spacing, LayoutMetrics } from '../theme';
+import {
+  FontFamilies,
+  LayoutMetrics,
+  Palette,
+  Radius,
+  Spacing,
+  Typography,
+} from '../theme';
 import { Brand } from '../constants/brand';
-import { FoodImages, getProductImage } from '../constants/images';
+import { CATEGORY_FALLBACK_IMAGES, FoodImages, getProductImage } from '../constants/images';
 import {
   Product,
   ProductCategory,
@@ -20,7 +27,7 @@ import {
 import { CustomerProfile } from '../domains/customer/customer-types';
 import { GuestReceiptRecord } from '../domains/order/guest-receipt-store';
 import { DeliveryLandmark, FulfillmentType } from '../types/delivery';
-import { AYButton, AYCard, AYBadge, AYSectionHeader } from './ui';
+import { AYButton, AYIcon, AYIconName, AYSectionHeader } from './ui';
 import {
   PromotionalCarousel,
   PromotionalBenefit,
@@ -46,46 +53,46 @@ export interface PromoSlide {
 export const DEFAULT_PROMO_SLIDES: PromoSlide[] = [
   {
     id: 'artisan-oven-baked',
-    badge: '⚡ STONE-OVEN BAKED',
-    secondaryBadge: 'Opposite King Jaja',
+    badge: 'STONE-OVEN BAKED',
+    secondaryBadge: 'King Jaja',
     title: 'Artisan Oven-Baked Pizza',
     subtitle:
       'Proofed dough rolled daily, rich marinara sauce, and 100% melted mozzarella. Baked fresh right on campus.',
     image: FoodImages.heroBanner,
-    actionText: 'Explore Full Menu 🍕',
+    actionText: 'Explore Menu',
     actionType: 'menu',
-    pills: ['🍕 5 Crust Sizes', '•', '🛵 Hostel Delivery'],
+    pills: ['5 Crust Sizes', '•', 'Hostel Delivery'],
   },
   {
     id: 'campus-delivery',
-    badge: '🛵 UNILAG CAMPUS DELIVERY',
+    badge: 'UNILAG DELIVERY',
     secondaryBadge: 'Direct to Hostels',
     title: 'Fast Delivery Across Campus',
     subtitle:
       'Prompt hostel delivery to King Jaja, Moremi, Mariere, Madam Tinubu, Biobaku, El-Kanemi, and all UNILAG faculties.',
     image: FoodImages.bbqChicken,
-    actionText: 'Order For Delivery 🛵',
+    actionText: 'Order Delivery',
     actionType: 'menu',
-    pills: ['⚡ 25–35 Mins', '•', '📍 Realtime Tracking'],
+    pills: ['25–35 Mins', '•', 'Live Tracking'],
   },
   {
     id: 'shakes-ice-cream',
-    badge: '🍦 FRESH DESSERTS',
+    badge: 'DESSERT COUNTER',
     secondaryBadge: 'Real Dairy',
     title: 'Creamy Soft-Serve & Shakes',
     subtitle:
       'Thick, creamy milkshakes crafted with fresh ingredients, plus swirl soft-serve cups with crunchy toppings.',
     image: FoodImages.milkshake,
-    actionText: 'View Shakes & Cones 🍨',
+    actionText: 'View Shakes',
     actionType: 'category',
     categorySlug: 'icecream',
-    pills: ['🥛 100% Real Dairy', '•', '🍫 Oreo & Vanilla'],
+    pills: ['100% Real Dairy', '•', 'Oreo & Vanilla'],
   },
 ];
 
 export const getCulinaryBadge = (
   product: Product
-): { label: string; icon: string } | null => {
+): { label: string; icon: AYIconName } | null => {
   const name = product.name.toLowerCase();
   const desc = product.description.toLowerCase();
   if (
@@ -94,13 +101,13 @@ export const getCulinaryBadge = (
     name.includes('chili') ||
     desc.includes('spicy')
   ) {
-    return { label: 'Spicy', icon: '🌶️' };
+    return { label: 'Spicy', icon: 'local_pizza' };
   }
   if (name.includes('veggie') || name.includes('margherita')) {
-    return { label: 'Vegetarian', icon: '🌱' };
+    return { label: 'Vegetarian', icon: 'check_circle' };
   }
   if (product.categorySlug === 'icecream') {
-    return { label: 'Real Dairy', icon: '🍨' };
+    return { label: 'Real Dairy', icon: 'verified' };
   }
   return null;
 };
@@ -162,14 +169,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 }) => {
   const isDelivery = fulfillmentType === 'delivery';
   const latestActiveOrder = activeOrders && activeOrders.length > 0 ? activeOrders[0] : null;
-
-  // Determine user first name for friendly greeting
   const firstName = customer?.fullName ? customer.fullName.trim().split(/\s+/)[0] || null : null;
-
-  // Combined product pool (falls back to popularProducts if allProducts is not supplied)
   const productCatalog = allProducts && allProducts.length > 0 ? allProducts : popularProducts;
 
-  // Filter products shown on Home based on the active category
   const displayedProducts =
     selectedCategorySlug && selectedCategorySlug !== 'all'
       ? productCatalog.filter((p) => isProductInCategory(p.categorySlug, selectedCategorySlug)).slice(0, 6)
@@ -177,19 +179,17 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         ? popularProducts.slice(0, 6)
         : productCatalog.slice(0, 6);
 
-  // Dedicated shelf for ice cream & shakes (when allProducts has items)
   const dessertProducts = (allProducts || []).filter(
     (p) => p.categorySlug === 'icecream' && p.isAvailable !== false
   );
 
-  // Active promo slides with graceful fallback
   const promoSlides =
     promoSlidesOverride && promoSlidesOverride.length > 0
       ? promoSlidesOverride
       : DEFAULT_PROMO_SLIDES;
 
-  const currentSlide =
-    promoSlides[activeSlideIndex] || promoSlides[0] || DEFAULT_PROMO_SLIDES[0];
+  const safeSlideIndex = activeSlideIndex >= 0 ? activeSlideIndex % promoSlides.length : 0;
+  const currentSlide = promoSlides[safeSlideIndex] || promoSlides[0] || DEFAULT_PROMO_SLIDES[0];
 
   const isKitchenOpen =
     typeof isKitchenOpenOverride === 'boolean' ? isKitchenOpenOverride : true;
@@ -202,15 +202,14 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     }
   };
 
-  // 0. COMPACT FULFILLMENT SELECTOR CARD
+  // 0. STITCH FULFILLMENT & LANDMARK BAR
   const fulfillmentCard = (
-    <AYCard key="fulfillment-card" style={styles.fulfillmentCard}>
-      {/* Fulfillment Type Segmented Selector */}
+    <View key="fulfillment-card" style={styles.fulfillmentCard} testID="home-fulfillment-card">
       <View style={styles.segmentContainer}>
         <TouchableOpacity
           style={[
             styles.segmentTab,
-            isDelivery && styles.segmentTabActiveDelivery,
+            isDelivery && styles.segmentTabActive,
           ]}
           onPress={() => onToggleFulfillmentType && onToggleFulfillmentType('delivery')}
           activeOpacity={0.8}
@@ -220,11 +219,15 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           accessibilityState={{ selected: isDelivery }}
           testID="fulfillment-delivery-btn"
         >
-          <Text style={styles.segmentIcon}>🛵</Text>
+          <AYIcon
+            name="local_shipping"
+            size={14}
+            color={isDelivery ? Palette.warmCream : Palette.textSecondary}
+          />
           <Text
             style={[
               styles.segmentLabel,
-              isDelivery && styles.segmentLabelActiveDelivery,
+              isDelivery && styles.segmentLabelActive,
             ]}
           >
             Delivery
@@ -234,7 +237,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         <TouchableOpacity
           style={[
             styles.segmentTab,
-            !isDelivery && styles.segmentTabActivePickup,
+            !isDelivery && styles.segmentTabActive,
           ]}
           onPress={() => onToggleFulfillmentType && onToggleFulfillmentType('pickup')}
           activeOpacity={0.8}
@@ -244,11 +247,15 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           accessibilityState={{ selected: !isDelivery }}
           testID="fulfillment-pickup-btn"
         >
-          <Text style={styles.segmentIcon}>🏬</Text>
+          <AYIcon
+            name="storefront"
+            size={14}
+            color={!isDelivery ? Palette.warmCream : Palette.textSecondary}
+          />
           <Text
             style={[
               styles.segmentLabel,
-              !isDelivery && styles.segmentLabelActivePickup,
+              !isDelivery && styles.segmentLabelActive,
             ]}
           >
             Pickup
@@ -256,7 +263,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         </TouchableOpacity>
       </View>
 
-      {/* Fulfillment Location Context Bar */}
       {isDelivery ? (
         <TouchableOpacity
           style={styles.locationRow}
@@ -268,15 +274,15 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           accessibilityHint="Opens delivery landmark picker"
           testID="delivery-location-row"
         >
-          <View style={styles.locationPinCircle}>
-            <Text style={styles.locationPinIcon}>📍</Text>
+          <View style={styles.locationPinBox}>
+            <AYIcon name="near_me" size={15} color={Palette.primaryRed} />
           </View>
           <View style={styles.locationTextContainer}>
             <Text style={styles.locationHeaderTag}>DELIVERY DESTINATION</Text>
             <Text style={styles.locationName} numberOfLines={1}>
               {selectedLandmark ? selectedLandmark.name : 'Select Delivery Landmark'}
             </Text>
-            <Text style={styles.locationSubtext}>
+            <Text style={styles.locationSubtext} numberOfLines={1}>
               {selectedLandmark
                 ? selectedLandmark.isCampus
                   ? `₦${selectedLandmark.fee.toLocaleString()} Flat Campus Delivery • ~25–35 mins`
@@ -285,13 +291,13 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             </Text>
           </View>
           <View style={styles.changeActionBadge}>
-            <Text style={styles.changeActionText}>Change ▾</Text>
+            <Text style={styles.changeActionText}>Change</Text>
           </View>
         </TouchableOpacity>
       ) : (
         <View style={styles.locationRow} testID="pickup-location-row">
-          <View style={[styles.locationPinCircle, styles.locationPinCirclePickup]}>
-            <Text style={styles.locationPinIcon}>🏬</Text>
+          <View style={[styles.locationPinBox, styles.locationPinBoxPickup]}>
+            <AYIcon name="storefront" size={15} color={Palette.statusSuccess} />
           </View>
           <View style={styles.locationTextContainer}>
             <Text style={[styles.locationHeaderTag, styles.locationHeaderTagPickup]}>
@@ -300,23 +306,23 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             <Text style={styles.locationName} numberOfLines={1}>
               {Brand.location.address}
             </Text>
-            <Text style={styles.locationSubtext}>
+            <Text style={styles.locationSubtext} numberOfLines={1}>
               Free Pickup • Ready for collection at King Jaja in ~15 mins
             </Text>
           </View>
         </View>
       )}
-    </AYCard>
+    </View>
   );
 
-  // 1. BRAND GREETING & SLEEK SEARCH BAR
+  // 1. EDITORIAL GREETING & SEARCH TRIGGER
   const greetingSection = (
     <View key="greeting-section" style={styles.greetingSection}>
       <View style={styles.greetingHeaderRow}>
         <View style={styles.greetingTextColumn}>
-          <Text style={styles.greetingSubtitle}>Fresh Oven-Baked • UNILAG</Text>
-          <Text style={styles.greetingTitle}>
-            {firstName ? `Hello, ${firstName} 👋` : 'Welcome to AY Pizza 🍕'}
+          <Text style={styles.greetingSubtitle}>FRESH OVEN-BAKED • UNILAG</Text>
+          <Text style={styles.greetingTitle} numberOfLines={1}>
+            {firstName ? `Hello, ${firstName}` : 'Welcome to AY Pizza'}
           </Text>
         </View>
         <View style={styles.kitchenStatusBadge}>
@@ -337,17 +343,17 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         accessibilityHint="Navigates to menu search"
         testID="home-search-button"
       >
-        <Text style={styles.searchIcon}>🔍</Text>
-        <Text style={styles.searchPlaceholder}>
+        <AYIcon name="search" size={17} color={Palette.textSecondary} />
+        <Text style={styles.searchPlaceholder} numberOfLines={1}>
           Search pizzas, shakes, toppings, burgers...
         </Text>
       </TouchableOpacity>
     </View>
   );
 
-  // 2. ACTIVE ORDER LIVE TRACKING STRIP (IF ANY ACTIVE ORDER EXISTS)
+  // 2. ACTIVE ORDER LIVE TRACKING STRIP
   const activeOrderCard = latestActiveOrder ? (
-    <AYCard
+    <TouchableOpacity
       key="active-order-card"
       style={styles.activeOrderCard}
       onPress={() => onTrackOrder(latestActiveOrder.orderId, latestActiveOrder.receiptToken)}
@@ -360,19 +366,20 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     >
       <View style={styles.activeOrderLeft}>
         <View style={styles.pulsingIndicator} />
-        <View style={{ flex: 1 }}>
-          <Text style={styles.activeOrderTitle}>
+        <View style={styles.activeOrderTextWrap}>
+          <Text style={styles.activeOrderTitle} numberOfLines={1}>
             Order #{latestActiveOrder.orderNumber} in Progress
           </Text>
-          <Text style={styles.activeOrderSubtitle}>
+          <Text style={styles.activeOrderSubtitle} numberOfLines={1}>
             Baking fresh at King Jaja oven • Tap to track live
           </Text>
         </View>
       </View>
       <View style={styles.trackBtn}>
-        <Text style={styles.trackBtnText}>Track Live 📡</Text>
+        <Text style={styles.trackBtnText}>Track Live</Text>
+        <AYIcon name="arrow_forward" size={12} color="#FFFFFF" />
       </View>
-    </AYCard>
+    </TouchableOpacity>
   ) : null;
 
   const handleNextSlide = () => {
@@ -394,7 +401,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       ? PanResponder.create({
           onStartShouldSetPanResponder: () => false,
           onMoveShouldSetPanResponder: (_evt, gestureState) => {
-            // Intercept only clear horizontal drags (dx > dy and dx > 10)
             const isHorizontal = Math.abs(gestureState.dx) > Math.abs(gestureState.dy);
             const isMovedEnough = Math.abs(gestureState.dx) > 10;
             return isHorizontal && isMovedEnough;
@@ -403,17 +409,15 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           onPanResponderRelease: (_evt, gestureState) => {
             const SWIPE_THRESHOLD = 30;
             if (gestureState.dx < -SWIPE_THRESHOLD) {
-              // Swiped left -> next slide
               handleNextSlide();
             } else if (gestureState.dx > SWIPE_THRESHOLD) {
-              // Swiped right -> previous slide
               handlePrevSlide();
             }
           },
         })
       : { panHandlers: {} };
 
-  // 3. FOOD-FIRST HERO SECTION (NO DARK SCRIM, VIBRANT FOOD PHOTOGRAPHY)
+  // 3. STITCH TWO-PANE CHOCOLATE HERO BANNER (<= 140dp HEIGHT, FULL PHOTO OPACITY)
   const heroCard = (
     <View
       key="brand-hero-card"
@@ -421,60 +425,54 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       testID="brand-hero-card"
       {...heroPanResponder.panHandlers}
     >
-      <Image
-        source={currentSlide.image}
-        style={styles.heroImage}
-        resizeMode="cover"
-      />
-
-      <View style={styles.heroOverlay}>
-        <View style={styles.heroBadgeRow}>
-          <AYBadge
-            label={currentSlide.badge}
-            variant="promo"
-            style={styles.heroBadge}
-            textStyle={styles.heroBadgeText}
-          />
-          {currentSlide.secondaryBadge ? (
-            <View style={styles.heroSecondaryBadge}>
-              <Text style={styles.heroSecondaryBadgeText}>{currentSlide.secondaryBadge}</Text>
-            </View>
-          ) : null}
-        </View>
-
-        <View style={styles.heroCopyBlock}>
-          <Text style={styles.heroTitle} numberOfLines={1}>{currentSlide.title}</Text>
-          <Text style={styles.heroSubtitle} numberOfLines={2}>
-            {currentSlide.subtitle}
-          </Text>
-        </View>
-
-        <View style={styles.heroFooter}>
-          <AYButton
-            title={currentSlide.actionText}
-            variant="primary"
-            size="sm"
-            style={styles.heroActionBtn}
-            textStyle={styles.heroActionText}
-            onPress={() => handleSlideAction(currentSlide)}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            testID="hero-explore-menu-btn"
-          />
-
-          <View style={styles.heroPillsRow}>
-            {currentSlide.pills.map((pill, idx) => (
-              <Text
-                key={idx}
-                style={pill === '•' ? styles.heroPillDot : styles.heroPillText}
-              >
-                {pill}
-              </Text>
-            ))}
+      <View style={styles.heroSplitRow}>
+        <View style={styles.heroLeftPane}>
+          <View style={styles.heroBadgeRow}>
+            <Text style={styles.heroEyebrowText} numberOfLines={1}>
+              {currentSlide.badge}
+            </Text>
+            {currentSlide.secondaryBadge ? (
+              <View style={styles.heroSecondaryBadge}>
+                <Text style={styles.heroSecondaryBadgeText} numberOfLines={1}>
+                  {currentSlide.secondaryBadge}
+                </Text>
+              </View>
+            ) : null}
           </View>
+
+          <View style={styles.heroCopyBlock}>
+            <Text style={styles.heroTitle} numberOfLines={2}>
+              {currentSlide.title}
+            </Text>
+            <Text style={styles.heroSubtitle} numberOfLines={1}>
+              {currentSlide.subtitle}
+            </Text>
+          </View>
+
+          <View style={styles.heroFooter}>
+            <AYButton
+              title={currentSlide.actionText}
+              variant="primary"
+              size="sm"
+              style={styles.heroActionBtn}
+              textStyle={styles.heroActionText}
+              iconRight={<AYIcon name="arrow_forward" size={12} color="#FFFFFF" strokeWidth={2.2} />}
+              onPress={() => handleSlideAction(currentSlide)}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              testID="hero-explore-menu-btn"
+            />
+          </View>
+        </View>
+
+        <View style={styles.heroRightPane}>
+          <Image
+            source={currentSlide.image}
+            style={styles.heroImage}
+            resizeMode="cover"
+          />
         </View>
       </View>
 
-      {/* Carousel Pagination Dots */}
       {promoSlides.length > 1 && (
         <View style={styles.carouselPaginationDots} testID="promo-pagination-dots">
           {promoSlides.map((slide, idx) => (
@@ -482,10 +480,12 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               key={slide.id}
               style={[
                 styles.paginationDot,
-                idx === activeSlideIndex ? styles.paginationDotActive : styles.paginationDotInactive,
+                idx === safeSlideIndex ? styles.paginationDotActive : styles.paginationDotInactive,
               ]}
               onPress={() => onSelectSlide && onSelectSlide(idx)}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              accessibilityRole="button"
+              accessibilityLabel={`View slide ${idx + 1} of ${promoSlides.length}`}
               testID={`promo-dot-${idx}`}
             />
           ))}
@@ -498,15 +498,15 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const categoriesHeader = (
     <AYSectionHeader
       key="categories-header"
-      title="Explore Categories"
-      subtitle="Select a section to view menu items"
-      actionText="Full Menu →"
+      title="Explore by Craving"
+      subtitle="Select a section to browse menu items"
+      actionText="Full Menu"
       onPressAction={onExploreMenu}
       style={styles.sectionHeaderRow}
     />
   );
 
-  // 5. FOOD CATEGORIES SCROLLER
+  // 5. FOOD CATEGORIES DISCOVERY STRIP
   const categoriesScroll = (
     <ScrollView
       key="categories-scroll"
@@ -518,13 +518,32 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       <TouchableOpacity
         style={[
           styles.categoryPill,
-          normalizeCategorySlug(selectedCategorySlug) === 'all' ? styles.categoryPillActive : styles.categoryPillInactive,
+          normalizeCategorySlug(selectedCategorySlug) === 'all'
+            ? styles.categoryPillActive
+            : styles.categoryPillInactive,
         ]}
         onPress={() => onSelectCategory('all')}
         activeOpacity={0.8}
         hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+        accessibilityRole="button"
+        accessibilityLabel="All Menu category"
       >
-        <Text style={styles.categoryEmoji}>🍽️</Text>
+        <View
+          style={[
+            styles.categoryThumbIconBox,
+            normalizeCategorySlug(selectedCategorySlug) === 'all' && styles.categoryThumbIconBoxActive,
+          ]}
+        >
+          <AYIcon
+            name="restaurant_menu"
+            size={14}
+            color={
+              normalizeCategorySlug(selectedCategorySlug) === 'all'
+                ? Palette.chocolateBrown
+                : Palette.primaryRed
+            }
+          />
+        </View>
         <Text
           style={[
             styles.categoryLabel,
@@ -536,12 +555,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       </TouchableOpacity>
 
       {categories.map((cat) => {
-        const isSelected = normalizeCategorySlug(selectedCategorySlug) === normalizeCategorySlug(cat.slug);
-        let emoji = '🍕';
         const norm = normalizeCategorySlug(cat.slug);
-        if (norm === 'icecream') emoji = '🍨';
-        else if (norm === 'fastfood') emoji = '🍔';
-        else if (norm === 'drinks') emoji = '🥤';
+        const isSelected = normalizeCategorySlug(selectedCategorySlug) === norm;
+        const catThumb = CATEGORY_FALLBACK_IMAGES[norm] || FoodImages.heroBanner;
 
         return (
           <TouchableOpacity
@@ -553,8 +569,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             onPress={() => onSelectCategory(cat.slug)}
             activeOpacity={0.8}
             hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+            accessibilityRole="button"
+            accessibilityLabel={`${cat.name} category`}
           >
-            <Text style={styles.categoryEmoji}>{emoji}</Text>
+            <Image source={catThumb} style={styles.categoryThumbImg} resizeMode="cover" />
             <Text
               style={[
                 styles.categoryLabel,
@@ -582,23 +600,142 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       />
     ) : null;
 
+  // Shared shelf card builder to avoid duplicating featured & dessert shelf card markup
+  const renderShelfCard = (prod: Product, shelfVariant: 'featured' | 'dessert') => {
+    const foodImg = getProductImage(prod);
+    const hasSizes = prod.sizes && prod.sizes.length > 0;
+    const hasCustomizations =
+      hasSizes || (prod.customizationGroups && prod.customizationGroups.length > 0);
+    const isAvailable = prod.isAvailable;
+    const culinaryBadge = getCulinaryBadge(prod);
+    const isDessert = shelfVariant === 'dessert';
+    const cardKey = isDessert ? `dessert-${prod.id}` : prod.id;
+    const cardTestId = isDessert ? `shake-card-${prod.id}` : `product-card-${prod.id}`;
+    const btnTestId = isDessert ? `add-shake-btn-${prod.id}` : `add-btn-${prod.id}`;
+
+    return (
+      <TouchableOpacity
+        key={cardKey}
+        style={[
+          styles.shelfCard,
+          isDessert && styles.shelfCardDessert,
+          !isAvailable && styles.shelfCardUnavailable,
+        ]}
+        onPress={() => onOpenProductDetail(prod)}
+        activeOpacity={0.88}
+        accessible={true}
+        accessibilityRole="button"
+        accessibilityLabel={`${prod.name}, ₦${prod.basePrice.toLocaleString()}, ${isAvailable ? 'In stock' : 'Sold out'}. Tap to view details.`}
+        accessibilityHint="Opens product details"
+        testID={cardTestId}
+      >
+        <View style={styles.shelfImageContainer}>
+          <Image source={foodImg} style={styles.shelfProductImage} resizeMode="cover" />
+          <View style={isAvailable ? styles.stockBadge : styles.outOfStockBadge}>
+            <Text style={isAvailable ? styles.stockBadgeText : styles.outOfStockBadgeText}>
+              {isAvailable ? 'In Stock' : 'Sold Out'}
+            </Text>
+          </View>
+          {culinaryBadge && isAvailable && (
+            <View style={styles.culinaryBadge}>
+              <AYIcon name={culinaryBadge.icon} size={10} color={Palette.goldenOrange} />
+              <Text style={styles.culinaryBadgeText}>{culinaryBadge.label}</Text>
+            </View>
+          )}
+        </View>
+
+        <View style={styles.shelfCardBody}>
+          <View>
+            <Text style={styles.shelfProductTitle} numberOfLines={1}>
+              {prod.name}
+            </Text>
+            <Text style={styles.shelfProductDesc} numberOfLines={1}>
+              {prod.description}
+            </Text>
+          </View>
+
+          <View style={styles.shelfCardFooter}>
+            <View style={styles.priceContainer}>
+              <Text style={styles.pricePrefix}>
+                {hasCustomizations ? 'From' : 'Price'}
+              </Text>
+              <Text style={styles.priceValue} numberOfLines={1}>
+                ₦{prod.basePrice.toLocaleString()}
+              </Text>
+            </View>
+
+            <TouchableOpacity
+              style={[
+                styles.productActionBtn,
+                !isAvailable
+                  ? styles.productActionBtnDisabled
+                  : hasCustomizations
+                  ? styles.productActionBtnCustomize
+                  : styles.productActionBtnAdd,
+              ]}
+              onPress={(e) => {
+                e?.stopPropagation?.();
+                onOpenCustomizer(prod);
+              }}
+              disabled={!isAvailable}
+              activeOpacity={0.82}
+              accessible={true}
+              accessibilityRole="button"
+              accessibilityLabel={
+                !isAvailable
+                  ? `${prod.name} is unavailable`
+                  : hasCustomizations
+                  ? `Customize ${prod.name}`
+                  : `Add ${prod.name} to cart`
+              }
+              accessibilityHint={
+                hasCustomizations ? 'Opens customization modal' : 'Adds product to cart'
+              }
+              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+              testID={btnTestId}
+            >
+              {isAvailable && hasCustomizations && (
+                <AYIcon name="tune" size={12} color="#FFFFFF" strokeWidth={2.2} />
+              )}
+              {isAvailable && !hasCustomizations && (
+                <AYIcon name="add" size={12} color={Palette.brandCharcoal} strokeWidth={2.4} />
+              )}
+              <Text
+                style={[
+                  styles.productActionBtnText,
+                  !isAvailable
+                    ? styles.productActionBtnTextMuted
+                    : hasCustomizations
+                    ? styles.productActionBtnTextLight
+                    : styles.productActionBtnTextDark,
+                ]}
+              >
+                {!isAvailable ? 'Unavailable' : hasCustomizations ? 'Customize' : 'Add'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </TouchableOpacity>
+    );
+  };
+
   // 6. FEATURED MENU / CAMPUS BESTSELLERS SECTION HEADER
   const featuredHeader = (
     <AYSectionHeader
       key="featured-header"
       title={
         selectedCategorySlug === 'all'
-          ? 'Campus Bestsellers 🔥'
-          : `${categories.find((c) => c.slug === selectedCategorySlug)?.name || 'Featured Items'} 🍕`
+          ? 'Campus Bestsellers'
+          : categories.find((c) => c.slug === selectedCategorySlug)?.name || 'Featured Items'
       }
-      subtitle="Freshly prepared to order right at King Jaja stand"
-      actionText="View All →"
+      subtitle="Freshly prepared to order at King Jaja stand"
+      actionText="View All"
       onPressAction={onExploreMenu}
-      style={[styles.sectionHeaderRow, { marginTop: 14 }]}
+      style={[styles.sectionHeaderRow, { marginTop: Spacing.md }]}
     />
   );
 
-  // 7. SHELF 1: CAMPUS BESTSELLERS (HORIZONTAL SWIPEABLE 230dp CARDS)
+  // 7. SHELF 1: CAMPUS BESTSELLERS
   const productGrid = (
     <ScrollView
       key="home-product-grid"
@@ -608,133 +745,36 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       testID="home-product-grid"
     >
       {displayedProducts.length > 0 ? (
-        displayedProducts.map((prod) => {
-          const foodImg = getProductImage(prod);
-          const hasSizes = prod.sizes && prod.sizes.length > 0;
-          const isAvailable = prod.isAvailable;
-          const culinaryBadge = getCulinaryBadge(prod);
-
-          return (
-            <TouchableOpacity
-              key={prod.id}
-              style={[styles.shelfCard, !isAvailable && styles.shelfCardUnavailable]}
-              onPress={() => onOpenProductDetail(prod)}
-              activeOpacity={0.88}
-              accessible={true}
-              accessibilityRole="button"
-              accessibilityLabel={`${prod.name}, ₦${prod.basePrice.toLocaleString()}, ${isAvailable ? 'In stock' : 'Sold out'}. Tap to view details.`}
-              accessibilityHint="Opens product details"
-              testID={`product-card-${prod.id}`}
-            >
-              <View style={styles.shelfImageContainer}>
-                <Image source={foodImg} style={styles.shelfProductImage} resizeMode="cover" />
-                {isAvailable ? (
-                  <View style={styles.stockBadge}>
-                    <Text style={styles.stockBadgeText}>In Stock</Text>
-                  </View>
-                ) : (
-                  <View style={styles.outOfStockBadge}>
-                    <Text style={styles.outOfStockBadgeText}>Sold Out</Text>
-                  </View>
-                )}
-                {culinaryBadge && isAvailable && (
-                  <View style={styles.culinaryBadge}>
-                    <Text style={styles.culinaryBadgeText}>
-                      {culinaryBadge.icon} {culinaryBadge.label}
-                    </Text>
-                  </View>
-                )}
-              </View>
-
-              <View style={styles.shelfCardBody}>
-                <View>
-                  <Text style={styles.shelfProductTitle} numberOfLines={1}>
-                    {prod.name}
-                  </Text>
-                  <Text style={styles.shelfProductDesc} numberOfLines={1}>
-                    {prod.description}
-                  </Text>
-                </View>
-
-                <View style={styles.shelfCardFooter}>
-                  <View style={styles.priceContainer}>
-                    <Text style={styles.pricePrefix}>
-                      {hasSizes ? 'From' : 'Price'}
-                    </Text>
-                    <Text style={styles.priceValue} numberOfLines={1}>
-                      ₦{prod.basePrice.toLocaleString()}
-                    </Text>
-                  </View>
-
-                  <TouchableOpacity
-                    style={[
-                      styles.productActionBtn,
-                      !isAvailable && styles.productActionBtnDisabled,
-                      hasSizes ? styles.productActionBtnCustomize : styles.productActionBtnAdd,
-                    ]}
-                    onPress={(e) => {
-                      e?.stopPropagation?.();
-                      onOpenCustomizer(prod);
-                    }}
-                    disabled={!isAvailable}
-                    activeOpacity={0.8}
-                    accessible={true}
-                    accessibilityRole="button"
-                    accessibilityLabel={
-                      !isAvailable
-                        ? `${prod.name} is unavailable`
-                        : hasSizes
-                        ? `Customize ${prod.name}`
-                        : `Add ${prod.name} to cart`
-                    }
-                    accessibilityHint={
-                      hasSizes ? 'Opens customization modal' : 'Adds product to cart'
-                    }
-                    hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                    testID={`add-btn-${prod.id}`}
-                  >
-                    <Text
-                      style={[
-                        styles.productActionBtnText,
-                        hasSizes ? styles.productActionBtnTextRed : styles.productActionBtnTextYellow,
-                      ]}
-                    >
-                      {!isAvailable ? 'Unavailable' : hasSizes ? 'Customize ⚙️' : '+ Add'}
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-            </TouchableOpacity>
-          );
-        })
+        displayedProducts.map((prod) => renderShelfCard(prod, 'featured'))
       ) : (
         <View style={styles.emptyShelfCard} testID="home-empty-products">
-          <Text style={styles.emptyShelfIcon}>🍕</Text>
+          <AYIcon name="local_pizza" size={26} color={Palette.primaryRed} />
           <Text style={styles.emptyShelfTitle}>No products found in this category</Text>
           <TouchableOpacity
             style={styles.emptyShelfBtn}
             onPress={onExploreMenu}
-            activeOpacity={0.8}
+            activeOpacity={0.82}
             accessibilityRole="button"
             accessibilityLabel="Explore Full Menu"
           >
-            <Text style={styles.emptyShelfBtnText}>Explore Full Menu →</Text>
+            <Text style={styles.emptyShelfBtnText}>Explore Full Menu</Text>
+            <AYIcon name="arrow_forward" size={12} color="#FFFFFF" />
           </TouchableOpacity>
         </View>
       )}
     </ScrollView>
   );
 
-  // SHELF 2: CREAMY SHAKES & CONES (DEDICATED DESSERT SHELF)
+  // 8. SHELF 2: CREAMY SHAKES & CONES (DESSERT COUNTER WARM AMBER)
   const hasDessertShelf = dessertProducts.length > 0 && selectedCategorySlug === 'all';
   const dessertShelf = hasDessertShelf ? (
     <View key="dessert-shelf-container" style={styles.dessertShelfContainer}>
       <AYSectionHeader
-        title="Creamy Shakes & Cones 🍨"
-        subtitle="Thick hand-spun milkshakes & 100% real dairy soft-serve"
-        actionText="View All 🍨 →"
+        title="Creamy Shakes & Cones"
+        subtitle="Dessert Counter • Thick shakes & 100% real dairy soft-serve"
+        actionText="View Bar"
         onPressAction={() => onSelectCategory('icecream')}
-        style={[styles.sectionHeaderRow, { marginTop: 18 }]}
+        style={[styles.sectionHeaderRow, { marginTop: Spacing.lg }]}
       />
       <ScrollView
         horizontal
@@ -742,114 +782,18 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         contentContainerStyle={styles.horizontalShelfContent}
         testID="home-shakes-shelf"
       >
-        {dessertProducts.map((prod) => {
-          const foodImg = getProductImage(prod);
-          const hasSizes = prod.sizes && prod.sizes.length > 0;
-          const isAvailable = prod.isAvailable;
-          const culinaryBadge = getCulinaryBadge(prod);
-
-          return (
-            <TouchableOpacity
-              key={`dessert-${prod.id}`}
-              style={[styles.shelfCard, !isAvailable && styles.shelfCardUnavailable]}
-              onPress={() => onOpenProductDetail(prod)}
-              activeOpacity={0.88}
-              accessible={true}
-              accessibilityRole="button"
-              accessibilityLabel={`${prod.name}, ₦${prod.basePrice.toLocaleString()}, ${isAvailable ? 'In stock' : 'Sold out'}. Tap to view details.`}
-              accessibilityHint="Opens product details"
-              testID={`shake-card-${prod.id}`}
-            >
-              <View style={styles.shelfImageContainer}>
-                <Image source={foodImg} style={styles.shelfProductImage} resizeMode="cover" />
-                {isAvailable ? (
-                  <View style={styles.stockBadge}>
-                    <Text style={styles.stockBadgeText}>In Stock</Text>
-                  </View>
-                ) : (
-                  <View style={styles.outOfStockBadge}>
-                    <Text style={styles.outOfStockBadgeText}>Sold Out</Text>
-                  </View>
-                )}
-                {culinaryBadge && isAvailable && (
-                  <View style={styles.culinaryBadge}>
-                    <Text style={styles.culinaryBadgeText}>
-                      {culinaryBadge.icon} {culinaryBadge.label}
-                    </Text>
-                  </View>
-                )}
-              </View>
-
-              <View style={styles.shelfCardBody}>
-                <View>
-                  <Text style={styles.shelfProductTitle} numberOfLines={1}>
-                    {prod.name}
-                  </Text>
-                  <Text style={styles.shelfProductDesc} numberOfLines={1}>
-                    {prod.description}
-                  </Text>
-                </View>
-
-                <View style={styles.shelfCardFooter}>
-                  <View style={styles.priceContainer}>
-                    <Text style={styles.pricePrefix}>
-                      {hasSizes ? 'From' : 'Price'}
-                    </Text>
-                    <Text style={styles.priceValue} numberOfLines={1}>
-                      ₦{prod.basePrice.toLocaleString()}
-                    </Text>
-                  </View>
-
-                  <TouchableOpacity
-                    style={[
-                      styles.productActionBtn,
-                      !isAvailable && styles.productActionBtnDisabled,
-                      hasSizes ? styles.productActionBtnCustomize : styles.productActionBtnAdd,
-                    ]}
-                    onPress={(e) => {
-                      e?.stopPropagation?.();
-                      onOpenCustomizer(prod);
-                    }}
-                    disabled={!isAvailable}
-                    activeOpacity={0.8}
-                    accessible={true}
-                    accessibilityRole="button"
-                    accessibilityLabel={
-                      !isAvailable
-                        ? `${prod.name} is unavailable`
-                        : hasSizes
-                        ? `Customize ${prod.name}`
-                        : `Add ${prod.name} to cart`
-                    }
-                    accessibilityHint={
-                      hasSizes ? 'Opens customization modal' : 'Adds product to cart'
-                    }
-                    hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                    testID={`add-shake-btn-${prod.id}`}
-                  >
-                    <Text
-                      style={[
-                        styles.productActionBtnText,
-                        hasSizes ? styles.productActionBtnTextRed : styles.productActionBtnTextYellow,
-                      ]}
-                    >
-                      {!isAvailable ? 'Unavailable' : hasSizes ? 'Customize ⚙️' : '+ Add'}
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-            </TouchableOpacity>
-          );
-        })}
+        {dessertProducts.map((prod) => renderShelfCard(prod, 'dessert'))}
       </ScrollView>
     </View>
   ) : null;
 
-  // 8. UNILAG CAMPUS TRUST & OPERATIONAL INFO
+  // 9. UNILAG CAMPUS TRUST & OPERATIONAL INFO
   const campusTrustCard = (
-    <AYCard key="campus-trust-card" style={styles.campusTrustCard} testID="campus-trust-card">
+    <View key="campus-trust-card" style={styles.campusTrustCard} testID="campus-trust-card">
       <View style={styles.campusTrustHeader}>
-        <Text style={styles.campusTrustEmoji}>🏛️</Text>
+        <View style={styles.campusTrustIconBox}>
+          <AYIcon name="storefront" size={20} color={Palette.warmCream} />
+        </View>
         <View style={{ flex: 1 }}>
           <Text style={styles.campusTrustTitle}>AY Pizza UNILAG Campus Stand</Text>
           <Text style={styles.campusTrustSubtitle}>
@@ -862,7 +806,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
       <View style={styles.campusInfoGrid}>
         <View style={styles.campusInfoItem}>
-          <Text style={styles.campusInfoIcon}>📍</Text>
+          <View style={styles.campusInfoIconBox}>
+            <AYIcon name="location_on" size={14} color={Palette.primaryRed} />
+          </View>
           <View style={{ flex: 1 }}>
             <Text style={styles.campusInfoLabel}>Location</Text>
             <Text style={styles.campusInfoValue}>{Brand.location.address}</Text>
@@ -870,7 +816,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         </View>
 
         <View style={styles.campusInfoItem}>
-          <Text style={styles.campusInfoIcon}>⏰</Text>
+          <View style={styles.campusInfoIconBox}>
+            <AYIcon name="hourglass_top" size={14} color={Palette.chocolateBrown} />
+          </View>
           <View style={{ flex: 1 }}>
             <Text style={styles.campusInfoLabel}>Hours</Text>
             <Text style={styles.campusInfoValue}>10:00 AM – 9:00 PM WAT (Daily)</Text>
@@ -878,7 +826,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         </View>
 
         <View style={styles.campusInfoItem}>
-          <Text style={styles.campusInfoIcon}>📞</Text>
+          <View style={styles.campusInfoIconBox}>
+            <AYIcon name="call" size={14} color={Palette.chocolateBrown} />
+          </View>
           <View style={{ flex: 1 }}>
             <Text style={styles.campusInfoLabel}>Direct Line / WhatsApp</Text>
             <Text style={styles.campusInfoValue}>{Brand.contact.phone}</Text>
@@ -887,14 +837,15 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       </View>
 
       <View style={styles.hostelNoticeBox}>
+        <AYIcon name="local_shipping" size={15} color={Palette.chocolateBrown} />
         <Text style={styles.hostelNoticeText}>
-          🛵 Prompt hostel delivery across King Jaja, Mariere, Moremi, Madam Tinubu, Biobaku, El-Kanemi, and all UNILAG faculties.
+          Prompt hostel delivery across King Jaja, Mariere, Moremi, Madam Tinubu, Biobaku, El-Kanemi, and all UNILAG faculties.
         </Text>
       </View>
-    </AYCard>
+    </View>
   );
 
-  // Bottom spacer: zero height to avoid trailing blank void while maintaining child indexing in tests
+  // Bottom spacer keeps scroll child indices predictable with zero trailing void
   const bottomSpacer = <View key="bottom-spacer" style={{ height: 0 }} />;
 
   const contentChildren = [
@@ -924,7 +875,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       style={styles.container}
       contentContainerStyle={[
         styles.scrollContent,
-        { paddingBottom: cartItemCount > 0 ? 72 : 16 },
+        { paddingBottom: cartItemCount > 0 ? 100 : 24 },
       ]}
       showsVerticalScrollIndicator={false}
       testID="home-screen-scroll"
@@ -941,156 +892,143 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     padding: Spacing.md + 2,
-    paddingBottom: 16,
+    paddingBottom: 24,
   },
 
-  // 1. COMPACT FULFILLMENT SELECTOR CARD
+  // 0. COMPACT STITCH FULFILLMENT BAR
   fulfillmentCard: {
-    backgroundColor: Palette.cardWhite,
-    borderRadius: Radius.lg,
-    padding: Spacing.sm + 2,
-    marginBottom: Spacing.sm + 2,
+    backgroundColor: Palette.cardWarmIvory,
+    borderRadius: Radius.md,
+    padding: Spacing.sm,
+    marginBottom: Spacing.sm,
     borderWidth: 1,
-    borderColor: Palette.borderSubtle,
-    ...Shadows.subtle,
+    borderColor: Palette.hairlineWarm,
   },
   segmentContainer: {
     flexDirection: 'row',
-    backgroundColor: Palette.surfaceCream,
-    borderRadius: Radius.md,
+    backgroundColor: Palette.surfaceContainer,
+    borderRadius: Radius.sm,
     padding: 3,
-    marginBottom: Spacing.sm,
+    marginBottom: Spacing.xs + 2,
     borderWidth: 1,
-    borderColor: Palette.borderGold,
+    borderColor: Palette.hairlineWarm,
+    gap: 3,
   },
   segmentTab: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 8,
+    paddingVertical: 6,
     minHeight: LayoutMetrics.minTouchTarget,
-    borderRadius: Radius.button,
+    borderRadius: Radius.smTight,
     gap: Spacing.xs + 1,
   },
-  segmentTabActiveDelivery: {
-    backgroundColor: Palette.primaryRed,
-    ...Shadows.card,
-  },
-  segmentTabActivePickup: {
-    backgroundColor: Palette.statusSuccess,
-    ...Shadows.card,
-  },
-  segmentIcon: {
-    fontSize: 14,
+  segmentTabActive: {
+    backgroundColor: Palette.chocolateBrown,
   },
   segmentLabel: {
     fontSize: 12,
     fontWeight: '700',
-    color: Palette.brandCharcoal,
+    color: Palette.textSecondary,
   },
-  segmentLabelActiveDelivery: {
-    color: '#FFFFFF',
-    fontWeight: '800',
-  },
-  segmentLabelActivePickup: {
-    color: '#FFFFFF',
-    fontWeight: '800',
+  segmentLabelActive: {
+    color: Palette.warmCream,
+    fontWeight: '700',
   },
   locationRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 3,
-    paddingHorizontal: 2,
-  },
-  locationPinCircle: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: 'rgba(185, 28, 28, 0.08)',
+    backgroundColor: Palette.canvasCream,
+    borderRadius: Radius.sm,
     borderWidth: 1,
-    borderColor: Palette.borderBrandRed,
+    borderColor: Palette.hairlineWarm,
+    paddingVertical: 6,
+    paddingHorizontal: Spacing.sm,
+    minHeight: LayoutMetrics.minTouchTarget,
+  },
+  locationPinBox: {
+    width: 28,
+    height: 28,
+    borderRadius: Radius.smTight,
+    backgroundColor: Palette.primaryRedSoft,
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: Spacing.sm,
   },
-  locationPinCirclePickup: {
+  locationPinBoxPickup: {
     backgroundColor: Palette.statusSuccessBg,
-    borderColor: 'rgba(40, 122, 75, 0.25)',
-  },
-  locationPinIcon: {
-    fontSize: 15,
   },
   locationTextContainer: {
     flex: 1,
     minWidth: 0,
-    marginRight: Spacing.xs + 2,
+    marginRight: Spacing.xs,
   },
   locationHeaderTag: {
     fontSize: 9,
-    fontWeight: '900',
+    fontWeight: '800',
     color: Palette.primaryRed,
-    letterSpacing: 0.6,
+    letterSpacing: 0.5,
   },
   locationHeaderTagPickup: {
     color: Palette.statusSuccess,
   },
   locationName: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: Palette.brandCharcoal,
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: Palette.chocolateBrown,
     marginTop: 1,
   },
   locationSubtext: {
-    fontSize: 11,
+    fontSize: 10.5,
     color: Palette.textSecondary,
     marginTop: 1,
     fontWeight: '500',
+    fontVariant: FontFamilies.tabularVariant,
   },
   changeActionBadge: {
-    backgroundColor: Palette.surfaceCream,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    minHeight: LayoutMetrics.minTouchTarget,
-    borderRadius: Radius.button,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 6,
+    borderRadius: Radius.smTight,
+    backgroundColor: Palette.cardWarmIvory,
     borderWidth: 1,
-    borderColor: Palette.borderGold,
+    borderColor: Palette.hairlineWarm,
     justifyContent: 'center',
     alignItems: 'center',
   },
   changeActionText: {
     fontSize: 11,
-    fontWeight: '800',
+    fontWeight: '700',
     color: Palette.primaryRed,
   },
 
-  // 2. GREETING & SEARCH
+  // 1. GREETING & SEARCH
   greetingSection: {
-    marginBottom: Spacing.sm + 2,
+    marginBottom: Spacing.sm,
   },
   greetingHeaderRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    marginBottom: Spacing.sm,
+    alignItems: 'center',
+    marginBottom: Spacing.xs + 2,
   },
   greetingTextColumn: {
     flex: 1,
+    minWidth: 0,
     marginRight: Spacing.sm,
   },
   greetingSubtitle: {
-    fontSize: 10,
-    fontWeight: '700',
+    ...Typography.labelSm,
     color: Palette.primaryRed,
-    letterSpacing: 0.4,
-    textTransform: 'uppercase',
   },
   greetingTitle: {
-    fontSize: 17,
-    fontWeight: '900',
-    color: Palette.brandCharcoal,
+    fontFamily: FontFamilies.displaySemiBold,
+    fontSize: 20,
+    lineHeight: 25,
+    color: Palette.chocolateBrown,
+    letterSpacing: -0.2,
+    includeFontPadding: false,
     marginTop: 1,
-    letterSpacing: -0.3,
   },
   kitchenStatusBadge: {
     flexDirection: 'row',
@@ -1098,9 +1036,10 @@ const styles = StyleSheet.create({
     backgroundColor: Palette.statusSuccessBg,
     paddingHorizontal: Spacing.sm,
     paddingVertical: 4,
-    borderRadius: Radius.pill,
+    borderRadius: Radius.smTight,
     borderWidth: 1,
     borderColor: 'rgba(40, 122, 75, 0.25)',
+    flexShrink: 0,
   },
   statusLiveDot: {
     width: 6,
@@ -1114,7 +1053,7 @@ const styles = StyleSheet.create({
   },
   kitchenStatusText: {
     fontSize: 10,
-    fontWeight: '800',
+    fontWeight: '700',
     color: Palette.statusSuccess,
   },
   kitchenStatusClosedText: {
@@ -1123,192 +1062,182 @@ const styles = StyleSheet.create({
   searchBarButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Palette.cardWhite,
+    gap: Spacing.sm,
+    backgroundColor: Palette.cardWarmIvory,
     borderRadius: Radius.md,
     paddingHorizontal: Spacing.md,
     paddingVertical: 8,
     minHeight: LayoutMetrics.minTouchTarget,
     borderWidth: 1,
-    borderColor: Palette.borderSubtle,
-    ...Shadows.card,
-  },
-  searchIcon: {
-    fontSize: 15,
-    marginRight: Spacing.sm,
+    borderColor: Palette.hairlineWarm,
   },
   searchPlaceholder: {
-    fontSize: 12,
+    fontSize: 12.5,
     color: Palette.textMuted,
     fontWeight: '500',
     flex: 1,
   },
 
-  // 3. ACTIVE ORDER BANNER
+  // 2. ACTIVE ORDER BANNER
   activeOrderCard: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    backgroundColor: Palette.cardWhite,
+    backgroundColor: Palette.chocolateBrown,
     borderRadius: Radius.md,
     padding: Spacing.sm + 2,
-    marginBottom: Spacing.sm + 2,
-    borderLeftWidth: 4,
-    borderLeftColor: Palette.primaryRed,
+    marginBottom: Spacing.sm,
+    minHeight: 48,
     borderWidth: 1,
-    borderColor: Palette.borderSubtle,
-    ...Shadows.card,
+    borderColor: Palette.chocolateBrown,
+    gap: Spacing.sm,
   },
   activeOrderLeft: {
     flexDirection: 'row',
     alignItems: 'center',
     flex: 1,
-    marginRight: Spacing.sm,
+    minWidth: 0,
   },
   pulsingIndicator: {
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: Palette.statusSuccess,
+    backgroundColor: Palette.goldenOrange,
     marginRight: Spacing.sm,
   },
+  activeOrderTextWrap: {
+    flex: 1,
+    minWidth: 0,
+  },
   activeOrderTitle: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: Palette.brandCharcoal,
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: Palette.warmCream,
+    fontVariant: FontFamilies.tabularVariant,
   },
   activeOrderSubtitle: {
-    fontSize: 10,
-    color: Palette.textSecondary,
+    fontSize: 10.5,
+    color: 'rgba(255, 247, 230, 0.8)',
     marginTop: 1,
   },
   trackBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
     backgroundColor: Palette.primaryRed,
-    paddingVertical: 5,
+    paddingVertical: 6,
     paddingHorizontal: Spacing.sm + 2,
-    borderRadius: Radius.sm,
+    borderRadius: Radius.smTight,
+    flexShrink: 0,
   },
   trackBtnText: {
     color: '#FFFFFF',
-    fontSize: 10,
-    fontWeight: '800',
+    fontSize: 10.5,
+    fontWeight: '700',
   },
 
-  // 4. FOOD-FIRST HERO SECTION (NO DARK SCRIM)
+  // 3. STITCH TWO-PANE EDITORIAL HERO
   heroCard: {
     width: '100%',
     alignSelf: 'stretch',
-    height: 136,
+    height: 138,
     borderRadius: Radius.lg,
     overflow: 'hidden',
     marginBottom: Spacing.md,
-    backgroundColor: Palette.brandCharcoal,
-    position: 'relative',
+    backgroundColor: Palette.chocolateBrown,
     borderWidth: 1,
-    borderColor: 'rgba(0, 0, 0, 0.06)',
+    borderColor: Palette.chocolateBrown,
+    position: 'relative',
+  },
+  heroSplitRow: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'stretch',
+  },
+  heroLeftPane: {
+    flex: 7,
+    paddingHorizontal: Spacing.md,
+    paddingTop: Spacing.sm + 2,
+    paddingBottom: Spacing.md,
+    justifyContent: 'space-between',
+    minWidth: 0,
+  },
+  heroRightPane: {
+    flex: 5,
+    position: 'relative',
+    backgroundColor: Palette.surfaceContainer,
   },
   heroImage: {
     width: '100%',
     height: '100%',
-    position: 'absolute',
-    top: 0,
-    left: 0,
     opacity: 1,
-    borderRadius: Radius.lg,
-  },
-  heroOverlay: {
-    flex: 1,
-    paddingHorizontal: Spacing.md,
-    paddingTop: Spacing.sm + 2,
-    paddingBottom: Spacing.sm,
-    justifyContent: 'space-between',
-    backgroundColor: 'rgba(20, 10, 5, 0.38)',
-    borderRadius: Radius.lg,
   },
   heroBadgeRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
   },
-  heroBadge: {
-    backgroundColor: Palette.goldenOrange,
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: 2,
-    borderRadius: Radius.xs,
-  },
-  heroBadgeText: {
-    fontSize: 8,
-    fontWeight: '900',
-    color: Palette.brandCharcoal,
-    letterSpacing: 0.3,
+  heroEyebrowText: {
+    fontSize: 9,
+    fontWeight: '800',
+    color: Palette.goldenOrange,
+    letterSpacing: 0.6,
+    textTransform: 'uppercase',
+    flexShrink: 1,
   },
   heroSecondaryBadge: {
-    backgroundColor: 'rgba(255, 255, 255, 0.25)',
-    paddingHorizontal: 7,
-    paddingVertical: 2,
+    backgroundColor: 'rgba(255, 247, 230, 0.14)',
+    paddingHorizontal: 6,
+    paddingVertical: 1.5,
     borderRadius: Radius.xs,
   },
   heroSecondaryBadgeText: {
     fontSize: 8,
-    fontWeight: '800',
-    color: '#FFFFFF',
+    fontWeight: '700',
+    color: Palette.warmCream,
   },
   heroCopyBlock: {
-    marginTop: 1,
+    marginVertical: 2,
   },
   heroTitle: {
-    fontSize: 15,
-    fontWeight: '900',
-    color: '#FFFFFF',
+    fontFamily: FontFamilies.displaySemiBold,
+    fontSize: 16,
+    lineHeight: 20,
+    color: Palette.warmCream,
     letterSpacing: -0.2,
+    includeFontPadding: false,
   },
   heroSubtitle: {
-    fontSize: 10,
-    color: '#FFF8EC',
-    lineHeight: 13,
-    fontWeight: '500',
-    marginTop: 1,
-    maxWidth: '96%',
+    fontSize: 10.5,
+    color: 'rgba(255, 247, 230, 0.85)',
+    lineHeight: 13.5,
+    fontWeight: '400',
+    marginTop: 2,
   },
   heroFooter: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
     marginTop: 2,
-    gap: 6,
   },
   heroActionBtn: {
     backgroundColor: Palette.primaryRed,
-    paddingHorizontal: Spacing.sm + 4,
-    paddingVertical: 6,
-    minHeight: 32,
-    borderRadius: Radius.button,
+    paddingHorizontal: Spacing.sm + 3,
+    paddingVertical: 5,
+    minHeight: 30,
+    borderRadius: Radius.smTight,
+    shadowOpacity: 0,
+    elevation: 0,
   },
   heroActionText: {
     color: '#FFFFFF',
-    fontSize: 10,
-    fontWeight: '800',
-  },
-  heroPillsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  heroPillText: {
-    fontSize: 9,
+    fontSize: 11,
     fontWeight: '700',
-    color: '#FFF3DD',
-  },
-  heroPillDot: {
-    fontSize: 9,
-    color: 'rgba(255, 255, 255, 0.6)',
   },
   carouselPaginationDots: {
     position: 'absolute',
-    bottom: 3,
-    left: 0,
-    right: 0,
+    bottom: 4,
+    left: Spacing.md,
     flexDirection: 'row',
-    justifyContent: 'center',
     alignItems: 'center',
     gap: 4,
     zIndex: 10,
@@ -1316,7 +1245,7 @@ const styles = StyleSheet.create({
   paginationDot: {
     height: 3,
     borderRadius: 2,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: Palette.warmCream,
   },
   paginationDotActive: {
     width: 14,
@@ -1328,9 +1257,9 @@ const styles = StyleSheet.create({
     opacity: 0.45,
   },
 
-  // 5. CATEGORIES
+  // 4. CATEGORIES
   sectionHeaderRow: {
-    marginBottom: Spacing.sm,
+    marginBottom: Spacing.xs + 2,
   },
   categoriesScroll: {
     paddingRight: Spacing.sm,
@@ -1341,59 +1270,75 @@ const styles = StyleSheet.create({
   categoryPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 7,
-    paddingHorizontal: Spacing.md,
+    paddingVertical: 6,
+    paddingHorizontal: Spacing.sm + 2,
     minHeight: 40,
-    borderRadius: Radius.pill,
-    ...Shadows.card,
+    borderRadius: Radius.sm,
+    gap: 6,
   },
   categoryPillInactive: {
-    backgroundColor: Palette.cardWhite,
+    backgroundColor: Palette.cardWarmIvory,
     borderWidth: 1,
-    borderColor: Palette.borderSubtle,
+    borderColor: Palette.hairlineWarm,
   },
   categoryPillActive: {
-    backgroundColor: Palette.primaryRed,
+    backgroundColor: Palette.chocolateBrown,
     borderWidth: 1,
-    borderColor: Palette.primaryRed,
+    borderColor: Palette.chocolateBrown,
   },
-  categoryEmoji: {
-    fontSize: 14,
-    marginRight: 5,
+  categoryThumbIconBox: {
+    width: 24,
+    height: 24,
+    borderRadius: Radius.smTight,
+    backgroundColor: Palette.surfaceContainer,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  categoryThumbIconBoxActive: {
+    backgroundColor: Palette.warmCream,
+  },
+  categoryThumbImg: {
+    width: 24,
+    height: 24,
+    borderRadius: Radius.smTight,
   },
   categoryLabel: {
     fontSize: 12,
     fontWeight: '700',
-    color: Palette.brandCharcoal,
+    color: Palette.chocolateBrown,
   },
   categoryLabelActive: {
-    color: '#FFFFFF',
-    fontWeight: '800',
+    color: Palette.warmCream,
+    fontWeight: '700',
   },
 
-  // 6. HORIZONTAL PRODUCT DISCOVERY SHELVES
+  // 5. HORIZONTAL PRODUCT DISCOVERY SHELVES
   horizontalShelfContent: {
     gap: Spacing.md,
     paddingVertical: 2,
     paddingRight: Spacing.sm + 2,
   },
   shelfCard: {
-    width: 230,
-    backgroundColor: Palette.cardWhite,
-    borderRadius: Radius.lg,
+    width: 224,
+    backgroundColor: Palette.cardWarmIvory,
+    borderRadius: Radius.md,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: Palette.borderSubtle,
-    ...Shadows.card,
+    borderColor: Palette.hairlineWarm,
+  },
+  shelfCardDessert: {
+    backgroundColor: Palette.amberSoft,
   },
   shelfCardUnavailable: {
-    opacity: 0.6,
+    opacity: 0.62,
   },
   shelfImageContainer: {
     width: '100%',
     height: 124,
     position: 'relative',
-    backgroundColor: Palette.surfaceCream,
+    backgroundColor: Palette.surfaceContainer,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(211, 195, 192, 0.5)',
   },
   shelfProductImage: {
     width: '100%',
@@ -1409,10 +1354,11 @@ const styles = StyleSheet.create({
     borderRadius: Radius.xs,
   },
   stockBadgeText: {
-    fontSize: 8,
-    fontWeight: '900',
+    fontSize: 8.5,
+    fontWeight: '800',
     color: '#FFFFFF',
     textTransform: 'uppercase',
+    letterSpacing: 0.3,
   },
   outOfStockBadge: {
     position: 'absolute',
@@ -1424,24 +1370,28 @@ const styles = StyleSheet.create({
     borderRadius: Radius.xs,
   },
   outOfStockBadgeText: {
-    fontSize: 8,
-    fontWeight: '900',
+    fontSize: 8.5,
+    fontWeight: '800',
     color: '#FFFFFF',
     textTransform: 'uppercase',
+    letterSpacing: 0.3,
   },
   culinaryBadge: {
     position: 'absolute',
-    bottom: 4,
-    left: 4,
-    backgroundColor: 'rgba(31, 31, 31, 0.88)',
+    bottom: 6,
+    left: 6,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: 'rgba(62, 39, 35, 0.9)',
     paddingHorizontal: 6,
-    paddingVertical: 2,
+    paddingVertical: 2.5,
     borderRadius: Radius.xs,
   },
   culinaryBadgeText: {
-    fontSize: 8,
-    fontWeight: '800',
-    color: '#FFF8EC',
+    fontSize: 9,
+    fontWeight: '700',
+    color: Palette.warmCream,
   },
   shelfCardBody: {
     padding: Spacing.sm + 2,
@@ -1449,9 +1399,9 @@ const styles = StyleSheet.create({
     minHeight: 88,
   },
   shelfProductTitle: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: Palette.brandCharcoal,
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: Palette.chocolateBrown,
   },
   shelfProductDesc: {
     fontSize: 11,
@@ -1478,148 +1428,168 @@ const styles = StyleSheet.create({
   },
   priceValue: {
     ...Typography.pricePrimary,
-    color: Palette.primaryRed,
-    fontSize: 14,
+    color: Palette.chocolateBrown,
+    fontSize: 13.5,
+    fontWeight: '700',
   },
   productActionBtn: {
-    paddingHorizontal: Spacing.sm + 2,
-    paddingVertical: 8,
-    minHeight: LayoutMetrics.minTouchTarget,
-    borderRadius: Radius.button,
-    justifyContent: 'center',
+    flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    paddingHorizontal: 9,
+    paddingVertical: 6,
+    minHeight: 36,
+    borderRadius: Radius.smTight,
   },
   productActionBtnCustomize: {
-    backgroundColor: Palette.statusDangerBg,
-    borderWidth: 1,
-    borderColor: 'rgba(185, 28, 28, 0.25)',
+    backgroundColor: Palette.primaryRed,
   },
   productActionBtnAdd: {
     backgroundColor: Palette.goldenOrange,
   },
   productActionBtnDisabled: {
-    backgroundColor: Palette.borderMedium,
+    backgroundColor: Palette.surfaceContainerHigh,
+    borderWidth: 1,
+    borderColor: Palette.hairlineWarm,
   },
   productActionBtnText: {
     fontSize: 11,
+    fontWeight: '700',
+  },
+  productActionBtnTextLight: {
+    color: '#FFFFFF',
+  },
+  productActionBtnTextDark: {
+    color: Palette.brandCharcoal,
     fontWeight: '800',
   },
-  productActionBtnTextRed: {
-    color: Palette.primaryRed,
-  },
-  productActionBtnTextYellow: {
-    color: Palette.brandCharcoal,
+  productActionBtnTextMuted: {
+    color: Palette.textMuted,
   },
   emptyShelfCard: {
     width: 240,
-    backgroundColor: Palette.cardWhite,
-    borderRadius: Radius.lg,
+    backgroundColor: Palette.cardWarmIvory,
+    borderRadius: Radius.md,
     padding: Spacing.md,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: Palette.borderSubtle,
+    borderColor: Palette.hairlineWarm,
     minHeight: 124,
-    ...Shadows.subtle,
-  },
-  emptyShelfIcon: {
-    fontSize: 28,
-    marginBottom: Spacing.xs,
+    gap: Spacing.xs + 2,
   },
   emptyShelfTitle: {
     fontSize: 12,
     fontWeight: '700',
     color: Palette.textSecondary,
     textAlign: 'center',
-    marginBottom: Spacing.sm,
   },
   emptyShelfBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
     backgroundColor: Palette.primaryRed,
     paddingHorizontal: Spacing.md,
-    paddingVertical: 6,
-    borderRadius: Radius.button,
+    paddingVertical: 8,
+    minHeight: 38,
+    borderRadius: Radius.smTight,
   },
   emptyShelfBtnText: {
-    fontSize: 11,
-    fontWeight: '800',
+    fontSize: 11.5,
+    fontWeight: '700',
     color: '#FFFFFF',
   },
 
-  // 7. DESSERT SHELF CONTAINER
+  // 6. DESSERT SHELF CONTAINER
   dessertShelfContainer: {
     marginBottom: Spacing.sm,
   },
 
-  // 8. CAMPUS TRUST CARD
+  // 7. CAMPUS TRUST CARD
   campusTrustCard: {
-    backgroundColor: Palette.cardWhite,
-    borderRadius: Radius.lg,
+    backgroundColor: Palette.cardWarmIvory,
+    borderRadius: Radius.md,
     padding: Spacing.md,
-    marginTop: Spacing.sm + 2,
-    marginBottom: Spacing.sm + 2,
+    marginTop: Spacing.md,
+    marginBottom: Spacing.sm,
     borderWidth: 1,
-    borderColor: Palette.borderSubtle,
-    ...Shadows.card,
+    borderColor: Palette.hairlineWarm,
   },
   campusTrustHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: Spacing.sm,
+    gap: Spacing.sm + 2,
   },
-  campusTrustEmoji: {
-    fontSize: 20,
-    marginRight: Spacing.sm,
+  campusTrustIconBox: {
+    width: 38,
+    height: 38,
+    borderRadius: Radius.sm,
+    backgroundColor: Palette.chocolateBrown,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   campusTrustTitle: {
-    fontSize: 13,
-    fontWeight: '900',
-    color: Palette.brandCharcoal,
+    fontFamily: FontFamilies.displaySemiBold,
+    fontSize: 16,
+    lineHeight: 21,
+    color: Palette.chocolateBrown,
+    includeFontPadding: false,
   },
   campusTrustSubtitle: {
-    fontSize: 11,
+    fontSize: 11.5,
     color: Palette.textSecondary,
-    marginTop: 1,
+    marginTop: 2,
   },
   campusDivider: {
     height: 1,
-    backgroundColor: Palette.borderSubtle,
-    marginVertical: Spacing.sm,
+    backgroundColor: Palette.hairlineWarm,
+    marginVertical: Spacing.sm + 2,
   },
   campusInfoGrid: {
-    gap: 6,
+    gap: 8,
   },
   campusInfoItem: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: Spacing.sm,
   },
-  campusInfoIcon: {
-    fontSize: 13,
-    marginRight: Spacing.sm,
-    width: 18,
-    textAlign: 'center',
+  campusInfoIconBox: {
+    width: 28,
+    height: 28,
+    borderRadius: Radius.smTight,
+    backgroundColor: Palette.surfaceContainer,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   campusInfoLabel: {
-    fontSize: 9,
+    fontSize: 9.5,
     fontWeight: '700',
     color: Palette.textMuted,
     textTransform: 'uppercase',
+    letterSpacing: 0.4,
   },
   campusInfoValue: {
-    fontSize: 11,
+    fontSize: 11.5,
     fontWeight: '700',
-    color: Palette.brandCharcoal,
+    color: Palette.chocolateBrown,
     marginTop: 1,
+    fontVariant: FontFamilies.tabularVariant,
   },
   hostelNoticeBox: {
-    backgroundColor: Palette.canvasCream,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    backgroundColor: Palette.surfaceContainer,
     borderRadius: Radius.sm,
     padding: Spacing.sm,
     marginTop: Spacing.sm + 2,
     borderWidth: 1,
-    borderColor: Palette.borderSubtle,
+    borderColor: Palette.hairlineWarm,
   },
   hostelNoticeText: {
-    fontSize: 10,
+    flex: 1,
+    fontSize: 10.5,
     color: Palette.chocolateBrown,
     lineHeight: 14,
     fontWeight: '600',

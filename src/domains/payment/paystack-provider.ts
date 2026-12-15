@@ -3,7 +3,7 @@
  * Follows official Paystack API specifications and converts amounts to kobo.
  */
 
-import { Config } from '../../config/env';
+import { Config, validateEnvironmentConfig } from '../../config/env';
 import { supabase } from '../../config/supabase';
 import {
   PaymentProvider,
@@ -32,15 +32,19 @@ export class PaystackProvider implements PaymentProvider {
     const sanitizedOrderNum = params.orderNumber.replace(/[^a-zA-Z0-9]/g, '_');
     const reference = `ay_ord_${sanitizedOrderNum}_${Date.now()}`;
 
-    // Production safety check
-    if (Config.isProduction) {
-      if (Config.supabaseUrl.includes('placeholder')) {
-        throw new Error('[PaystackProvider] Cannot initialize live payment with placeholder Supabase credentials.');
-      }
-      if (Config.paystackPublicKey.includes('placeholder')) {
-        throw new Error('[PaystackProvider] Cannot initialize live payment with placeholder Paystack key.');
-      }
+    // Fail-closed client environment and Paystack key prefix enforcement
+    const envCheck = validateEnvironmentConfig();
+    if (!envCheck.valid) {
+      throw new Error(
+        `[PaystackProvider] Cannot initialize payment with invalid environment configuration: ${envCheck.errors[0] || 'Invalid configuration.'}`
+      );
     }
+
+    const isExplicitDevelopment =
+      Config.hasValidAppEnv &&
+      Config.isDevelopment &&
+      Config.appEnv === 'development' &&
+      !Config.isProduction;
 
     // Attempt backend initialization via Supabase Edge Function
     try {
@@ -62,28 +66,38 @@ export class PaystackProvider implements PaymentProvider {
         };
       }
 
-      if (error && Config.isProduction) {
+      if (!isExplicitDevelopment) {
         return {
           success: false,
           reference,
           amount: params.amount,
           amountInKobo,
-          error: error.message || 'Payment initialization failed on server.',
+          error: error?.message || data?.error || 'Payment initialization failed on server.',
         };
       }
     } catch (err: any) {
-      if (Config.isProduction) {
+      if (!isExplicitDevelopment) {
         return {
           success: false,
           reference,
           amount: params.amount,
           amountInKobo,
-          error: err.message || 'Network error initializing payment.',
+          error: err?.message || 'Network error initializing payment.',
         };
       }
     }
 
-    // Non-production fallback URL for offline testing shells
+    // Synthetic mock checkout is strictly permitted ONLY in explicit 'development' mode
+    if (!isExplicitDevelopment) {
+      return {
+        success: false,
+        reference,
+        amount: params.amount,
+        amountInKobo,
+        error: 'Payment initialization failed; offline mock checkout is disabled outside development mode.',
+      };
+    }
+
     const sandboxAuthorizationUrl = `https://checkout.paystack.com/sandbox-mock-${reference}`;
     const sandboxAccessCode = `acc_${Math.random().toString(36).substring(2, 10)}`;
 
@@ -108,6 +122,16 @@ export class PaystackProvider implements PaymentProvider {
   ): Promise<PaymentVerificationResult> {
     if (!reference || reference.trim().length === 0) {
       throw new Error('Transaction reference is required for verification.');
+    }
+
+    const envCheck = validateEnvironmentConfig();
+    if (!envCheck.valid) {
+      return {
+        success: false,
+        outcome: 'FAILED',
+        paymentReference: reference,
+        error: envCheck.errors[0] || 'Payment verification blocked: invalid environment configuration.',
+      };
     }
 
     try {
@@ -255,6 +279,9 @@ export class PaystackProvider implements PaymentProvider {
   ): Promise<PaymentVerificationResult> {
     if (Config.isProduction) {
       throw new Error('Payment simulation is strictly forbidden in production mode.');
+    }
+    if (!Config.hasValidAppEnv || (Config.appEnv !== 'staging' && Config.appEnv !== 'development')) {
+      throw new Error('Payment simulation requires an explicit staging or development environment.');
     }
 
     if (!params.orderId) {

@@ -10,8 +10,9 @@ import {
   Alert,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Colors } from '../constants/colors';
+import { FontFamilies, Palette, Radius, Spacing, Typography } from '../theme';
 import { Brand } from '../constants/brand';
+import { AYIcon } from './ui';
 import { AYModalCloseButton } from './common/AYModalCloseButton';
 
 interface SupportModalProps {
@@ -110,15 +111,23 @@ export const SupportModal: React.FC<SupportModalProps> = ({
     Linking.openURL(`mailto:${Brand.contact.email}?subject=${encodeURIComponent(subject)}`);
   };
 
+  const closeHourDisplay =
+    Brand.operatingHours.closeHour > 12
+      ? Brand.operatingHours.closeHour - 12
+      : Brand.operatingHours.closeHour;
+
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
       <View style={styles.overlay}>
         <View style={[styles.sheetContainer, { paddingBottom: Math.max(insets.bottom, 20) }]}>
-          {/* Header */}
+          {/* Stitch Contextual Header */}
           <View style={styles.sheetHeader}>
-            <View>
-              <Text style={styles.title}>Customer Support & FAQs 💬</Text>
-              <Text style={styles.subtitle}>Direct assistance for UNILAG campus orders</Text>
+            <View style={styles.headerTitleCol}>
+              <Text style={styles.headerEyebrow}>AY PIZZA HELP</Text>
+              <Text style={styles.title} numberOfLines={1}>Customer Support & FAQs</Text>
+              <Text style={styles.subtitle} numberOfLines={1}>
+                Direct assistance for UNILAG campus orders
+              </Text>
             </View>
             <AYModalCloseButton
               onPress={onClose}
@@ -134,6 +143,15 @@ export const SupportModal: React.FC<SupportModalProps> = ({
             contentContainerStyle={{ paddingBottom: Math.max(insets.bottom + 12, 28) }}
             showsVerticalScrollIndicator={false}
           >
+            {/* Dark Chocolate Overview Hero Card */}
+            <View style={styles.heroOverviewCard}>
+              <Text style={styles.heroEyebrow}>WE ARE HERE TO HELP</Text>
+              <Text style={styles.heroTitle}>Questions about an order or delivery?</Text>
+              <Text style={styles.heroSubtitle}>
+                Reach the AY Pizza team directly with your order reference for help with active orders, receipts, or UNILAG pickup and delivery.
+              </Text>
+            </View>
+
             {orderNumber && (
               <View style={styles.orderContextCard}>
                 <Text style={styles.orderContextLabel}>Inquiry Regarding</Text>
@@ -141,10 +159,13 @@ export const SupportModal: React.FC<SupportModalProps> = ({
               </View>
             )}
 
-            {/* In-Person Counter (Confirmed Physical Channel) */}
+            {/* Physical Counter Location & Operating Hours */}
             <View style={styles.infoCard}>
               <View style={styles.infoTitleRow}>
-                <Text style={styles.infoSectionTitle}>📍 Physical Counter Location</Text>
+                <View style={styles.infoTitleLeft}>
+                  <AYIcon name="storefront" size={16} color={Palette.primaryRed} />
+                  <Text style={styles.infoSectionTitle}>Physical Counter Location</Text>
+                </View>
                 <View style={styles.verifiedBadge}>
                   <Text style={styles.verifiedBadgeText}>VERIFIED</Text>
                 </View>
@@ -156,18 +177,24 @@ export const SupportModal: React.FC<SupportModalProps> = ({
 
               <View style={styles.divider} />
 
-              <Text style={styles.infoSectionTitle}>⏰ Operating Hours</Text>
-              <Text style={styles.infoText}>
-                Monday – Sunday: {Brand.operatingHours.openHour}:00 AM – {Brand.operatingHours.closeHour > 12 ? Brand.operatingHours.closeHour - 12 : Brand.operatingHours.closeHour}:00 PM WAT
+              <View style={styles.infoTitleLeft}>
+                <AYIcon name="hourglass_top" size={16} color={Palette.chocolateBrown} />
+                <Text style={styles.infoSectionTitle}>Operating Hours</Text>
+              </View>
+              <Text style={styles.hoursValueText}>
+                Monday – Sunday: {Brand.operatingHours.openHour}:00 AM – {closeHourDisplay}:00 PM WAT
               </Text>
               <Text style={styles.infoSubtext}>
                 Kitchen oven fires up daily at 10 AM for hot pickups and hostel delivery.
               </Text>
             </View>
 
-            {/* Payment & Order Issue Escalation Box */}
+            {/* 3-Step Payment & Order Issue Escalation Box */}
             <View style={styles.escalationCard}>
-              <Text style={styles.escalationTitle}>🚨 Payment & Order Issue Escalation</Text>
+              <View style={styles.escalationHeaderRow}>
+                <AYIcon name="error_outline" size={16} color={Palette.tertiaryText} />
+                <Text style={styles.escalationTitle}>Payment & Order Issue Escalation</Text>
+              </View>
               <Text style={styles.escalationStep}>
                 1. <Text style={styles.boldText}>Re-check Status:</Text> If your bank debited but your order is pending, tap &ldquo;Re-check Status&rdquo; on the payment screen.
               </Text>
@@ -184,7 +211,9 @@ export const SupportModal: React.FC<SupportModalProps> = ({
 
             {/* Email Support (Verified) */}
             <TouchableOpacity style={styles.channelCard} onPress={handleEmail} activeOpacity={0.85}>
-              <Text style={styles.channelEmoji}>✉️</Text>
+              <View style={styles.channelIconBox}>
+                <AYIcon name="mail" size={19} color={Palette.primaryRed} />
+              </View>
               <View style={styles.channelInfo}>
                 <View style={styles.channelTitleRow}>
                   <Text style={styles.channelTitle}>Email Support</Text>
@@ -192,16 +221,21 @@ export const SupportModal: React.FC<SupportModalProps> = ({
                     <Text style={styles.verifiedBadgeText}>VERIFIED</Text>
                   </View>
                 </View>
-                <Text style={styles.channelSubtitle}>{Brand.contact.email}</Text>
+                <Text style={styles.channelSubtitle} numberOfLines={1}>
+                  {Brand.contact.email}
+                </Text>
               </View>
               <View style={styles.actionPillDefault}>
+                <AYIcon name="send" size={12} color="#FFFFFF" />
                 <Text style={styles.actionPillTextDefault}>Email</Text>
               </View>
             </TouchableOpacity>
 
             {/* WhatsApp Live Chat (Owner Verification Pending) */}
             <TouchableOpacity style={styles.channelCard} onPress={handleWhatsApp} activeOpacity={0.85}>
-              <Text style={styles.channelEmoji}>💬</Text>
+              <View style={styles.channelIconBox}>
+                <AYIcon name="support_agent" size={19} color={Palette.chocolateBrown} />
+              </View>
               <View style={styles.channelInfo}>
                 <View style={styles.channelTitleRow}>
                   <Text style={styles.channelTitle}>WhatsApp Live Chat</Text>
@@ -229,14 +263,16 @@ export const SupportModal: React.FC<SupportModalProps> = ({
                       : styles.actionPillTextPending
                   }
                 >
-                  {Brand.contact.isWhatsAppVerified ? 'Chat Now' : 'Pending'}
+                  {Brand.contact.isWhatsAppVerified ? 'Chat' : 'Pending'}
                 </Text>
               </View>
             </TouchableOpacity>
 
             {/* Phone Hotline (Owner Verification Pending) */}
             <TouchableOpacity style={styles.channelCard} onPress={handleCall} activeOpacity={0.85}>
-              <Text style={styles.channelEmoji}>📞</Text>
+              <View style={styles.channelIconBox}>
+                <AYIcon name="call" size={19} color={Palette.chocolateBrown} />
+              </View>
               <View style={styles.channelInfo}>
                 <View style={styles.channelTitleRow}>
                   <Text style={styles.channelTitle}>Phone Hotline</Text>
@@ -279,9 +315,16 @@ export const SupportModal: React.FC<SupportModalProps> = ({
                     style={styles.faqHeader}
                     onPress={() => toggleFaq(faq.id)}
                     activeOpacity={0.8}
+                    accessibilityRole="button"
+                    accessibilityState={{ expanded: isExpanded }}
                   >
                     <Text style={styles.faqQuestion}>{faq.question}</Text>
-                    <Text style={styles.faqToggleIcon}>{isExpanded ? '−' : '+'}</Text>
+                    <AYIcon
+                      name={isExpanded ? 'remove' : 'add'}
+                      size={18}
+                      color={Palette.primaryRed}
+                      strokeWidth={2.2}
+                    />
                   </TouchableOpacity>
                   {isExpanded && (
                     <View style={styles.faqBody}>
@@ -303,154 +346,209 @@ export const SupportModal: React.FC<SupportModalProps> = ({
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(39, 33, 31, 0.65)',
+    backgroundColor: Palette.surfaceScrim,
     justifyContent: 'flex-end',
   },
   sheetContainer: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: Palette.canvasCream,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
-    maxHeight: '88%',
-    paddingBottom: 24,
+    maxHeight: '90%',
+    borderWidth: 1,
+    borderColor: Palette.hairlineWarm,
+    overflow: 'hidden',
   },
   sheetHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    padding: 18,
+    backgroundColor: Palette.cardWarmIvory,
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: Spacing.md,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(39, 33, 31, 0.08)',
+    borderBottomColor: Palette.hairlineWarm,
+    gap: Spacing.sm,
+  },
+  headerTitleCol: {
+    flex: 1,
+    minWidth: 0,
+  },
+  headerEyebrow: {
+    ...Typography.labelSm,
+    color: Palette.primaryRed,
+    marginBottom: 1,
   },
   title: {
-    fontSize: 18,
-    fontWeight: '900',
-    color: Colors.charcoal,
+    ...Typography.headlineMd,
+    fontSize: 19,
+    lineHeight: 24,
+    color: Palette.chocolateBrown,
   },
   subtitle: {
-    fontSize: 12,
-    color: Colors.textSecondary,
-    marginTop: 2,
-  },
-  closeBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: Colors.warmCream,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  closeBtnText: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: Colors.charcoal,
+    fontSize: 11.5,
+    color: Palette.textSecondary,
+    marginTop: 1,
   },
   scrollBody: {
-    padding: 16,
+    padding: Spacing.lg,
+  },
+  heroOverviewCard: {
+    backgroundColor: Palette.chocolateBrown,
+    borderRadius: Radius.md,
+    padding: Spacing.lg,
+    marginBottom: Spacing.md,
+    gap: 4,
+  },
+  heroEyebrow: {
+    fontSize: 9.5,
+    fontWeight: '800',
+    color: Palette.goldenOrange,
+    letterSpacing: 0.6,
+  },
+  heroTitle: {
+    ...Typography.headlineMd,
+    fontSize: 18,
+    lineHeight: 24,
+    color: Palette.warmCream,
+  },
+  heroSubtitle: {
+    fontSize: 12,
+    lineHeight: 17,
+    color: 'rgba(255, 247, 230, 0.85)',
+    marginTop: 2,
   },
   orderContextCard: {
-    backgroundColor: Colors.surfaceCream,
-    borderRadius: 12,
-    padding: 12,
-    marginBottom: 14,
+    backgroundColor: Palette.cardWarmIvory,
+    borderRadius: Radius.md,
+    padding: Spacing.md,
+    marginBottom: Spacing.md,
     borderWidth: 1,
-    borderColor: 'rgba(185, 28, 28, 0.15)',
+    borderColor: Palette.hairlineWarm,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
   },
   orderContextLabel: {
     fontSize: 12,
-    color: Colors.textSecondary,
+    color: Palette.textSecondary,
     fontWeight: '600',
   },
   orderContextNumber: {
     fontSize: 14,
-    fontWeight: '900',
-    color: Colors.primaryRed,
+    fontWeight: '800',
+    color: Palette.primaryRed,
+    fontVariant: FontFamilies.tabularVariant,
   },
   infoCard: {
-    backgroundColor: Colors.surfaceCream,
-    borderRadius: 16,
-    padding: 16,
-    marginBottom: 14,
+    backgroundColor: Palette.cardWarmIvory,
+    borderRadius: Radius.md,
+    padding: Spacing.md,
+    marginBottom: Spacing.md,
     borderWidth: 1,
-    borderColor: 'rgba(39, 33, 31, 0.08)',
+    borderColor: Palette.hairlineWarm,
   },
   infoTitleRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
     marginBottom: 4,
   },
+  infoTitleLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
   infoSectionTitle: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: Colors.charcoal,
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: Palette.chocolateBrown,
   },
   infoText: {
     fontSize: 13,
     fontWeight: '700',
-    color: Colors.primaryRed,
+    color: Palette.primaryRed,
     marginTop: 4,
+  },
+  hoursValueText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: Palette.chocolateBrown,
+    marginTop: 4,
+    fontVariant: FontFamilies.tabularVariant,
   },
   infoSubtext: {
     fontSize: 12,
-    color: Colors.textSecondary,
+    color: Palette.textSecondary,
     marginTop: 2,
     lineHeight: 17,
   },
   divider: {
     height: 1,
-    backgroundColor: 'rgba(39, 33, 31, 0.08)',
-    marginVertical: 10,
+    backgroundColor: Palette.hairlineWarm,
+    marginVertical: Spacing.sm + 4,
   },
   escalationCard: {
-    backgroundColor: '#FFFBEB',
-    borderRadius: 14,
-    padding: 14,
-    marginBottom: 16,
+    backgroundColor: Palette.amberSoft,
+    borderRadius: Radius.md,
+    padding: Spacing.md,
+    marginBottom: Spacing.md,
     borderWidth: 1,
-    borderColor: '#FDE68A',
+    borderColor: Palette.borderGold,
+  },
+  escalationHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 6,
   },
   escalationTitle: {
     fontSize: 13,
-    fontWeight: '900',
-    color: '#92400E',
-    marginBottom: 6,
+    fontWeight: '800',
+    color: Palette.tertiaryText,
   },
   escalationStep: {
     fontSize: 12,
-    color: '#78350F',
+    color: Palette.chocolateBrown,
     lineHeight: 18,
     marginBottom: 4,
   },
   boldText: {
-    fontWeight: '800',
+    fontWeight: '700',
   },
   sectionHeader: {
-    fontSize: 14,
-    fontWeight: '800',
-    color: Colors.charcoal,
-    marginTop: 8,
-    marginBottom: 10,
+    ...Typography.headlineMd,
+    fontSize: 17,
+    lineHeight: 22,
+    color: Palette.chocolateBrown,
+    marginTop: Spacing.xs + 2,
+    marginBottom: Spacing.sm + 2,
   },
   channelCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FFFFFF',
-    borderRadius: 14,
-    padding: 14,
-    marginBottom: 10,
+    backgroundColor: Palette.cardWarmIvory,
+    borderRadius: Radius.md,
+    padding: Spacing.md,
+    marginBottom: Spacing.sm + 2,
     borderWidth: 1,
-    borderColor: 'rgba(39, 33, 31, 0.08)',
+    borderColor: Palette.hairlineWarm,
     minHeight: 52,
+    gap: Spacing.sm + 2,
   },
-  channelEmoji: {
-    fontSize: 24,
-    marginRight: 12,
+  channelIconBox: {
+    width: 38,
+    height: 38,
+    borderRadius: Radius.sm,
+    backgroundColor: Palette.surfaceContainer,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
   },
   channelInfo: {
     flex: 1,
+    minWidth: 0,
   },
   channelTitleRow: {
     flexDirection: 'row',
@@ -459,132 +557,134 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   channelTitle: {
-    fontSize: 14,
-    fontWeight: '800',
-    color: Colors.charcoal,
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: Palette.chocolateBrown,
   },
   channelSubtitle: {
-    fontSize: 11,
-    color: Colors.textSecondary,
+    fontSize: 11.5,
+    color: Palette.textSecondary,
     marginTop: 2,
+    fontVariant: FontFamilies.tabularVariant,
   },
   verifiedBadge: {
-    backgroundColor: '#DCFCE7',
+    backgroundColor: Palette.statusSuccessBg,
     paddingHorizontal: 6,
     paddingVertical: 2,
-    borderRadius: 4,
+    borderRadius: Radius.xs,
   },
   verifiedBadgeText: {
     fontSize: 9,
     fontWeight: '800',
-    color: '#15803D',
+    color: Palette.statusSuccess,
   },
   pendingBadge: {
-    backgroundColor: '#FEE2E2',
+    backgroundColor: Palette.primaryRedSoft,
     paddingHorizontal: 6,
     paddingVertical: 2,
-    borderRadius: 4,
+    borderRadius: Radius.xs,
   },
   pendingBadgeText: {
     fontSize: 9,
     fontWeight: '800',
-    color: '#B91C1C',
+    color: Palette.primaryRed,
   },
   actionPillDefault: {
-    backgroundColor: Colors.warmCream,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 8,
-    minHeight: 36,
-    justifyContent: 'center',
+    flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    backgroundColor: Palette.primaryRed,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 7,
+    borderRadius: Radius.smTight,
+    minHeight: 36,
+    flexShrink: 0,
   },
   actionPillTextDefault: {
-    color: Colors.charcoal,
+    color: '#FFFFFF',
     fontSize: 12,
     fontWeight: '700',
   },
   actionPillWhatsApp: {
     backgroundColor: '#25D366',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 8,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 7,
+    borderRadius: Radius.smTight,
     minHeight: 36,
     justifyContent: 'center',
     alignItems: 'center',
+    flexShrink: 0,
   },
   actionPillTextWhatsApp: {
     color: '#FFFFFF',
     fontSize: 12,
-    fontWeight: '800',
+    fontWeight: '700',
   },
   actionPillPhone: {
-    backgroundColor: Colors.primaryRed,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 8,
+    backgroundColor: Palette.primaryRed,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 7,
+    borderRadius: Radius.smTight,
     minHeight: 36,
     justifyContent: 'center',
     alignItems: 'center',
+    flexShrink: 0,
   },
   actionPillTextPhone: {
     color: '#FFFFFF',
     fontSize: 12,
-    fontWeight: '800',
+    fontWeight: '700',
   },
   actionPillPending: {
-    backgroundColor: '#F3F4F6',
+    backgroundColor: Palette.surfaceContainer,
+    borderWidth: 1,
+    borderColor: Palette.hairlineWarm,
     paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 8,
+    paddingVertical: 7,
+    borderRadius: Radius.smTight,
     minHeight: 36,
     justifyContent: 'center',
     alignItems: 'center',
+    flexShrink: 0,
   },
   actionPillTextPending: {
-    color: Colors.textMuted,
+    color: Palette.textSecondary,
     fontSize: 11,
     fontWeight: '700',
   },
   faqCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 12,
-    marginBottom: 8,
+    backgroundColor: Palette.cardWarmIvory,
+    borderRadius: Radius.md,
+    marginBottom: Spacing.sm,
     borderWidth: 1,
-    borderColor: 'rgba(39, 33, 31, 0.08)',
+    borderColor: Palette.hairlineWarm,
     overflow: 'hidden',
   },
   faqHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    padding: 14,
+    padding: Spacing.md,
     minHeight: 48,
+    gap: Spacing.sm,
   },
   faqQuestion: {
     flex: 1,
     fontSize: 13,
     fontWeight: '700',
-    color: Colors.charcoal,
-    paddingRight: 8,
-  },
-  faqToggleIcon: {
-    fontSize: 18,
-    fontWeight: '900',
-    color: Colors.primaryRed,
-    width: 24,
-    textAlign: 'center',
+    color: Palette.chocolateBrown,
   },
   faqBody: {
-    paddingHorizontal: 14,
-    paddingBottom: 14,
+    paddingHorizontal: Spacing.md,
+    paddingBottom: Spacing.md,
     borderTopWidth: 1,
-    borderTopColor: 'rgba(39, 33, 31, 0.06)',
-    paddingTop: 10,
+    borderTopColor: Palette.hairlineWarm,
+    paddingTop: Spacing.sm + 2,
   },
   faqAnswer: {
     fontSize: 12,
-    color: Colors.textSecondary,
+    color: Palette.textSecondary,
     lineHeight: 18,
   },
 });

@@ -87,45 +87,46 @@ describe('Phase 2.2: Promotional Carousel Visibility & Manual Swipe Correction',
       const style = heroCard.props.style;
       expect(style.width).toBe('100%');
       expect(style.alignSelf).toBe('stretch');
-      expect(style.height).toBe(136);
+      expect(style.height).toBe(138);
       expect(style.height).toBeLessThanOrEqual(140);
     });
 
-    it('renders background image with opacity: 1 and matching rounded corners', () => {
+    it('renders split hero photography with opacity: 1 and clean non-scrim framing', () => {
       const props = createProps();
       const element = renderHome(props);
 
       const heroCard = element.props.children[3];
-      const heroImage = heroCard.props.children[0];
+      const heroRightPane = heroCard.props.children[0].props.children[1];
+      const heroImage = heroRightPane.props.children;
       expect(heroImage).toBeDefined();
       expect(heroImage.props.style.opacity).toBe(1);
-      expect(heroImage.props.style.position).toBe('absolute');
-      expect(heroImage.props.style.borderRadius).toBeDefined();
+      expect(heroImage.props.style.width).toBe('100%');
+      expect(heroImage.props.style.height).toBe('100%');
     });
 
-    it('renders high-contrast overlay with badge, title, subtitle, and action button', () => {
+    it('renders high-contrast chocolate editorial pane with badge, title, subtitle, and action button', () => {
       const props = createProps({ activeSlideIndex: 0 });
       const element = renderHome(props);
 
       const heroCard = element.props.children[3];
-      const overlay = heroCard.props.children[1];
-      expect(overlay).toBeDefined();
+      const leftPane = heroCard.props.children[0].props.children[0];
+      expect(leftPane).toBeDefined();
 
       // Badge row
-      const badgeRow = overlay.props.children[0];
+      const badgeRow = leftPane.props.children[0];
       expect(badgeRow).toBeDefined();
 
       // Copy block
-      const copyBlock = overlay.props.children[1];
+      const copyBlock = leftPane.props.children[1];
       const title = copyBlock.props.children[0];
       const subtitle = copyBlock.props.children[1];
       expect(title.props.children).toBe('Artisan Oven-Baked Pizza');
-      expect(title.props.numberOfLines).toBe(1);
-      expect(subtitle.props.numberOfLines).toBe(2);
+      expect(title.props.numberOfLines).toBe(2);
+      expect(subtitle.props.numberOfLines).toBe(1);
 
       // Footer
-      const footer = overlay.props.children[2];
-      const actionBtn = footer.props.children[0];
+      const footer = leftPane.props.children[2];
+      const actionBtn = Array.isArray(footer.props.children) ? footer.props.children[0] : footer.props.children;
       expect(actionBtn.props.testID).toBe('hero-explore-menu-btn');
     });
 
@@ -135,7 +136,7 @@ describe('Phase 2.2: Promotional Carousel Visibility & Manual Swipe Correction',
       const element = renderHome(props);
 
       const heroCard = element.props.children[3];
-      const dotsContainer = heroCard.props.children[2];
+      const dotsContainer = heroCard.props.children[1];
       expect(dotsContainer.props.testID).toBe('promo-pagination-dots');
 
       const dots = dotsContainer.props.children;
@@ -156,8 +157,8 @@ describe('Phase 2.2: Promotional Carousel Visibility & Manual Swipe Correction',
       const element = renderHome(props);
 
       const heroCard = element.props.children[3];
-      const overlay = heroCard.props.children[1];
-      const title = overlay.props.children[1].props.children[0];
+      const leftPane = heroCard.props.children[0].props.children[0];
+      const title = leftPane.props.children[1].props.children[0];
       expect(title.props.children).toBe(DEFAULT_PROMO_SLIDES[0].title);
     });
 
@@ -166,8 +167,8 @@ describe('Phase 2.2: Promotional Carousel Visibility & Manual Swipe Correction',
       const element = renderHome(props);
 
       const heroCard = element.props.children[3];
-      const overlay = heroCard.props.children[1];
-      const title = overlay.props.children[1].props.children[0];
+      const leftPane = heroCard.props.children[0].props.children[0];
+      const title = leftPane.props.children[1].props.children[0];
       expect(title.props.children).toBe(DEFAULT_PROMO_SLIDES[0].title);
     });
 
@@ -188,7 +189,7 @@ describe('Phase 2.2: Promotional Carousel Visibility & Manual Swipe Correction',
 
       const heroCard = element.props.children[3];
       // When slides.length <= 1, pagination dots container is omitted (false)
-      const dotsContainer = heroCard.props.children[2];
+      const dotsContainer = heroCard.props.children[1];
       expect(dotsContainer).toBeFalsy();
     });
   });
@@ -314,8 +315,8 @@ describe('Phase 2.2: Promotional Carousel Visibility & Manual Swipe Correction',
         const element = renderHome(props);
 
         const heroCard = element.props.children[3];
-        const overlay = heroCard.props.children[1];
-        const title = overlay.props.children[1].props.children[0];
+        const leftPane = heroCard.props.children[0].props.children[0];
+        const title = leftPane.props.children[1].props.children[0];
         expect(title.props.children).toBe(DEFAULT_PROMO_SLIDES[i].title);
       }
     });

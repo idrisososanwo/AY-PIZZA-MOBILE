@@ -377,36 +377,79 @@ export class CustomerService {
   }
 
   /**
-   * Logs an account deletion request safely for compliance.
+   * Submits a customer account deletion request via the SECURITY DEFINER RPC.
+   * Server derives identity strictly from auth.uid(), records the queue entry,
+   * prevents duplicate active submissions, and inserts the audit trail without
+   * granting clients direct INSERT privileges on audit_logs.
    */
-  async requestAccountDeletion(userId: string, reason?: string): Promise<{ success: boolean; error?: string }> {
-    if (!userId) {
+  async requestAccountDeletion(
+    userId: string,
+    reason?: string
+  ): Promise<{
+    success: boolean;
+    error?: string;
+    code?: string;
+    alreadyRequested?: boolean;
+    requestId?: string;
+  }> {
+    const cleanUserId = typeof userId === 'string' ? userId.trim() : '';
+    if (!cleanUserId) {
       return { success: false, error: 'User ID is required.' };
     }
 
-    try {
-      // Record in audit log
-      const insertResult = await (supabase.from('audit_logs') as any).insert({
-        action: 'CUSTOMER_ACCOUNT_DELETION_REQUESTED' as any,
-        performed_by: userId,
-        target_type: 'CUSTOMER_PROFILE',
-        target_id: userId,
-        details: {
-          reason: reason || 'Customer requested account deletion from mobile settings.',
-          requestedAt: new Date().toISOString(),
-        },
-      });
+    const cleanReason =
+      typeof reason === 'string' && reason.trim().length > 0 ? reason.trim() : null;
 
-      if (insertResult?.error) {
+    try {
+      const { data, error } = await (supabase.rpc as any)(
+        'request_customer_account_deletion',
+        {
+          p_reason: cleanReason,
+        }
+      );
+
+      if (error) {
+        if (
+          error.code === 'PGRST202' ||
+          (typeof error.message === 'string' &&
+            error.message.includes('request_customer_account_deletion'))
+        ) {
+          return {
+            success: false,
+            code: 'MIGRATION_PENDING',
+            error:
+              'Account deletion service is awaiting backend database update. Please contact support at info@aypizza.ng.',
+          };
+        }
+
         return {
           success: false,
-          error: insertResult.error.message || 'Failed to process deletion request.',
+          error: error.message || 'Failed to process deletion request.',
         };
       }
 
-      return { success: true };
+      if (!data || typeof data !== 'object' || data.success !== true) {
+        return {
+          success: false,
+          code: typeof data?.code === 'string' ? data.code : undefined,
+          error:
+            (typeof data?.message === 'string' && data.message) ||
+            (typeof data?.error === 'string' && data.error) ||
+            'Failed to process deletion request.',
+        };
+      }
+
+      return {
+        success: true,
+        code: typeof data.code === 'string' ? data.code : undefined,
+        alreadyRequested: data.already_requested === true,
+        requestId: typeof data.request_id === 'string' ? data.request_id : undefined,
+      };
     } catch (err: any) {
-      return { success: false, error: err.message || 'Failed to process deletion request.' };
+      return {
+        success: false,
+        error: err?.message || 'Failed to process deletion request.',
+      };
     }
   }
 }

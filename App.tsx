@@ -77,6 +77,7 @@ import { DeliveryLandmark } from './src/types/delivery';
 import { deliveryPricingEngine } from './src/domains/delivery/delivery-pricing-engine';
 import { notificationService } from './src/domains/notifications/notification-service';
 import { isOperationsApp } from './src/config/app-variant';
+import { validateEnvironmentConfig } from './src/config/env';
 import { OperationsApp } from './src/components/ops/OperationsApp';
 import { filterProducts } from './src/utils/productSearch';
 import {
@@ -160,6 +161,14 @@ export function resolveRuntimeFontsReady(
 }
 
 export function CustomerApp() {
+  const envValidation = validateEnvironmentConfig();
+  if (!envValidation.valid) {
+    return <EnvironmentConfigurationErrorScreen errors={envValidation.errors} />;
+  }
+  return <CustomerAppContent />;
+}
+
+function CustomerAppContent() {
   const [fontsLoaded, fontError] = useFonts({
     [FontFamilies.displaySemiBold]: require('./assets/fonts/PlayfairDisplay-SemiBold.ttf'),
   });
@@ -1602,7 +1611,35 @@ const styles = StyleSheet.create({
   },
 });
 
+function EnvironmentConfigurationErrorScreen({ errors }: { errors: string[] }) {
+  useEffect(() => {
+    SplashScreen.hideAsync().catch(() => {});
+  }, []);
+
+  return (
+    <SafeAreaProvider>
+      <SafeAreaView style={styles.accessDeniedContainer} testID="env-config-error-screen">
+        <Text style={styles.accessDeniedTitle}>Configuration Error</Text>
+        <Text style={styles.accessDeniedSubtitle}>
+          AY Pizza cannot start because this build has invalid or incomplete environment settings.
+        </Text>
+        <View style={styles.accessDeniedRoleCard}>
+          {errors.map((err, idx) => (
+            <Text key={idx} style={styles.accessDeniedSubtitle}>
+              • {err}
+            </Text>
+          ))}
+        </View>
+      </SafeAreaView>
+    </SafeAreaProvider>
+  );
+}
+
 export default function App() {
+  const envValidation = validateEnvironmentConfig();
+  if (!envValidation.valid) {
+    return <EnvironmentConfigurationErrorScreen errors={envValidation.errors} />;
+  }
   if (isOperationsApp()) {
     return <OperationsApp />;
   }
