@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   StyleSheet,
   View,
@@ -36,6 +36,7 @@ interface AuthModalProps {
   onSuccess: () => void | Promise<void>;
   onRecoveryCompleted?: () => void | Promise<void>;
   onRecoveryAbandoned?: () => void | Promise<void>;
+  onRecoveryRequested?: () => void;
   onNavigateHome?: () => void;
 }
 
@@ -48,10 +49,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   onSuccess,
   onRecoveryCompleted,
   onRecoveryAbandoned,
+  onRecoveryRequested,
 }) => {
   const insets = useSafeAreaInsets();
   const [mode, setMode] = useState<AuthMode>(initialMode);
   const recoveryCompletedRef = useRef(false);
+  const [isRecoveryCompleted, setIsRecoveryCompleted] = useState(false);
+  const [prevHasRecoverySession, setPrevHasRecoverySession] = useState(hasRecoverySession);
+  const [prevInitialRecoveryError, setPrevInitialRecoveryError] = useState(initialRecoveryError);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -65,7 +70,29 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [isAlreadyRegistered, setIsAlreadyRegistered] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
 
+  if (hasRecoverySession !== prevHasRecoverySession) {
+    setPrevHasRecoverySession(hasRecoverySession);
+    if (!prevHasRecoverySession && hasRecoverySession) {
+      setIsRecoveryCompleted(false);
+      setErrorMessage(null);
+      setSuccessMessage(null);
+    }
+  }
+
+  if (initialRecoveryError !== prevInitialRecoveryError) {
+    setPrevInitialRecoveryError(initialRecoveryError);
+    if (initialRecoveryError && !isRecoveryCompleted && !hasRecoverySession) {
+      setErrorMessage(initialRecoveryError);
+    }
+  }
+
+  useEffect(() => {
+    recoveryCompletedRef.current = isRecoveryCompleted;
+  }, [isRecoveryCompleted]);
+
   const resetForm = () => {
+    recoveryCompletedRef.current = false;
+    setIsRecoveryCompleted(false);
     setEmail('');
     setPassword('');
     setConfirmPassword('');
@@ -81,6 +108,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const handleSwitchMode = async (newMode: AuthMode) => {
     const shouldAbandon =
       mode === 'recovery' && hasRecoverySession && !recoveryCompletedRef.current && newMode !== 'recovery';
+    recoveryCompletedRef.current = false;
+    setIsRecoveryCompleted(false);
     setPassword('');
     setConfirmPassword('');
     setErrorMessage(null);
@@ -88,6 +117,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     setIsEmailUnconfirmed(false);
     setIsAlreadyRegistered(false);
     setShowPassword(false);
+    if (newMode === 'forgot') {
+      onRecoveryRequested?.();
+    }
     if (shouldAbandon) {
       await onRecoveryAbandoned?.();
     }
@@ -203,6 +235,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       return;
     }
 
+    onRecoveryRequested?.();
     try {
       setLoading(true);
       setErrorMessage(null);
@@ -232,6 +265,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
       if (res.success) {
         recoveryCompletedRef.current = true;
+        setIsRecoveryCompleted(true);
+        setErrorMessage(null);
         setPassword('');
         setConfirmPassword('');
         setSuccessMessage('Password updated! You can continue with your account.');
@@ -244,6 +279,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       setLoading(false);
     }
   };
+
+  const showMissingRecoverySessionError =
+    mode === 'recovery' && !hasRecoverySession && !isRecoveryCompleted;
 
   const panelCopy: Record<AuthMode, { title: string; subtitle: string }> = {
     signin: {
@@ -258,10 +296,15 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       title: 'Reset your password',
       subtitle: 'Enter your account email and we will send a password recovery link.',
     },
-    recovery: {
-      title: 'Choose a new password',
-      subtitle: 'Enter a new password for your verified AY Pizza recovery session.',
-    },
+    recovery: isRecoveryCompleted
+      ? {
+          title: 'Password updated',
+          subtitle: 'Your AY Pizza password has been updated. You can continue with your account.',
+        }
+      : {
+          title: 'Choose a new password',
+          subtitle: 'Enter a new password for your verified AY Pizza recovery session.',
+        },
     verification: {
       title: 'Check Your Inbox',
       subtitle: 'Please verify your email link to activate your account.',
@@ -291,7 +334,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   {mode === 'signin' && 'Sign in to orders & saved addresses'}
                   {mode === 'signup' && 'Create your customer account'}
                   {mode === 'forgot' && 'Password recovery request'}
-                  {mode === 'recovery' && 'Verified password reset'}
+                  {mode === 'recovery' &&
+                    (isRecoveryCompleted ? 'Password updated' : 'Verified password reset')}
                   {mode === 'verification' && 'Email verification required'}
                 </Text>
               </View>
@@ -343,7 +387,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             showsVerticalScrollIndicator={false}
           >
             {/* Error Banner (and invalid/expired recovery notice when no recovery session exists) */}
-            {(errorMessage || (mode === 'recovery' && !hasRecoverySession)) && (
+            {(errorMessage || showMissingRecoverySessionError) && (
               <View style={styles.bannerWrap} testID="recovery-error-banner">
                 <AYStatusBanner
                   variant="error"
@@ -379,7 +423,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     <AYIcon name="arrow_forward" size={14} color={Palette.primaryRed} />
                   </TouchableOpacity>
                 )}
-                {mode === 'recovery' && !hasRecoverySession && (
+                {showMissingRecoverySessionError && (
                   <TouchableOpacity
                     style={styles.resendInlineBtn}
                     onPress={() => handleSwitchMode('forgot')}

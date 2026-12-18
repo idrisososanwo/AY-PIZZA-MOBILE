@@ -469,3 +469,139 @@ export function subscribePasswordRecovery(callbacks: {
     unsubscribe: () => data?.subscription?.unsubscribe?.(),
   };
 }
+
+export interface RecoveryUrlFlowResolution {
+  action: 'IGNORE' | 'OPEN_RECOVERY_FORM' | 'OPEN_RECOVERY_ERROR';
+  hasRecoverySession: boolean;
+  isTemporaryRecoverySession: boolean;
+  error: string | null;
+}
+
+export interface PasswordRecoveryFlowCoordinator {
+  resolveIncomingRecoveryUrlOutcome: (
+    result: PasswordRecoveryCompletionResult
+  ) => RecoveryUrlFlowResolution;
+  shouldProcessAuthRecoveryEvent: (isRecoveryModalAlreadyActive: boolean) => {
+    accept: boolean;
+    shouldRemountModal: boolean;
+  };
+  markRecoveryCompleted: () => void;
+  markRecoveryAbandoned: () => void;
+  markSignedOut: () => void;
+  resetForNewRecoveryRequest: () => void;
+  getState: () => {
+    hasActiveRecoverySession: boolean;
+    isTemporaryRecoverySession: boolean;
+    isWithinCompletionCooldown: boolean;
+  };
+}
+
+/**
+ * Coordinates recovery state transitions across deep links, auth events, and modal completion
+ * so a confirmed password update or active recovery session cannot be overwritten by
+ * delayed or duplicate invalid-link events.
+ */
+export function createPasswordRecoveryFlowCoordinator(options?: {
+  completionGraceMs?: number;
+  now?: () => number;
+}): PasswordRecoveryFlowCoordinator {
+  const completionGraceMs = options?.completionGraceMs ?? 30000;
+  const now = options?.now ?? (() => Date.now());
+
+  let hasActiveRecoverySession = false;
+  let isTemporaryRecoverySession = false;
+  let completedAt: number | null = null;
+
+  const isWithinCompletionCooldown = (): boolean => {
+    if (completedAt === null) return false;
+    return now() - completedAt < completionGraceMs;
+  };
+
+  return {
+    resolveIncomingRecoveryUrlOutcome(
+      result: PasswordRecoveryCompletionResult
+    ): RecoveryUrlFlowResolution {
+      if (!result.matched || result.duplicate) {
+        return {
+          action: 'IGNORE',
+          hasRecoverySession: hasActiveRecoverySession,
+          isTemporaryRecoverySession,
+          error: null,
+        };
+      }
+
+      if (result.success && result.isRecoverySession) {
+        completedAt = null;
+        hasActiveRecoverySession = true;
+        isTemporaryRecoverySession = result.isTemporaryRecoverySession;
+        return {
+          action: 'OPEN_RECOVERY_FORM',
+          hasRecoverySession: true,
+          isTemporaryRecoverySession,
+          error: null,
+        };
+      }
+
+      // Preserve an active verified recovery session or a freshly completed password update
+      // against delayed/obsolete invalid-link deliveries (e.g., OS intent replay or consumed token).
+      if (hasActiveRecoverySession || isWithinCompletionCooldown()) {
+        return {
+          action: 'IGNORE',
+          hasRecoverySession: hasActiveRecoverySession,
+          isTemporaryRecoverySession,
+          error: null,
+        };
+      }
+
+      hasActiveRecoverySession = false;
+      isTemporaryRecoverySession = false;
+      return {
+        action: 'OPEN_RECOVERY_ERROR',
+        hasRecoverySession: false,
+        isTemporaryRecoverySession: false,
+        error: result.error || null,
+      };
+    },
+
+    shouldProcessAuthRecoveryEvent(isRecoveryModalAlreadyActive: boolean) {
+      if (isWithinCompletionCooldown()) {
+        return { accept: false, shouldRemountModal: false };
+      }
+      hasActiveRecoverySession = true;
+      return {
+        accept: true,
+        shouldRemountModal: !isRecoveryModalAlreadyActive,
+      };
+    },
+
+    markRecoveryCompleted(): void {
+      hasActiveRecoverySession = false;
+      isTemporaryRecoverySession = false;
+      completedAt = now();
+    },
+
+    markRecoveryAbandoned(): void {
+      hasActiveRecoverySession = false;
+      isTemporaryRecoverySession = false;
+      completedAt = null;
+    },
+
+    markSignedOut(): void {
+      hasActiveRecoverySession = false;
+      isTemporaryRecoverySession = false;
+      completedAt = null;
+    },
+
+    resetForNewRecoveryRequest(): void {
+      completedAt = null;
+    },
+
+    getState() {
+      return {
+        hasActiveRecoverySession,
+        isTemporaryRecoverySession,
+        isWithinCompletionCooldown: isWithinCompletionCooldown(),
+      };
+    },
+  };
+}

@@ -471,6 +471,7 @@ export {
   MIN_CUSTOMER_PASSWORD_LENGTH,
   parsePasswordRecoveryUrl,
   createPasswordRecoveryDeduplicator,
+  createPasswordRecoveryFlowCoordinator,
   completePasswordRecoveryFromUrl,
   validateRecoveryPassword,
   updateCustomerPassword,
@@ -480,6 +481,8 @@ export {
   type ParsedPasswordRecoveryUrl,
   type PasswordRecoveryCompletionResult,
   type PasswordRecoveryDeduplicator,
+  type RecoveryUrlFlowResolution,
+  type PasswordRecoveryFlowCoordinator,
 } from './password-recovery';
 
 export {

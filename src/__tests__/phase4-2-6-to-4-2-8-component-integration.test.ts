@@ -542,6 +542,245 @@ describe('FA-01 — Mounted Component Integration Tests (AuthModal, CheckoutModa
 
       tree.unmount();
     });
+
+    it('renders single unambiguous success state when onRecoveryCompleted revokes hasRecoverySession before onClose finishes (Redmi 13C regression)', async () => {
+      (supabase.auth.getSession as jest.Mock).mockResolvedValue({
+        data: { session: { access_token: 'rec-jwt-race', user: { id: 'cust-race-1' } } },
+        error: null,
+      });
+      (supabase.auth.updateUser as jest.Mock).mockResolvedValueOnce({
+        data: { user: { id: 'cust-race-1' } },
+        error: null,
+      });
+
+      let resolveRefresh!: () => void;
+      const refreshPromise = new Promise<void>((resolve) => {
+        resolveRefresh = resolve;
+      });
+      const onClose = jest.fn();
+      const onRecoveryAbandoned = jest.fn();
+      const onRecoveryCompletedSpy = jest.fn();
+
+      // Replicate App.tsx parent state wrapper where onRecoveryCompleted synchronously clears
+      // hasRecoverySession BEFORE await refreshCustomer() resolves and BEFORE onClose() runs.
+      const Harness = () => {
+        const [visible, setVisible] = React.useState(true);
+        const [hasSession, setHasSession] = React.useState(true);
+        const [recoveryErr, setRecoveryErr] = React.useState<string | null>(null);
+
+        return React.createElement(AuthModal, {
+          visible,
+          initialMode: 'recovery',
+          hasRecoverySession: hasSession,
+          initialRecoveryError: recoveryErr,
+          onClose: () => {
+            onClose();
+            setVisible(false);
+          },
+          onSuccess: jest.fn(),
+          onRecoveryCompleted: async () => {
+            onRecoveryCompletedSpy();
+            setHasSession(false);
+            setRecoveryErr(null);
+            await refreshPromise;
+          },
+          onRecoveryAbandoned,
+        });
+      };
+
+      const tree = mountElement(React.createElement(Harness));
+
+      (React as any).act(() => {
+        tree.getProps(tree.findByTestId('input-password')).onChangeText('FreshPass99!');
+        tree.getProps(tree.findByTestId('input-confirm-password')).onChangeText('FreshPass99!');
+      });
+
+      // Trigger submit without resolving refreshPromise yet — captures exact in-flight render
+      let submitPromise!: Promise<void>;
+      await (React as any).act(async () => {
+        submitPromise = tree.getProps(tree.findByTestId('auth-primary-submit-btn')).onPress();
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+
+      // Must NOT show expired-link error, Request New Recovery Link CTA, or "Choose a new password"
+      expect(tree.findByTestId('recovery-error-banner')).toBeNull();
+      expect(tree.findByTestId('btn-request-new-recovery')).toBeNull();
+      const fullTextDuringCompletion = tree.getText();
+      expect(fullTextDuringCompletion).not.toContain('This password recovery link is invalid or has expired');
+      expect(fullTextDuringCompletion).not.toContain('Choose a new password');
+      expect(fullTextDuringCompletion).toContain('Password updated! You can continue with your account.');
+      expect(fullTextDuringCompletion).toContain('Password updated');
+
+      // Finish async profile refresh -> onClose runs once, abandonment never fires
+      await (React as any).act(async () => {
+        resolveRefresh();
+        await submitPromise;
+      });
+
+      expect(onRecoveryCompletedSpy).toHaveBeenCalledTimes(1);
+      expect(onClose).toHaveBeenCalledTimes(1);
+      expect(onRecoveryAbandoned).not.toHaveBeenCalled();
+
+      tree.unmount();
+    });
+
+    it('clears obsolete errors on valid session hydration, resists delayed initialRecoveryError after completion, and allows signing in', async () => {
+      (supabase.auth.getSession as jest.Mock).mockResolvedValue({
+        data: { session: { access_token: 'rec-jwt-2', user: { id: 'cust-rec-2' } } },
+        error: null,
+      });
+      (supabase.auth.updateUser as jest.Mock).mockResolvedValueOnce({
+        data: { user: { id: 'cust-rec-2' } },
+        error: null,
+      });
+
+      const onClose = jest.fn();
+      const onRecoveryCompleted = jest.fn();
+
+      const buildModal = (props: Partial<React.ComponentProps<typeof AuthModal>> = {}) =>
+        React.createElement(AuthModal, {
+          visible: true,
+          initialMode: 'recovery',
+          hasRecoverySession: false,
+          initialRecoveryError: 'This password recovery link is invalid, expired, or has already been used.',
+          onClose,
+          onSuccess: jest.fn(),
+          onRecoveryCompleted,
+          onRecoveryAbandoned: jest.fn(),
+          ...props,
+        });
+
+      const tree = mountElement(buildModal());
+      expect(tree.findByTestId('recovery-error-banner')).not.toBeNull();
+
+      // Hydrating valid recovery session clears obsolete initialRecoveryError cleanly
+      tree.rerender(
+        buildModal({
+          hasRecoverySession: true,
+          initialRecoveryError: null,
+        })
+      );
+      expect(tree.findByTestId('recovery-error-banner')).toBeNull();
+      expect(tree.findByTestId('input-password')).not.toBeNull();
+
+      // Submit valid password update
+      (React as any).act(() => {
+        tree.getProps(tree.findByTestId('input-password')).onChangeText('NextPass88!');
+        tree.getProps(tree.findByTestId('input-confirm-password')).onChangeText('NextPass88!');
+      });
+      await (React as any).act(async () => {
+        await tree.getProps(tree.findByTestId('auth-primary-submit-btn')).onPress();
+      });
+
+      expect(onRecoveryCompleted).toHaveBeenCalledTimes(1);
+      expect(tree.getText()).toContain('Password updated! You can continue with your account.');
+
+      // Delayed invalid-link prop update after completion cannot render obsolete error banner
+      tree.rerender(
+        buildModal({
+          hasRecoverySession: false,
+          initialRecoveryError: 'This password recovery link is invalid or has expired.',
+        })
+      );
+      expect(tree.findByTestId('recovery-error-banner')).toBeNull();
+      expect(tree.getText()).not.toContain('Choose a new password');
+      expect(tree.getText()).toContain('Password updated! You can continue with your account.');
+
+      // User can leave completed recovery flow via "Back to Sign In" cleanly
+      const backBtn = tree.findByTagAndText('rn-touchableopacity', 'Back to Sign In');
+      expect(backBtn).not.toBeNull();
+      await (React as any).act(async () => {
+        await tree.getProps(backBtn).onPress();
+      });
+      expect(tree.getText(tree.findByTestId('auth-primary-submit-btn'))).toContain('Sign In to AY Pizza');
+
+      tree.unmount();
+    });
+
+    it('surfaces genuine updateUser failure cleanly without showing any success message or calling onRecoveryCompleted', async () => {
+      (supabase.auth.getSession as jest.Mock).mockResolvedValue({
+        data: { session: { access_token: 'rec-jwt-fail', user: { id: 'cust-rec-fail' } } },
+        error: null,
+      });
+      (supabase.auth.updateUser as jest.Mock).mockResolvedValueOnce({
+        data: { user: null },
+        error: { message: 'New password should be different from the old password.' },
+      });
+
+      const onClose = jest.fn();
+      const onRecoveryCompleted = jest.fn();
+      const tree = mountElement(
+        React.createElement(AuthModal, {
+          visible: true,
+          initialMode: 'recovery',
+          hasRecoverySession: true,
+          onClose,
+          onSuccess: jest.fn(),
+          onRecoveryCompleted,
+          onRecoveryAbandoned: jest.fn(),
+        })
+      );
+
+      (React as any).act(() => {
+        tree.getProps(tree.findByTestId('input-password')).onChangeText('SamePass1!');
+        tree.getProps(tree.findByTestId('input-confirm-password')).onChangeText('SamePass1!');
+      });
+      await (React as any).act(async () => {
+        await tree.getProps(tree.findByTestId('auth-primary-submit-btn')).onPress();
+      });
+
+      expect(onRecoveryCompleted).not.toHaveBeenCalled();
+      expect(onClose).not.toHaveBeenCalled();
+      expect(tree.getText(tree.findByTestId('recovery-error-banner'))).toContain(
+        'different from the old password'
+      );
+      expect(tree.getText()).not.toContain('Password updated! You can continue with your account.');
+      expect(tree.getText()).toContain('Choose a new password');
+
+      tree.unmount();
+    });
+
+    it('preserves forgot-password email submission and notifies onRecoveryRequested cleanly', async () => {
+      const onRecoveryRequested = jest.fn();
+      const tree = mountElement(
+        React.createElement(AuthModal, {
+          visible: true,
+          initialMode: 'forgot',
+          onClose: jest.fn(),
+          onSuccess: jest.fn(),
+          onRecoveryRequested,
+        })
+      );
+
+      const emailInput = tree.findByTagAndText('rn-textinput', '') ||
+        (() => {
+          const stack: any[] = [tree.container];
+          while (stack.length > 0) {
+            const node = stack.shift();
+            if (node?.tagName === 'RN-TEXTINPUT') return node;
+            stack.push(...(node?.childNodes || []));
+          }
+          return null;
+        })();
+      expect(emailInput).not.toBeNull();
+      (React as any).act(() => {
+        tree.getProps(emailInput).onChangeText('student@unilag.edu.ng');
+      });
+
+      await (React as any).act(async () => {
+        await tree.getProps(tree.findByTestId('auth-primary-submit-btn')).onPress();
+      });
+
+      expect(onRecoveryRequested).toHaveBeenCalledTimes(1);
+      expect(supabase.auth.resetPasswordForEmail).toHaveBeenCalledWith('student@unilag.edu.ng', {
+        redirectTo: 'aypizza://reset-password',
+      });
+      expect(tree.getText()).toContain('Password recovery instructions sent to your email.');
+      expect(tree.findByTestId('recovery-error-banner')).toBeNull();
+
+      tree.unmount();
+    });
   });
 
   describe('2. CheckoutModal — Persistence Failure Blocks External Browser Handoff & Preserves In-App Flow', () => {

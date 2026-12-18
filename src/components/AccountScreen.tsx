@@ -28,6 +28,8 @@ interface AccountScreenProps {
   onOpenKitchenDisplay: () => void;
   onNavigateToOrders: () => void;
   onNavigateToHome?: () => void;
+  suppressAuthModal?: boolean;
+  onRecoveryRequested?: () => void;
 }
 
 export const AccountScreen: React.FC<AccountScreenProps> = ({
@@ -37,9 +39,12 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
   onOpenKitchenDisplay,
   onNavigateToOrders,
   onNavigateToHome,
+  suppressAuthModal = false,
+  onRecoveryRequested,
 }) => {
   // Modal states
   const [authModalVisible, setAuthModalVisible] = useState(false);
+  const [prevSuppressAuthModal, setPrevSuppressAuthModal] = useState(suppressAuthModal);
   const [authModalMode, setAuthModalMode] = useState<'signin' | 'signup' | 'forgot'>('signin');
   const [authSessionKey, setAuthSessionKey] = useState(0);
   const [editProfileVisible, setEditProfileVisible] = useState(false);
@@ -48,6 +53,13 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
   const [termsPrivacyVisible, setTermsPrivacyVisible] = useState(false);
   const [termsPrivacyType, setTermsPrivacyType] = useState<'terms' | 'privacy'>('terms');
   const [deletionVisible, setDeletionVisible] = useState(false);
+
+  if (suppressAuthModal !== prevSuppressAuthModal) {
+    setPrevSuppressAuthModal(suppressAuthModal);
+    if (suppressAuthModal && authModalVisible) {
+      setAuthModalVisible(false);
+    }
+  }
 
   // Notification status
   const [notifState, setNotifState] = useState<NotificationPermissionState>('undetermined');
@@ -450,6 +462,7 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
         onSuccess={async () => {
           await onRefreshProfile();
         }}
+        onRecoveryRequested={onRecoveryRequested}
         onNavigateHome={onNavigateToHome}
       />
 

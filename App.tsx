@@ -72,6 +72,7 @@ import {
   abandonTemporaryRecoverySession,
   subscribePasswordRecovery,
 } from './src/domains/auth/auth-service';
+import { createPasswordRecoveryFlowCoordinator } from './src/domains/auth/password-recovery';
 import { UserRole } from './src/types/auth';
 import { DeliveryLandmark } from './src/types/delivery';
 import { deliveryPricingEngine } from './src/domains/delivery/delivery-pricing-engine';
@@ -202,6 +203,9 @@ function CustomerAppContent() {
   const [hasRecoverySession, setHasRecoverySession] = useState<boolean>(false);
   const [recoveryErrorBanner, setRecoveryErrorBanner] = useState<string | null>(null);
   const passwordRecoveryDeduplicatorRef = useRef(createPasswordRecoveryDeduplicator());
+  const passwordRecoveryCoordinatorRef = useRef(createPasswordRecoveryFlowCoordinator());
+  const authModalVisibleRef = useRef(false);
+  const authModalModeRef = useRef<'signin' | 'signup' | 'recovery'>('signin');
   const menuScrollViewRef = useRef<any>(null);
   const menuSearchInputRef = useRef<any>(null);
   const lastHandledSearchFocusIdRef = useRef<number>(0);
@@ -399,12 +403,22 @@ function CustomerAppContent() {
     const recoverySub = subscribePasswordRecovery({
       onRecoveryEvent: () => {
         if (!isMounted) return;
+        const isRecoveryUiActive =
+          hasRecoverySessionRef.current &&
+          authModalVisibleRef.current &&
+          authModalModeRef.current === 'recovery';
+        const decision = passwordRecoveryCoordinatorRef.current.shouldProcessAuthRecoveryEvent(
+          isRecoveryUiActive
+        );
+        if (!decision.accept) return;
         isTemporaryRecoverySessionRef.current = !hasAuthenticatedSessionRef.current;
         hasRecoverySessionRef.current = true;
         setHasRecoverySession(true);
         setRecoveryErrorBanner(null);
         setAuthModalMode('recovery');
-        setAuthModalSessionKey((k) => k + 1);
+        if (decision.shouldRemountModal) {
+          setAuthModalSessionKey((k) => k + 1);
+        }
         setAuthModalVisible(true);
       },
       onSignedOut: () => {
@@ -412,6 +426,7 @@ function CustomerAppContent() {
         hasAuthenticatedSessionRef.current = false;
         hasRecoverySessionRef.current = false;
         isTemporaryRecoverySessionRef.current = false;
+        passwordRecoveryCoordinatorRef.current.markSignedOut();
         setHasRecoverySession(false);
         setRecoveryErrorBanner(null);
       },
@@ -609,6 +624,8 @@ function CustomerAppContent() {
   useEffect(() => {
     checkoutVisibleRef.current = checkoutVisible;
     handlePaymentSuccessRef.current = handlePaymentSuccess;
+    authModalVisibleRef.current = authModalVisible;
+    authModalModeRef.current = authModalMode;
   });
 
   const handleActiveCheckoutPaymentContextChange = useCallback(
@@ -622,6 +639,7 @@ function CustomerAppContent() {
     const shouldSignOut = isTemporaryRecoverySessionRef.current;
     hasRecoverySessionRef.current = false;
     isTemporaryRecoverySessionRef.current = false;
+    passwordRecoveryCoordinatorRef.current.markRecoveryAbandoned();
     setHasRecoverySession(false);
     setRecoveryErrorBanner(null);
     if (shouldSignOut) {
@@ -645,15 +663,20 @@ function CustomerAppContent() {
         { hadPreExistingSession: hasAuthenticatedSessionRef.current }
       );
       if (recoveryResult.matched) {
-        if (!isMounted || recoveryResult.duplicate) return;
-        if (recoveryResult.isRecoverySession) {
+        if (!isMounted) return;
+        const resolution =
+          passwordRecoveryCoordinatorRef.current.resolveIncomingRecoveryUrlOutcome(recoveryResult);
+        if (resolution.action === 'IGNORE') {
+          return;
+        }
+        if (resolution.action === 'OPEN_RECOVERY_FORM') {
           hasAuthenticatedSessionRef.current = true;
         }
         isTemporaryRecoverySessionRef.current =
-          recoveryResult.isRecoverySession && recoveryResult.isTemporaryRecoverySession;
-        hasRecoverySessionRef.current = recoveryResult.isRecoverySession;
-        setHasRecoverySession(recoveryResult.isRecoverySession);
-        setRecoveryErrorBanner(recoveryResult.error || null);
+          resolution.hasRecoverySession && resolution.isTemporaryRecoverySession;
+        hasRecoverySessionRef.current = resolution.hasRecoverySession;
+        setHasRecoverySession(resolution.hasRecoverySession);
+        setRecoveryErrorBanner(resolution.error);
         setAuthModalMode('recovery');
         setAuthModalSessionKey((k) => k + 1);
         setAuthModalVisible(true);
@@ -1014,6 +1037,10 @@ function CustomerAppContent() {
               onOpenKitchenDisplay={() => setIsKitchenMode(true)}
               onNavigateToOrders={() => setActiveTab('orders')}
               onNavigateToHome={() => setActiveTab('home')}
+              suppressAuthModal={authModalVisible}
+              onRecoveryRequested={() => {
+                passwordRecoveryCoordinatorRef.current.resetForNewRecoveryRequest();
+              }}
             />
           )}
         </View>
@@ -1197,6 +1224,7 @@ function CustomerAppContent() {
           onSuccess={async () => {
             hasRecoverySessionRef.current = false;
             isTemporaryRecoverySessionRef.current = false;
+            passwordRecoveryCoordinatorRef.current.resetForNewRecoveryRequest();
             setHasRecoverySession(false);
             setRecoveryErrorBanner(null);
             const prof = await refreshCustomer();
@@ -1209,12 +1237,16 @@ function CustomerAppContent() {
           onRecoveryCompleted={async () => {
             hasRecoverySessionRef.current = false;
             isTemporaryRecoverySessionRef.current = false;
+            passwordRecoveryCoordinatorRef.current.markRecoveryCompleted();
             setHasRecoverySession(false);
             setRecoveryErrorBanner(null);
             await refreshCustomer();
             showToast('Password updated successfully! 🔐');
           }}
           onRecoveryAbandoned={handleAbandonRecoverySession}
+          onRecoveryRequested={() => {
+            passwordRecoveryCoordinatorRef.current.resetForNewRecoveryRequest();
+          }}
           onNavigateHome={() => {
             setActiveTab('home');
             setIsCartOpen(false);

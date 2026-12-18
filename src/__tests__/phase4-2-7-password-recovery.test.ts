@@ -6,6 +6,7 @@
 import {
   parsePasswordRecoveryUrl,
   createPasswordRecoveryDeduplicator,
+  createPasswordRecoveryFlowCoordinator,
   completePasswordRecoveryFromUrl,
   validateRecoveryPassword,
   updateCustomerPassword,
@@ -530,6 +531,105 @@ describe('Phase 4.2.7 — Complete Customer Password Recovery', () => {
       const terminalSecond = await completePasswordRecoveryFromUrl(terminalUrl, deduplicator);
       expect(terminalSecond.duplicate).toBe(true);
       expect(supabase.auth.setSession).toHaveBeenCalledTimes(6);
+    });
+  });
+
+  describe('4. Delayed Invalid-Link, Duplicate Auth Events & Completion Cooldown Coordination', () => {
+    it('prevents delayed invalid-link or late PASSWORD_RECOVERY events from overwriting an active or completed reset', async () => {
+      let currentTime = 1_000_000;
+      const coordinator = createPasswordRecoveryFlowCoordinator({
+        completionGraceMs: 30_000,
+        now: () => currentTime,
+      });
+      const deduplicator = createPasswordRecoveryDeduplicator();
+
+      // 1. Valid recovery link opens form and activates session
+      (supabase.auth.getSession as jest.Mock).mockResolvedValueOnce({
+        data: { session: null },
+        error: null,
+      });
+      (supabase.auth.setSession as jest.Mock).mockResolvedValueOnce({
+        data: { session: { access_token: 'valid_rec_1', user: { id: 'cust-coord' } } },
+        error: null,
+      });
+      const validOutcome = await completePasswordRecoveryFromUrl(
+        'aypizza://reset-password#access_token=valid_rec_1&refresh_token=valid_ref_1&type=recovery',
+        deduplicator
+      );
+      expect(coordinator.resolveIncomingRecoveryUrlOutcome(validOutcome)).toEqual({
+        action: 'OPEN_RECOVERY_FORM',
+        hasRecoverySession: true,
+        isTemporaryRecoverySession: true,
+        error: null,
+      });
+
+      // Duplicate auth event while recovery modal is already active must NOT remount modal/clear inputs
+      expect(coordinator.shouldProcessAuthRecoveryEvent(true)).toEqual({
+        accept: true,
+        shouldRemountModal: false,
+      });
+
+      // 2. Late invalid link arriving while recovery session is active is ignored cleanly
+      const lateExpiredWhileActive = await completePasswordRecoveryFromUrl(
+        'aypizza://reset-password#error=access_denied&error_code=otp_expired&error_description=Expired',
+        deduplicator
+      );
+      expect(lateExpiredWhileActive.success).toBe(false);
+      expect(coordinator.resolveIncomingRecoveryUrlOutcome(lateExpiredWhileActive)).toEqual({
+        action: 'IGNORE',
+        hasRecoverySession: true,
+        isTemporaryRecoverySession: true,
+        error: null,
+      });
+
+      // 3. Duplicate identical valid recovery link is ignored
+      const duplicateValid = await completePasswordRecoveryFromUrl(
+        'aypizza://reset-password#access_token=valid_rec_1&refresh_token=valid_ref_1&type=recovery',
+        deduplicator
+      );
+      expect(duplicateValid.duplicate).toBe(true);
+      expect(coordinator.resolveIncomingRecoveryUrlOutcome(duplicateValid).action).toBe('IGNORE');
+
+      // 4. Mark recovery completed -> delayed invalid-link and late auth events inside grace window are ignored
+      coordinator.markRecoveryCompleted();
+      const delayedInvalidAfterComplete = await completePasswordRecoveryFromUrl(
+        'aypizza://reset-password#error=access_denied&error_code=otp_expired&error_description=Token+used',
+        deduplicator
+      );
+      expect(coordinator.resolveIncomingRecoveryUrlOutcome(delayedInvalidAfterComplete)).toEqual({
+        action: 'IGNORE',
+        hasRecoverySession: false,
+        isTemporaryRecoverySession: false,
+        error: null,
+      });
+      expect(coordinator.shouldProcessAuthRecoveryEvent(false)).toEqual({
+        accept: false,
+        shouldRemountModal: false,
+      });
+
+      // 5. Explicit new recovery request clears cooldown so a genuinely invalid new link surfaces its error
+      coordinator.resetForNewRecoveryRequest();
+      const genuineInvalidAfterNewRequest = await completePasswordRecoveryFromUrl(
+        'aypizza://reset-password#error=access_denied&error_code=otp_expired&error_description=Link+expired+2',
+        deduplicator
+      );
+      const errorResolution = coordinator.resolveIncomingRecoveryUrlOutcome(genuineInvalidAfterNewRequest);
+      expect(errorResolution.action).toBe('OPEN_RECOVERY_ERROR');
+      expect(errorResolution.hasRecoverySession).toBe(false);
+      expect(errorResolution.error?.toLowerCase()).toContain('expired');
+
+      // 6. Expiry beyond completionGraceMs or signOut also restores error reporting for old links
+      coordinator.markRecoveryCompleted();
+      currentTime += 31_000;
+      const staleLinkMuchLater = await completePasswordRecoveryFromUrl(
+        'aypizza://reset-password#error=access_denied&error_code=otp_expired&error_description=Link+expired+3',
+        deduplicator
+      );
+      expect(coordinator.resolveIncomingRecoveryUrlOutcome(staleLinkMuchLater).action).toBe(
+        'OPEN_RECOVERY_ERROR'
+      );
+
+      expect(appSource).toContain('createPasswordRecoveryFlowCoordinator');
     });
   });
 });
