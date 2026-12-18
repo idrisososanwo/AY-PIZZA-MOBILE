@@ -461,6 +461,12 @@ export async function signOutUser(): Promise<void> {
     } catch {
       // Ignore notification deactivation errors on signout
     }
+    try {
+      const { pruneCachedReceiptPdfs } = await import('../receipt/receipt-pdf-service');
+      await pruneCachedReceiptPdfs();
+    } catch {
+      // Best-effort PDF cache pruning must never block signout
+    }
     await supabase.auth.signOut();
   } catch (err) {
     console.warn('Error during signOut:', err);

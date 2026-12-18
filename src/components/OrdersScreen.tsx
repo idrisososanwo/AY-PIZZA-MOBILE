@@ -145,6 +145,10 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({
       setOrderEntries(sortedEntries);
       setFetchedOrders(orderMap);
       setLoadedSessionUserId(targetUserId);
+      setSelectedReceiptOrder((prev) => {
+        if (!prev) return null;
+        return entryMap.has(prev.order.id) ? prev : null;
+      });
     } finally {
       if (requestId === loadRequestIdRef.current) {
         setLoading(false);
@@ -246,6 +250,7 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({
   );
 
   const handleViewReceipt = async (rec: UnifiedOrderEntry) => {
+    const requestId = loadRequestIdRef.current;
     const token = rec.receiptToken || '';
     const existing = visibleFetchedOrders.get(rec.orderId);
     if (existing) {
@@ -256,6 +261,7 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({
     try {
       setLoading(true);
       const res = await orderService.getOrderReceipt(rec.orderId, token);
+      if (requestId !== loadRequestIdRef.current) return;
       if (res.success && res.order) {
         setFetchedOrders((prev) => new Map(prev).set(rec.orderId, res.order!));
         setSelectedReceiptOrder({ order: res.order, receiptToken: token });
@@ -263,24 +269,30 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({
         Alert.alert('Notice', res.error || 'Could not retrieve digital receipt.');
       }
     } catch {
-      Alert.alert('Notice', 'Network error retrieving digital receipt.');
+      if (requestId === loadRequestIdRef.current) {
+        Alert.alert('Notice', 'Network error retrieving digital receipt.');
+      }
     } finally {
-      setLoading(false);
+      if (requestId === loadRequestIdRef.current) {
+        setLoading(false);
+      }
     }
   };
 
   // Keep reopened receipt order status synchronized with kitchen transitions in real-time
   useEffect(() => {
-    if (!selectedReceiptOrder?.order?.id) return;
+    if (!isSessionSynced || !selectedReceiptOrder?.order?.id) return;
 
     let isMounted = true;
+    const requestId = loadRequestIdRef.current;
+    const targetOrderId = selectedReceiptOrder.order.id;
+    const targetToken = selectedReceiptOrder.receiptToken;
+
     const interval = setInterval(async () => {
       try {
-        const res = await orderService.getOrderReceipt(
-          selectedReceiptOrder.order.id,
-          selectedReceiptOrder.receiptToken
-        );
-        if (isMounted && res.success && res.order) {
+        const res = await orderService.getOrderReceipt(targetOrderId, targetToken);
+        if (!isMounted || requestId !== loadRequestIdRef.current) return;
+        if (res.success && res.order) {
           setSelectedReceiptOrder((prev) => {
             if (!prev || prev.order.id !== res.order!.id) return prev;
             if (prev.order.status !== res.order!.status || prev.order.refundStatus !== res.order!.refundStatus) {
@@ -299,7 +311,7 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({
       isMounted = false;
       clearInterval(interval);
     };
-  }, [selectedReceiptOrder?.order?.id, selectedReceiptOrder?.receiptToken]);
+  }, [isSessionSynced, selectedReceiptOrder?.order?.id, selectedReceiptOrder?.receiptToken]);
 
   const getStatusBadge = (
     status?: OrderStatus
@@ -668,16 +680,18 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({
       />
 
       {/* Digital Order Receipt Modal */}
-      {selectedReceiptOrder && (
+      {isSessionSynced && selectedReceiptOrder && (
         <OrderReceiptModal
-          visible={Boolean(selectedReceiptOrder)}
+          visible={isSessionSynced && Boolean(selectedReceiptOrder)}
           orderNumber={selectedReceiptOrder.order.orderNumber}
           paymentReference={selectedReceiptOrder.order.paymentReference || ''}
           receiptToken={selectedReceiptOrder.receiptToken}
           customerName={selectedReceiptOrder.order.guestName || ''}
+          customerPhone={selectedReceiptOrder.order.guestPhone || undefined}
           fulfillmentType={selectedReceiptOrder.order.fulfillmentType}
           landmarkName={selectedReceiptOrder.order.landmarkName || undefined}
           deliveryAddress={selectedReceiptOrder.order.deliveryAddress || undefined}
+          deliveryNotes={selectedReceiptOrder.order.deliveryNotes || undefined}
           items={selectedReceiptOrder.order.items || []}
           subtotal={selectedReceiptOrder.order.subtotal}
           deliveryFee={selectedReceiptOrder.order.deliveryFee}

@@ -639,4 +639,38 @@ describe('Order Receipt Shared-Device Isolation', () => {
       expect((await getPendingPaymentContext())?.orderId).toBe('ord-keep-b');
     });
   });
+
+  // =========================================================================
+  // PDF Receipt Session-Change Guards & Sign-Out / Deletion Cache Pruning
+  // =========================================================================
+  describe('PDF Receipt Session Guards & Sign-Out / Deletion Pruning', () => {
+    it('OrdersScreen gates OrderReceiptModal on isSessionSynced and guards stale receipt/polling callbacks', () => {
+      const ordersScreenSource = fs.readFileSync(
+        path.resolve(__dirname, '../components/OrdersScreen.tsx'),
+        'utf-8'
+      );
+      expect(ordersScreenSource).toContain('{isSessionSynced && selectedReceiptOrder && (');
+      expect(ordersScreenSource).toContain('visible={isSessionSynced && Boolean(selectedReceiptOrder)}');
+      expect(ordersScreenSource).toContain('if (!isSessionSynced || !selectedReceiptOrder?.order?.id) return;');
+      expect(ordersScreenSource).toContain('if (!isMounted || requestId !== loadRequestIdRef.current) return;');
+      expect(ordersScreenSource).toContain('return entryMap.has(prev.order.id) ? prev : null;');
+    });
+
+    it('signOutUser and clearCustomerLocalDataOnAccountDeletion invoke best-effort pruneCachedReceiptPdfs without failing on error', async () => {
+      const pdfService = require('../domains/receipt/receipt-pdf-service');
+      const pruneSpy = jest
+        .spyOn(pdfService, 'pruneCachedReceiptPdfs')
+        .mockRejectedValue(new Error('Simulated cache error'));
+
+      const { signOutUser } = require('../domains/auth/auth-service');
+      await expect(signOutUser()).resolves.toBeUndefined();
+      expect(pruneSpy).toHaveBeenCalledTimes(1);
+
+      const { clearCustomerLocalDataOnAccountDeletion } = require('../domains/auth/local-data-cleanup');
+      const cleanupRes = await clearCustomerLocalDataOnAccountDeletion({ userId: USER_A });
+      expect(cleanupRes.success).toBe(true);
+      expect(pruneSpy).toHaveBeenCalledTimes(2);
+      pruneSpy.mockRestore();
+    });
+  });
 });

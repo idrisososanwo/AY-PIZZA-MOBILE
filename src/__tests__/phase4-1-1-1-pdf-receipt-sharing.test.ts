@@ -23,13 +23,15 @@ import { Alert, Share } from 'react-native';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import * as FileSystem from 'expo-file-system';
-import { File, Paths } from 'expo-file-system';
+import { File, Directory, Paths } from 'expo-file-system';
 import {
   buildReceiptHtml,
   escapeHtml,
   sanitizeFilename,
   generateReceiptPdf,
   shareReceipt,
+  pruneCachedReceiptPdfs,
+  MIN_RECEIPT_PDF_RETENTION_MS,
   ReceiptData,
 } from '../domains/receipt/receipt-pdf-service';
 import { OrderReceiptModal, buildSanitizedReceiptText } from '../components/OrderReceiptModal';
@@ -638,6 +640,176 @@ describe('Phase 4.1.1.1: PDF Digital Receipt Sharing', () => {
         expect.stringMatching(/^file:\/\/\/mock-scoped-cache\/AY-Pizza-Receipt-AY-7842-/),
         expect.objectContaining({ mimeType: 'application/pdf' })
       );
+    });
+  });
+
+  // =========================================================================
+  // 5. REMEDIATION: COMPLETENESS, PAGINATION, MONETARY SAFETY & CACHE PRUNING
+  // =========================================================================
+  describe('5. PDF Completeness, Pagination, Monetary Safety & Cache Pruning', () => {
+    it('forwards customerPhone, deliveryNotes, and raw ISO orderDate from OrderReceiptModal to shareReceipt', async () => {
+      jest.spyOn(React, 'useState').mockImplementation(((initial: any) => [initial, jest.fn()]) as any);
+      jest.spyOn(React, 'useRef').mockImplementation(((initial: any) => ({ current: initial })) as any);
+
+      const element = OrderReceiptModal({
+        visible: true,
+        orderNumber: 'AY-9001',
+        paymentReference: 'PAY_REF_9001',
+        receiptToken: 'rcpt_secret_never_leak',
+        customerName: 'Chidi Obi',
+        customerPhone: '08091234567',
+        fulfillmentType: 'delivery',
+        landmarkName: 'Moremi Hall',
+        deliveryAddress: 'Room 12',
+        deliveryNotes: 'Call at gate',
+        items: mockReceiptData.items,
+        subtotal: 13800,
+        deliveryFee: 500,
+        total: 14300,
+        orderDate: '2026-12-18T10:15:00.000Z',
+        orderStatus: 'CONFIRMED',
+        onDone: jest.fn(),
+      });
+
+      const shareBtn = findByTestId(element, 'receipt-share-btn');
+      expect(shareBtn).not.toBeNull();
+      await shareBtn.props.onPress();
+
+      expect(Print.printToFileAsync).toHaveBeenCalledWith({
+        html: expect.stringContaining('08091234567'),
+        base64: true,
+      });
+      const printedHtml = (Print.printToFileAsync as jest.Mock).mock.calls[0][0].html as string;
+      expect(printedHtml).toContain('Call at gate');
+      expect(printedHtml).toContain('18 Dec 2026');
+      expect(printedHtml).not.toContain('rcpt_secret_never_leak');
+    });
+
+    it('renders "Date Unavailable" for missing or invalid dates instead of fabricating current time', () => {
+      const missingHtml = buildReceiptHtml({ ...mockReceiptData, orderDate: undefined });
+      const invalidHtml = buildReceiptHtml({ ...mockReceiptData, orderDate: 'not-a-date' });
+      expect(missingHtml).toContain('Date Unavailable');
+      expect(invalidHtml).toContain('Date Unavailable');
+    });
+
+    it('renders empty-items fallback row, supports 25+ items & long names, and avoids overflow:hidden clipping', () => {
+      const emptyHtml = buildReceiptHtml({ ...mockReceiptData, items: [] });
+      expect(emptyHtml).toContain('No items recorded for this order.');
+
+      const manyItems = Array.from({ length: 28 }, (_, idx) => ({
+        quantity: 1,
+        productName: `Super Deluxe Extra Long Artisanal Pizza Variety #${idx + 1} With Special Toppings`,
+        sizeName: 'Family 16"',
+        lineTotal: 9500,
+      }));
+      const longHtml = buildReceiptHtml({ ...mockReceiptData, items: manyItems });
+      expect(longHtml).toContain('Variety #28');
+      expect(longHtml).toContain('overflow: visible;');
+      expect(longHtml).not.toContain('.receipt-sheet {\n      max-width: 680px;\n      margin: 0 auto;\n      background: #FFFFFF;\n      border: 1px solid #E8DDD0;\n      border-radius: 10px;\n      overflow: hidden;');
+    });
+
+    it('formats NaN/Infinity as N/A and negative monetary values cleanly without inventing ₦0', () => {
+      const html = buildReceiptHtml({
+        ...mockReceiptData,
+        subtotal: Number.NaN,
+        deliveryFee: Number.POSITIVE_INFINITY,
+        total: -1500,
+        items: [
+          {
+            quantity: 1,
+            productName: 'Test Item',
+            lineTotal: Number.NaN,
+            unitPrice: Number.POSITIVE_INFINITY,
+          },
+        ],
+      });
+      expect(html).toContain('N/A');
+      expect(html).toContain('-₦1,500');
+    });
+
+    it('pruneCachedReceiptPdfs enforces 1-hour minimum retention, matches only AY-Pizza-Receipt-*.pdf, skips activeShareUris, and handles fs errors', async () => {
+      const nowMs = 1_700_000_000_000;
+      const twoHoursAgo = nowMs - 2 * 60 * 60 * 1000;
+      const tenMinutesAgo = nowMs - 10 * 60 * 1000;
+
+      const makeMockFile = (name: string, uri: string, modTime: number) => {
+        const f = new File(Paths.cache, name) as any;
+        f.name = name;
+        f.uri = uri;
+        f.modificationTime = modTime;
+        f.delete = jest.fn();
+        return f;
+      };
+
+      const expiredPdf = makeMockFile('AY-Pizza-Receipt-AY-100-1700000000000-abc.pdf', 'file:///cache/expired.pdf', twoHoursAgo);
+      const recentPdf = makeMockFile('AY-Pizza-Receipt-AY-101-1700000000000-def.pdf', 'file:///cache/recent.pdf', tenMinutesAgo);
+      const unrelatedFile = makeMockFile('other-app-temp.pdf', 'file:///cache/other-app-temp.pdf', twoHoursAgo);
+      const activeSharingPdf = makeMockFile('AY-Pizza-Receipt-AY-7842-1700000000000-act.pdf', 'file:///mock-scoped-cache/AY-Pizza-Receipt-AY-7842-active.pdf', twoHoursAgo);
+
+      // Mock Directory(...) instance to return list()
+      const dirMock = Directory as unknown as jest.Mock;
+      const origImpl = dirMock.getMockImplementation();
+      dirMock.mockImplementation(() => ({
+        list: () => [expiredPdf, recentPdf, unrelatedFile, activeSharingPdf],
+      }));
+
+      // 1. Even if maxAgeMs: 0 is passed, 1-hour minimum retention protects recentPdf
+      const deletedCount = await pruneCachedReceiptPdfs({ maxAgeMs: 0, nowMs });
+      expect(MIN_RECEIPT_PDF_RETENTION_MS).toBe(60 * 60 * 1000);
+      expect(deletedCount).toBe(2); // expiredPdf + activeSharingPdf (not currently sharing)
+      expect(expiredPdf.delete).toHaveBeenCalledTimes(1);
+      expect(recentPdf.delete).not.toHaveBeenCalled();
+      expect(unrelatedFile.delete).not.toHaveBeenCalled();
+
+      // 2. Filesystem error returns 0 safely without throwing
+      dirMock.mockImplementationOnce(() => ({
+        list: () => {
+          throw new Error('EACCES: cache read failed');
+        },
+      }));
+      await expect(pruneCachedReceiptPdfs({ nowMs })).resolves.toBe(0);
+      if (origImpl) dirMock.mockImplementation(origImpl);
+    });
+
+    it('protects an in-flight shared PDF URI in activeShareUris while Sharing.shareAsync is pending', async () => {
+      const nowMs = Date.now() + 3 * 60 * 60 * 1000;
+      let capturedUri = '';
+      let resolveShare!: () => void;
+      const sharePromise = new Promise<void>((resolve) => {
+        resolveShare = resolve;
+      });
+      (Sharing.shareAsync as jest.Mock).mockImplementationOnce(async (uri: string) => {
+        capturedUri = uri;
+        await sharePromise;
+      });
+
+      const shareTask = shareReceipt(mockReceiptData);
+      // Wait for Print & File write to reach Sharing.shareAsync
+      await new Promise((r) => setTimeout(r, 20));
+      expect(capturedUri).toContain('AY-Pizza-Receipt-AY-7842-');
+
+      const activeMockFile = new File(Paths.cache, 'AY-Pizza-Receipt-AY-7842-active.pdf') as any;
+      activeMockFile.name = 'AY-Pizza-Receipt-AY-7842-active.pdf';
+      activeMockFile.uri = capturedUri;
+      activeMockFile.modificationTime = 1; // very old so only activeShareUris protects it
+      activeMockFile.delete = jest.fn();
+
+      const dirMock = Directory as unknown as jest.Mock;
+      const origImpl = dirMock.getMockImplementation();
+      dirMock.mockImplementation(() => ({
+        list: () => [activeMockFile],
+      }));
+      const deletedWhileActive = await pruneCachedReceiptPdfs({ nowMs });
+      expect(deletedWhileActive).toBe(0);
+      expect(activeMockFile.delete).not.toHaveBeenCalled();
+
+      // Finish sharing -> finally removes URI from activeShareUris
+      resolveShare();
+      await shareTask;
+      const deletedAfterShare = await pruneCachedReceiptPdfs({ nowMs });
+      expect(deletedAfterShare).toBe(1);
+      expect(activeMockFile.delete).toHaveBeenCalledTimes(1);
+      if (origImpl) dirMock.mockImplementation(origImpl);
     });
   });
 });

@@ -21,10 +21,30 @@
 
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
-import { File, Paths } from 'expo-file-system';
+import { Directory, File, Paths } from 'expo-file-system';
 import { Share, Alert } from 'react-native';
 import { Brand } from '../../constants/brand';
 import { buildSanitizedReceiptText } from '../../components/OrderReceiptModal';
+
+export const RECEIPT_PDF_FILENAME_REGEX = /^AY-Pizza-Receipt-.*\.pdf$/i;
+export const MIN_RECEIPT_PDF_RETENTION_MS = 60 * 60 * 1000; // 1 hour
+
+const activeShareUris = new Set<string>();
+let pdfCacheLock: Promise<unknown> = Promise.resolve();
+
+async function withPdfCacheLock<T>(fn: () => Promise<T>): Promise<T> {
+  const prev = pdfCacheLock;
+  let release!: () => void;
+  pdfCacheLock = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  try {
+    await prev;
+    return await fn();
+  } finally {
+    release();
+  }
+}
 
 export interface ReceiptItemData {
   quantity: number;
@@ -116,12 +136,15 @@ function buildUniquePdfFilename(orderNumber: string): string {
 
 /**
  * Formats ISO date/time string for receipt display.
+ * Never fabricates current time when orderDate is missing or invalid.
  */
 function formatDateTime(isoString?: string | null): string {
-  if (!isoString) return new Date().toLocaleString('en-GB');
+  if (!isoString || typeof isoString !== 'string' || isoString.trim().length === 0) {
+    return 'Date Unavailable';
+  }
   try {
     const d = new Date(isoString);
-    if (isNaN(d.getTime())) return isoString;
+    if (isNaN(d.getTime())) return 'Date Unavailable';
     return d.toLocaleString('en-GB', {
       day: '2-digit',
       month: 'short',
@@ -130,7 +153,7 @@ function formatDateTime(isoString?: string | null): string {
       minute: '2-digit',
     });
   } catch {
-    return isoString;
+    return 'Date Unavailable';
   }
 }
 
@@ -159,12 +182,16 @@ const VERIFIED_PAID_ORDER_STATUSES = new Set([
 ]);
 
 /**
- * Formats an integer/numeric Naira value consistently.
+ * Formats a Naira currency value safely without fabricating ₦0 for non-finite values.
  */
-function formatNaira(amount?: number | null): string {
+function formatCurrency(amount?: number | null): string {
+  if (amount === null || amount === undefined) return 'N/A';
   const safeAmount = Number(amount);
-  if (!Number.isFinite(safeAmount)) return '0';
-  return safeAmount.toLocaleString('en-US');
+  if (!Number.isFinite(safeAmount)) return 'N/A';
+  if (safeAmount < 0) {
+    return `-₦${Math.abs(safeAmount).toLocaleString('en-US')}`;
+  }
+  return `₦${safeAmount.toLocaleString('en-US')}`;
 }
 
 /**
@@ -331,46 +358,61 @@ export function buildReceiptHtml(data: ReceiptData): string {
     `);
   }
 
-  const itemsHtml = (data.items || [])
-    .map((item, index) => {
-      const qty = Math.max(1, Number(item.quantity) || 1);
-      const lineTotal =
-        'lineTotal' in item && item.lineTotal != null
-          ? Number(item.lineTotal)
-          : 'itemTotal' in item && item.itemTotal != null
-          ? Number(item.itemTotal)
-          : item.basePrice
-          ? Number(item.basePrice) * qty
-          : 0;
-      const unitPrice =
-        typeof item.unitPrice === 'number' && Number.isFinite(item.unitPrice)
-          ? item.unitPrice
-          : qty > 0
-          ? Math.round(lineTotal / qty)
-          : lineTotal;
+  const rawItems = Array.isArray(data.items) ? data.items : [];
+  const itemsHtml =
+    rawItems.length === 0
+      ? `
+        <tr class="item-row even">
+          <td colspan="4" class="item-desc">No items recorded for this order.</td>
+        </tr>
+      `
+      : rawItems
+          .map((item, index) => {
+            const rawQty = Number(item.quantity);
+            const qty = Number.isFinite(rawQty) && rawQty > 0 ? Math.floor(rawQty) : 1;
+            const rawLineTotal =
+              'lineTotal' in item && item.lineTotal != null
+                ? Number(item.lineTotal)
+                : 'itemTotal' in item && item.itemTotal != null
+                ? Number(item.itemTotal)
+                : item.basePrice != null
+                ? Number(item.basePrice) * qty
+                : NaN;
+            const lineTotal = Number.isFinite(rawLineTotal) ? rawLineTotal : NaN;
+            const rawUnitPrice =
+              typeof item.unitPrice === 'number'
+                ? item.unitPrice
+                : Number.isFinite(lineTotal) && qty > 0
+                ? Math.round(lineTotal / qty)
+                : NaN;
+            const unitPrice = Number.isFinite(rawUnitPrice) ? rawUnitPrice : NaN;
 
-      const sizeText = item.sizeName?.trim() ? ` (${escapeHtml(item.sizeName.trim())})` : '';
-      const halfText = item.halfSecondaryFlavor?.trim()
-        ? `<div class="sub-item">Half: ${escapeHtml(item.halfSecondaryFlavor.trim())}</div>`
-        : '';
-      const flavorsText =
-        Array.isArray(item.flavors) && item.flavors.length > 0
-          ? `<div class="sub-item">Flavors: ${item.flavors.map((f: string) => escapeHtml(f)).join(', ')}</div>`
-          : '';
-      const customText = (item.customizations || [])
-        .filter((c: any) => !c.optionId || !String(c.optionId).startsWith('half-'))
-        .map(
-          (c: any) =>
-            `<div class="sub-item">+ ${escapeHtml(c.optionName)}${c.price ? ` (₦${formatNaira(c.price)})` : ''}</div>`
-        )
-        .join('');
-      const instructionsText = item.specialInstructions?.trim()
-        ? `<div class="sub-item note">Note: ${escapeHtml(item.specialInstructions.trim())}</div>`
-        : '';
+            const sizeText = item.sizeName?.trim() ? ` (${escapeHtml(item.sizeName.trim())})` : '';
+            const halfText = item.halfSecondaryFlavor?.trim()
+              ? `<div class="sub-item">Half: ${escapeHtml(item.halfSecondaryFlavor.trim())}</div>`
+              : '';
+            const flavorsText =
+              Array.isArray(item.flavors) && item.flavors.length > 0
+                ? `<div class="sub-item">Flavors: ${item.flavors.map((f: string) => escapeHtml(f)).join(', ')}</div>`
+                : '';
+            const customText = (item.customizations || [])
+              .filter((c: any) => !c.optionId || !String(c.optionId).startsWith('half-'))
+              .map(
+                (c: any) =>
+                  `<div class="sub-item">+ ${escapeHtml(c.optionName)}${
+                    c.price != null && Number.isFinite(Number(c.price)) && Number(c.price) !== 0
+                      ? ` (${formatCurrency(c.price)})`
+                      : ''
+                  }</div>`
+              )
+              .join('');
+            const instructionsText = item.specialInstructions?.trim()
+              ? `<div class="sub-item note">Note: ${escapeHtml(item.specialInstructions.trim())}</div>`
+              : '';
 
-      const rowClass = index % 2 === 0 ? 'even' : 'odd';
+            const rowClass = index % 2 === 0 ? 'even' : 'odd';
 
-      return `
+            return `
         <tr class="item-row ${rowClass}">
           <td class="item-desc">
             <div class="item-name">${escapeHtml(item.productName)}${sizeText}</div>
@@ -380,33 +422,34 @@ export function buildReceiptHtml(data: ReceiptData): string {
             ${instructionsText}
           </td>
           <td class="item-qty">${qty}</td>
-          <td class="item-unit">₦${formatNaira(unitPrice)}</td>
-          <td class="item-total">₦${formatNaira(lineTotal)}</td>
+          <td class="item-unit">${formatCurrency(unitPrice)}</td>
+          <td class="item-total">${formatCurrency(lineTotal)}</td>
         </tr>
       `;
-    })
-    .join('');
+          })
+          .join('');
 
+  const discountVal = Number(data.discountAmount);
   const discountHtml =
-    data.discountAmount && data.discountAmount > 0
+    Number.isFinite(discountVal) && discountVal > 0
       ? `
         <tr>
           <td class="summary-label discount">Discount</td>
-          <td class="summary-val discount">-₦${formatNaira(data.discountAmount)}</td>
+          <td class="summary-val discount">-${formatCurrency(discountVal)}</td>
         </tr>
       `
       : '';
 
   const extraChargeLines: ReceiptChargeLine[] = [];
-  if (data.serviceFee && data.serviceFee > 0) {
-    extraChargeLines.push({ label: 'Service Fee', amount: data.serviceFee });
+  if (data.serviceFee != null && Number.isFinite(Number(data.serviceFee)) && Number(data.serviceFee) > 0) {
+    extraChargeLines.push({ label: 'Service Fee', amount: Number(data.serviceFee) });
   }
-  if (data.taxAmount && data.taxAmount > 0) {
-    extraChargeLines.push({ label: 'Tax', amount: data.taxAmount });
+  if (data.taxAmount != null && Number.isFinite(Number(data.taxAmount)) && Number(data.taxAmount) > 0) {
+    extraChargeLines.push({ label: 'Tax', amount: Number(data.taxAmount) });
   }
   if (Array.isArray(data.otherCharges)) {
     for (const charge of data.otherCharges) {
-      if (charge && charge.label && Number(charge.amount) > 0) {
+      if (charge && charge.label && Number.isFinite(Number(charge.amount)) && Number(charge.amount) > 0) {
         extraChargeLines.push({ label: charge.label, amount: Number(charge.amount) });
       }
     }
@@ -416,7 +459,7 @@ export function buildReceiptHtml(data: ReceiptData): string {
       (charge) => `
         <tr>
           <td class="summary-label">${escapeHtml(charge.label)}</td>
-          <td class="summary-val">₦${formatNaira(charge.amount)}</td>
+          <td class="summary-val">${formatCurrency(charge.amount)}</td>
         </tr>
       `
     )
@@ -482,7 +525,7 @@ export function buildReceiptHtml(data: ReceiptData): string {
       background: #FFFFFF;
       border: 1px solid #E8DDD0;
       border-radius: 10px;
-      overflow: hidden;
+      overflow: visible;
     }
     /* A. Branded Header — Chocolate #3E2723 with Cream #FFF7E6 typography */
     .header {
@@ -975,17 +1018,17 @@ export function buildReceiptHtml(data: ReceiptData): string {
         <table class="summary-table">
           <tr>
             <td class="summary-label">Subtotal</td>
-            <td class="summary-val">₦${formatNaira(data.subtotal)}</td>
+            <td class="summary-val">${formatCurrency(data.subtotal)}</td>
           </tr>
           <tr>
             <td class="summary-label">Delivery Fee</td>
-            <td class="summary-val">${data.deliveryFee === 0 ? 'FREE (₦0)' : `₦${formatNaira(data.deliveryFee)}`}</td>
+            <td class="summary-val">${data.deliveryFee === 0 ? 'FREE (₦0)' : formatCurrency(data.deliveryFee)}</td>
           </tr>
           ${discountHtml}
           ${extraChargesHtml}
           <tr class="total-row">
             <td class="total-label">${escapeHtml(totalLabel)}</td>
-            <td class="total-val">₦${formatNaira(data.total)}</td>
+            <td class="total-val">${formatCurrency(data.total)}</td>
           </tr>
         </table>
       </div>
@@ -1013,6 +1056,86 @@ export function buildReceiptHtml(data: ReceiptData): string {
  * receives a URI inside the app's permitted sandbox in Expo Go on Android,
  * avoiding unscoped `context.cacheDir/Print/` permission rejections.
  */
+function extractReceiptTimestampMs(file: File): number | null {
+  const rawMod = file.modificationTime;
+  if (typeof rawMod === 'number' && Number.isFinite(rawMod) && rawMod > 0) {
+    // Normalize seconds vs milliseconds if platform returns epoch seconds
+    return rawMod < 1e12 ? rawMod * 1000 : rawMod;
+  }
+  const match = file.name.match(/-(\d{13})-[a-z0-9]+\.pdf$/i);
+  if (match && match[1]) {
+    const parsed = Number(match[1]);
+    if (Number.isFinite(parsed) && parsed > 0) {
+      return parsed;
+    }
+  }
+  return null;
+}
+
+/**
+ * Safely prunes expired AY Pizza receipt PDFs from `Paths.cache`.
+ * Enforces a mandatory minimum 1-hour retention window across all callers
+ * (including sign-out and account deletion), skips URIs in `activeShareUris`,
+ * and never deletes unrelated cache files.
+ */
+export async function pruneCachedReceiptPdfs(options?: {
+  maxAgeMs?: number;
+  nowMs?: number;
+}): Promise<number> {
+  const requestedAge = options?.maxAgeMs;
+  const effectiveMaxAgeMs = Math.max(
+    MIN_RECEIPT_PDF_RETENTION_MS,
+    typeof requestedAge === 'number' && Number.isFinite(requestedAge)
+      ? requestedAge
+      : MIN_RECEIPT_PDF_RETENTION_MS
+  );
+  const nowMs =
+    typeof options?.nowMs === 'number' && Number.isFinite(options.nowMs)
+      ? options.nowMs
+      : Date.now();
+
+  try {
+    return await withPdfCacheLock(async () => {
+      if (typeof Directory !== 'function' || !Paths?.cache) {
+        return 0;
+      }
+      const cacheDir = new Directory(Paths.cache);
+      const entries = typeof cacheDir?.list === 'function' ? cacheDir.list() : [];
+      let deletedCount = 0;
+
+      for (const entry of entries) {
+        const isFileEntry =
+          entry instanceof File ||
+          (Boolean(entry) &&
+            typeof entry === 'object' &&
+            typeof (entry as any).name === 'string' &&
+            typeof (entry as any).uri === 'string' &&
+            typeof (entry as any).delete === 'function' &&
+            typeof (entry as any).list !== 'function');
+        if (!isFileEntry) continue;
+        const fileEntry = entry as File;
+        if (!RECEIPT_PDF_FILENAME_REGEX.test(fileEntry.name)) continue;
+        if (activeShareUris.has(fileEntry.uri)) continue;
+
+        const fileTs = extractReceiptTimestampMs(fileEntry);
+        if (fileTs === null) continue;
+        if (nowMs - fileTs < effectiveMaxAgeMs) continue;
+
+        try {
+          fileEntry.delete();
+          deletedCount += 1;
+        } catch {
+          // Best-effort per-file cleanup; continue without throwing
+        }
+      }
+
+      return deletedCount;
+    });
+  } catch {
+    return 0;
+  }
+}
+
 export async function generateReceiptPdf(data: ReceiptData): Promise<{ uri: string; filename: string }> {
   const html = buildReceiptHtml(data);
   const printResult = await Print.printToFileAsync({ html, base64: true });
@@ -1021,20 +1144,27 @@ export async function generateReceiptPdf(data: ReceiptData): Promise<{ uri: stri
     throw new Error('Print.printToFileAsync returned empty or missing Base64 PDF data');
   }
 
-  const filename = buildUniquePdfFilename(data.orderNumber);
-  const scopedPdfFile = new File(Paths.cache, filename);
+  const created = await withPdfCacheLock(async () => {
+    const filename = buildUniquePdfFilename(data.orderNumber);
+    const scopedPdfFile = new File(Paths.cache, filename);
 
-  scopedPdfFile.create({ intermediates: true, overwrite: true });
-  await scopedPdfFile.write(printResult.base64, { encoding: 'base64' });
+    scopedPdfFile.create({ intermediates: true, overwrite: true });
+    await scopedPdfFile.write(printResult.base64!, { encoding: 'base64' });
 
-  if (!scopedPdfFile.uri) {
-    throw new Error('Scoped PDF file creation did not produce a valid URI');
-  }
+    if (!scopedPdfFile.uri) {
+      throw new Error('Scoped PDF file creation did not produce a valid URI');
+    }
 
-  return {
-    uri: scopedPdfFile.uri,
-    filename,
-  };
+    return {
+      uri: scopedPdfFile.uri,
+      filename,
+    };
+  });
+
+  // Opportunistic best-effort pruning of expired (>1h) inactive receipt PDFs
+  void pruneCachedReceiptPdfs();
+
+  return created;
 }
 
 /**
@@ -1074,6 +1204,7 @@ export async function shareReceipt(data: ReceiptData): Promise<ShareReceiptResul
   }
 
   // 3. Invoke native Android/iOS share sheet with direct PDF URI
+  activeShareUris.add(pdfResult.uri);
   try {
     await Sharing.shareAsync(pdfResult.uri, {
       mimeType: 'application/pdf',
@@ -1106,6 +1237,8 @@ export async function shareReceipt(data: ReceiptData): Promise<ShareReceiptResul
     );
 
     return { success: false, sharedAsPdf: false, error: errorMsg };
+  } finally {
+    activeShareUris.delete(pdfResult.uri);
   }
 }
 

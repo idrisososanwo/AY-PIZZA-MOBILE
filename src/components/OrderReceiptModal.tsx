@@ -46,9 +46,11 @@ export interface OrderReceiptModalProps {
   paymentReference: string;
   receiptToken: string;
   customerName: string;
+  customerPhone?: string | null;
   fulfillmentType: 'pickup' | 'delivery';
   landmarkName?: string;
   deliveryAddress?: string;
+  deliveryNotes?: string | null;
   items: (CartItem | OrderItem | ReceiptItemDisplay)[];
   subtotal: number;
   deliveryFee: number;
@@ -77,9 +79,11 @@ export function buildSanitizedReceiptText(props: {
   orderNumber: string;
   orderDate?: string;
   customerName: string;
+  customerPhone?: string | null;
   fulfillmentType: 'pickup' | 'delivery';
   landmarkName?: string;
   deliveryAddress?: string;
+  deliveryNotes?: string | null;
   items: (CartItem | OrderItem | ReceiptItemDisplay)[];
   subtotal: number;
   deliveryFee: number;
@@ -151,9 +155,11 @@ export const OrderReceiptModal: React.FC<OrderReceiptModalProps> = ({
   paymentReference,
   receiptToken: _receiptToken,
   customerName,
+  customerPhone,
   fulfillmentType,
   landmarkName,
   deliveryAddress,
+  deliveryNotes,
   items,
   subtotal,
   deliveryFee,
@@ -240,15 +246,17 @@ export const OrderReceiptModal: React.FC<OrderReceiptModalProps> = ({
         paymentStatus: resolvedPaymentStatus,
         orderStatus,
         customerName: customerName || 'Valued Customer',
+        customerPhone: customerPhone?.trim() || undefined,
         fulfillmentType,
         landmarkName,
         deliveryAddress,
+        deliveryNotes: deliveryNotes?.trim() || undefined,
         items,
         subtotal,
         deliveryFee,
         discountAmount,
         total,
-        orderDate: formattedDate,
+        orderDate: orderDate || undefined,
         acceptedAt,
         preparedAt,
         readyAt,

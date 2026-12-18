@@ -438,6 +438,14 @@ export async function clearCustomerLocalDataOnAccountDeletion(options?: {
     }
   }
 
+  // 4b. Best-effort pruning of expired (>1h) cached receipt PDFs (never blocks deletion)
+  try {
+    const { pruneCachedReceiptPdfs } = await import('../receipt/receipt-pdf-service');
+    await pruneCachedReceiptPdfs();
+  } catch {
+    // Non-fatal PDF cache pruning error
+  }
+
   // 5. Deactivate push token (server RPC best-effort) and remove local cached push token
   let pushTokenCleared = false;
   try {
