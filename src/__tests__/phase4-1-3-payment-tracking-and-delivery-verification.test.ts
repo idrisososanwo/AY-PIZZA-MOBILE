@@ -316,11 +316,17 @@ describe('Phase 4.1.3 — Automatic Payment Tracking & Delivery Verification', (
     });
 
     it('12. Guest and authenticated orders follow consistent receipt retrieval and tracking activation', async () => {
+      (supabase.auth.getSession as jest.Mock).mockResolvedValueOnce({
+        data: { session: null },
+        error: null,
+      });
       jest.spyOn(GuestReceiptStore, 'getReceipt').mockResolvedValueOnce({
         orderId: 'ord-guest-413',
         orderNumber: 'AYP-GUEST-413',
         receiptToken: 'tok_guest_secret_123456',
         savedAt: '2026-12-01T12:00:00Z',
+        ownershipScope: 'guest',
+        ownerCustomerId: null,
       });
 
       (supabase.rpc as jest.Mock).mockResolvedValueOnce({

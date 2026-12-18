@@ -230,7 +230,10 @@ describe('CUST-RLS-01: Customer Account Deletion Security & RPC Remediation', ()
     });
 
     it('completes full requestAccountDeletionWithCleanup cleanly once RPC succeeds', async () => {
-      await GuestReceiptStore.saveReceipt('ord-wipe-1', 'AYP-9002', 'tok-wipe-1');
+      await GuestReceiptStore.saveReceipt('ord-wipe-1', 'AYP-9002', 'tok-wipe-1', {
+        ownershipScope: 'authenticated',
+        ownerCustomerId: 'usr-cust-4',
+      });
       (supabase.rpc as jest.Mock)
         .mockResolvedValueOnce({
           data: {

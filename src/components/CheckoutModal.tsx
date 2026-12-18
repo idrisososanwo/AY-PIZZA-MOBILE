@@ -19,6 +19,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Config } from '../config/env';
+import { supabase } from '../config/supabase';
 import { Colors } from '../constants/colors';
 import { Palette, Radius, Shadows, Spacing, Typography, FontFamilies } from '../theme';
 import { Brand } from '../constants/brand';
@@ -32,7 +33,11 @@ import {
   AuthoritativePriceDiscrepancyError,
   PriceDiscrepancyDetails,
 } from '../domains/order/order-service';
-import { GuestReceiptStore } from '../domains/order/guest-receipt-store';
+import {
+  GuestReceiptStore,
+  ReceiptOwnershipMetadata,
+  ReceiptOwnershipScope,
+} from '../domains/order/guest-receipt-store';
 import { CustomerProfile, CustomerAddress } from '../domains/customer/customer-types';
 import { customerService } from '../domains/customer/customer-service';
 import { deliveryPricingEngine, PROVISIONAL_LANDMARKS } from '../domains/delivery/delivery-pricing-engine';
@@ -79,6 +84,8 @@ export interface CheckoutModalProps {
     orderNumber: string;
     paymentReference: string;
     receiptToken?: string;
+    ownershipScope?: ReceiptOwnershipScope;
+    ownerCustomerId?: string | null;
   }) => void | boolean | Promise<boolean | void>;
   externalPaymentCallback?: { nonce: number; reference: string | null } | null;
   onActivePaymentContextChange?: (context: ActiveCheckoutPaymentContext | null) => void;
@@ -88,11 +95,41 @@ export interface CreatedOrderParams {
   orderId: string;
   orderNumber: string;
   receiptToken: string;
+  ownershipScope?: ReceiptOwnershipScope;
+  ownerCustomerId?: string | null;
   amount: number;
   amountInKobo: number;
   email: string;
   customerName: string;
   customerPhone: string;
+}
+
+/**
+ * Captures trusted checkout ownership BEFORE order creation begins.
+ * Fails closed (returns null) if session lookup fails or profile/session disagree.
+ */
+async function captureCheckoutOwnership(
+  customerProfileId?: string | null
+): Promise<ReceiptOwnershipMetadata | null> {
+  try {
+    const { data, error } = await supabase.auth.getSession();
+    if (error) {
+      return null;
+    }
+    const sessionUserId = data?.session?.user?.id ?? null;
+    if (sessionUserId) {
+      if (customerProfileId && customerProfileId !== sessionUserId) {
+        return null;
+      }
+      return { ownershipScope: 'authenticated', ownerCustomerId: sessionUserId };
+    }
+    if (customerProfileId) {
+      return null;
+    }
+    return { ownershipScope: 'guest', ownerCustomerId: null };
+  } catch {
+    return null;
+  }
 }
 
 export const CheckoutModal: React.FC<CheckoutModalProps> = ({
@@ -147,6 +184,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   const lastVerifyAttemptAtRef = useRef(0);
   const handledExternalCallbackNonceRef = useRef(0);
   const wasVisibleRef = useRef(false);
+  const capturedDiscrepancyOwnershipRef = useRef<ReceiptOwnershipMetadata | null>(null);
 
   // Address selection helper
   const handleSelectAddress = useCallback(async (addr: CustomerAddress) => {
@@ -320,6 +358,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
             orderId: params.orderId,
             orderNumber: params.orderNumber,
             reference: initResult.reference,
+            ownershipScope: params.ownershipScope,
+            ownerCustomerId: params.ownerCustomerId,
           });
           if (!ctxSaveRes.success) {
             setAmbiguousPaymentNotice(
@@ -353,9 +393,13 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       return;
     }
 
+    // Capture trusted checkout ownership BEFORE any async order-creation call
+    const capturedOwnership = await captureCheckoutOwnership(customerProfile?.id);
+
     try {
       setIsSubmittingOrder(true);
       setDiscrepancyNotice(null);
+      capturedDiscrepancyOwnershipRef.current = null;
 
       const customerDetails: CustomerCheckoutDetails = {
         customerName: customerName.trim(),
@@ -367,12 +411,28 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       const result = await orderService.createAuthoritativeOrder(cartState, customerDetails);
 
       if (result.success) {
+        // Verify server-reported customer ownership agrees with captured identity if exposed
+        const serverAgreesWithCaptured =
+          result.customerId === undefined ||
+          (capturedOwnership !== null && result.customerId === capturedOwnership.ownerCustomerId);
+        const verifiedOwnership = serverAgreesWithCaptured ? capturedOwnership : null;
+
         let finalReceiptToken = result.receiptToken;
 
         if (finalReceiptToken) {
-          await GuestReceiptStore.saveReceipt(result.orderId, result.orderNumber, finalReceiptToken);
+          if (verifiedOwnership) {
+            await GuestReceiptStore.saveReceipt(
+              result.orderId,
+              result.orderNumber,
+              finalReceiptToken,
+              verifiedOwnership
+            );
+          }
         } else {
-          const stored = await GuestReceiptStore.getReceipt(result.orderId);
+          const stored = await GuestReceiptStore.getReceiptForSession(
+            result.orderId,
+            verifiedOwnership?.ownerCustomerId ?? null
+          );
           if (stored?.receiptToken) {
             finalReceiptToken = stored.receiptToken;
           }
@@ -390,6 +450,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
           orderId: result.orderId,
           orderNumber: result.orderNumber,
           receiptToken: finalReceiptToken,
+          ownershipScope: verifiedOwnership?.ownershipScope,
+          ownerCustomerId: verifiedOwnership?.ownerCustomerId,
           amount: result.total,
           amountInKobo: result.totalInKobo,
           email: customerDetails.customerEmail || 'guest@aypizza.ng',
@@ -403,6 +465,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       }
     } catch (err: any) {
       if (err instanceof AuthoritativePriceDiscrepancyError) {
+        capturedDiscrepancyOwnershipRef.current = capturedOwnership;
         setDiscrepancyNotice(err.details || {
           clientEstimated: err.clientEstimated,
           serverAuthoritative: err.serverAuthoritative,
@@ -440,16 +503,22 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       };
 
       if (discrepancyNotice.orderId && discrepancyNotice.receiptToken) {
-        await GuestReceiptStore.saveReceipt(
-          discrepancyNotice.orderId,
-          discrepancyNotice.orderNumber,
-          discrepancyNotice.receiptToken
-        );
+        const capturedOwnership = capturedDiscrepancyOwnershipRef.current;
+        if (capturedOwnership) {
+          await GuestReceiptStore.saveReceipt(
+            discrepancyNotice.orderId,
+            discrepancyNotice.orderNumber,
+            discrepancyNotice.receiptToken,
+            capturedOwnership
+          );
+        }
 
         const params: CreatedOrderParams = {
           orderId: discrepancyNotice.orderId,
           orderNumber: discrepancyNotice.orderNumber,
           receiptToken: discrepancyNotice.receiptToken,
+          ownershipScope: capturedOwnership?.ownershipScope,
+          ownerCustomerId: capturedOwnership?.ownerCustomerId,
           amount: discrepancyNotice.serverAuthoritative,
           amountInKobo: discrepancyNotice.totalInKobo,
           email: customerDetails.customerEmail || 'guest@aypizza.ng',
@@ -459,20 +528,36 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
         setCreatedOrderParams(params);
         setDiscrepancyNotice(null);
+        capturedDiscrepancyOwnershipRef.current = null;
         setCheckoutStep(3);
         await initializePaymentSession(params);
       } else {
+        const capturedOwnership = await captureCheckoutOwnership(customerProfile?.id);
         const result = await orderService.createAuthoritativeOrder(cartState, customerDetails, {
           acceptedAuthoritativeTotal: discrepancyNotice.serverAuthoritative,
         });
 
         if (result.success && result.receiptToken) {
-          await GuestReceiptStore.saveReceipt(result.orderId, result.orderNumber, result.receiptToken);
+          const serverAgreesWithCaptured =
+            result.customerId === undefined ||
+            (capturedOwnership !== null && result.customerId === capturedOwnership.ownerCustomerId);
+          const verifiedOwnership = serverAgreesWithCaptured ? capturedOwnership : null;
+
+          if (verifiedOwnership) {
+            await GuestReceiptStore.saveReceipt(
+              result.orderId,
+              result.orderNumber,
+              result.receiptToken,
+              verifiedOwnership
+            );
+          }
 
           const params: CreatedOrderParams = {
             orderId: result.orderId,
             orderNumber: result.orderNumber,
             receiptToken: result.receiptToken,
+            ownershipScope: verifiedOwnership?.ownershipScope,
+            ownerCustomerId: verifiedOwnership?.ownerCustomerId,
             amount: result.total,
             amountInKobo: result.totalInKobo,
             email: customerDetails.customerEmail || 'guest@aypizza.ng',
@@ -482,6 +567,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
           setCreatedOrderParams(params);
           setDiscrepancyNotice(null);
+          capturedDiscrepancyOwnershipRef.current = null;
           setCheckoutStep(3);
           await initializePaymentSession(params);
         }
@@ -529,6 +615,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
         orderId: createdOrderParams?.orderId,
         orderNumber: createdOrderParams?.orderNumber,
         reference: paymentReference,
+        ownershipScope: createdOrderParams?.ownershipScope,
+        ownerCustomerId: createdOrderParams?.ownerCustomerId,
       });
       if (!handoff.allowed) {
         const noticeMsg =
@@ -572,6 +660,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
               orderNumber: createdOrderParams.orderNumber,
               paymentReference: resolvedRef,
               receiptToken: createdOrderParams.receiptToken,
+              ownershipScope: createdOrderParams.ownershipScope,
+              ownerCustomerId: createdOrderParams.ownerCustomerId,
             })
           );
           if (result === false) {

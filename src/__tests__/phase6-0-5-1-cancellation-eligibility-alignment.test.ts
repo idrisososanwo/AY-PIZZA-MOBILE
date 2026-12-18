@@ -53,9 +53,14 @@ jest.mock('expo-device', () => ({
 
 // Mock GuestReceiptStore
 jest.mock('../domains/order/guest-receipt-store', () => ({
+  buildReceiptSessionContext: jest.fn((userId?: string | null) =>
+    userId ? { mode: 'authenticated', customerId: userId } : { mode: 'guest', customerId: null }
+  ),
   GuestReceiptStore: {
     getReceipt: jest.fn().mockResolvedValue(null),
+    getReceiptForSession: jest.fn().mockResolvedValue(null),
     getAllReceipts: jest.fn().mockResolvedValue([]),
+    getVisibleReceiptsForSession: jest.fn().mockResolvedValue([]),
     saveReceipt: jest.fn().mockResolvedValue(undefined),
   },
 }));

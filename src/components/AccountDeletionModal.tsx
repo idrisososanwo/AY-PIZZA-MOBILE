@@ -43,7 +43,7 @@ export const AccountDeletionModal: React.FC<AccountDeletionModalProps> = ({
   useEffect(() => {
     if (!visible) return;
     let isMounted = true;
-    Promise.all([inspectCustomerLocalDataImpact(), getAccountDeletionProgress()])
+    Promise.all([inspectCustomerLocalDataImpact(userId), getAccountDeletionProgress()])
       .then(([impact, progress]) => {
         if (!isMounted) return;
         setCleanupImpact(impact);

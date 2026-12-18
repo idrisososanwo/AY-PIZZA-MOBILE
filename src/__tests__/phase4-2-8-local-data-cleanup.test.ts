@@ -54,7 +54,8 @@ jest.mock('../config/supabase', () => ({
   },
 }));
 
-async function seedAllCustomerLocalData(options?: { includePendingPayment?: boolean }) {
+async function seedAllCustomerLocalData(options?: { includePendingPayment?: boolean; userId?: string }) {
+  const ownerCustomerId = options?.userId || 'usr-del-1';
   await cartStore.clearAllLocalData();
   await cartStore.addItem({
     id: 'cart-item-1',
@@ -71,15 +72,26 @@ async function seedAllCustomerLocalData(options?: { includePendingPayment?: bool
   });
   await cartStore.setDeliveryDetails('New Hall, UNILAG', 'Call on arrival');
 
-  await GuestReceiptStore.saveReceipt('ord-guest-1', 'AYP-1001', 'rcpt-secret-1');
-  await GuestReceiptStore.saveReceipt('ord-guest-2', 'AYP-1002', 'rcpt-secret-2');
+  await GuestReceiptStore.saveReceipt('ord-guest-1', 'AYP-1001', 'rcpt-secret-1', {
+    ownershipScope: 'authenticated',
+    ownerCustomerId,
+  });
+  await GuestReceiptStore.saveReceipt('ord-guest-2', 'AYP-1002', 'rcpt-secret-2', {
+    ownershipScope: 'authenticated',
+    ownerCustomerId,
+  });
 
   if (options?.includePendingPayment) {
-    await GuestReceiptStore.saveReceipt('ord-pending-1', 'AYP-1003', 'rcpt-pending-secret');
+    await GuestReceiptStore.saveReceipt('ord-pending-1', 'AYP-1003', 'rcpt-pending-secret', {
+      ownershipScope: 'authenticated',
+      ownerCustomerId,
+    });
     await savePendingPaymentContext({
       orderId: 'ord-pending-1',
       orderNumber: 'AYP-1003',
       reference: 'PAY-REF-001',
+      ownershipScope: 'authenticated',
+      ownerCustomerId,
     });
   }
 
@@ -152,7 +164,7 @@ describe('Phase 4.2.8 — Secure Local Data & Account Deletion Cleanup', () => {
   });
 
   it('guards unresolved pending payment before discarding context unless resolved or explicitly confirmed (P428-3)', async () => {
-    await seedAllCustomerLocalData({ includePendingPayment: true });
+    await seedAllCustomerLocalData({ includePendingPayment: true, userId: 'usr-pending-pay' });
     jest.spyOn(orderService, 'getOrderReceipt').mockResolvedValueOnce({
       success: true,
       order: { id: 'ord-pending-1', status: 'PENDING_PAYMENT' },
@@ -215,10 +227,10 @@ describe('Phase 4.2.8 — Secure Local Data & Account Deletion Cleanup', () => {
       callOrder.push('cart');
       return origClearCart();
     });
-    const origClearReceipts = GuestReceiptStore.clearAllReceipts.bind(GuestReceiptStore);
-    jest.spyOn(GuestReceiptStore, 'clearAllReceipts').mockImplementation(async () => {
+    const origClearReceipts = GuestReceiptStore.clearReceiptsForCustomer.bind(GuestReceiptStore);
+    jest.spyOn(GuestReceiptStore, 'clearReceiptsForCustomer').mockImplementation(async (cid: string) => {
       callOrder.push('receipts');
-      return origClearReceipts();
+      return origClearReceipts(cid);
     });
     (supabase.auth.signOut as jest.Mock).mockImplementationOnce(async () => {
       callOrder.push('signOut');
@@ -253,11 +265,11 @@ describe('Phase 4.2.8 — Secure Local Data & Account Deletion Cleanup', () => {
   });
 
   it('retries after local cleanup failure without duplicate audit_logs insertion and signs out only on success (P428-1)', async () => {
-    await seedAllCustomerLocalData();
+    await seedAllCustomerLocalData({ userId: 'usr-retry-1' });
     const deletionSpy = jest
       .spyOn(customerService, 'requestAccountDeletion')
       .mockResolvedValue({ success: true });
-    jest.spyOn(GuestReceiptStore, 'clearAllReceipts').mockResolvedValueOnce(false);
+    jest.spyOn(GuestReceiptStore, 'clearReceiptsForCustomer').mockResolvedValueOnce(false);
 
     // Attempt 1: Server accepted request, SecureStore cleanup failed before signOut
     const attempt1 = await requestAccountDeletionWithCleanup('usr-retry-1', 'Privacy', {
@@ -321,11 +333,11 @@ describe('Phase 4.2.8 — Secure Local Data & Account Deletion Cleanup', () => {
   });
 
   it('re-runs destructive cleanup on retry so newly recreated cart items, addresses, and payment context are erased (P428-retry)', async () => {
-    await seedAllCustomerLocalData();
+    await seedAllCustomerLocalData({ userId: 'usr-recreate' });
     const deletionSpy = jest
       .spyOn(customerService, 'requestAccountDeletion')
       .mockResolvedValue({ success: true });
-    jest.spyOn(GuestReceiptStore, 'clearAllReceipts').mockResolvedValueOnce(false);
+    jest.spyOn(GuestReceiptStore, 'clearReceiptsForCustomer').mockResolvedValueOnce(false);
 
     // Attempt 1: cart clears, SecureStore fails -> user stays signed in with checkpoint saved
     const first = await requestAccountDeletionWithCleanup('usr-recreate', 'Leave', {
@@ -360,6 +372,8 @@ describe('Phase 4.2.8 — Secure Local Data & Account Deletion Cleanup', () => {
       orderId: 'ord-recreated-1',
       orderNumber: 'AYP-NEW',
       reference: 'PAY-NEW-REF',
+      ownershipScope: 'authenticated',
+      ownerCustomerId: 'usr-recreate',
     });
 
     // Attempt 2: Retry MUST NOT skip newly recreated cart, address, or payment context!
@@ -530,8 +544,12 @@ describe('Phase 4.2.8 — Secure Local Data & Account Deletion Cleanup', () => {
   });
 
   it('accurately inspects local cleanup impact & storage counts before deletion (P428-3)', async () => {
-    await seedAllCustomerLocalData({ includePendingPayment: true });
-    const impact = await inspectCustomerLocalDataImpact();
+    (supabase.auth.getSession as jest.Mock).mockResolvedValue({
+      data: { session: { user: { id: 'usr-del-1' } } },
+      error: null,
+    });
+    await seedAllCustomerLocalData({ includePendingPayment: true, userId: 'usr-del-1' });
+    const impact = await inspectCustomerLocalDataImpact('usr-del-1');
     expect(impact.guestReceiptCount).toBe(3);
     expect(impact.cartItemCount).toBe(1);
     expect(impact.hasSavedGuestAddresses).toBe(true);

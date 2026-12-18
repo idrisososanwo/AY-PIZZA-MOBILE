@@ -48,13 +48,18 @@ jest.mock('expo-device', () => ({
 }));
 
 // Mock GuestReceiptStore
-jest.mock('../domains/order/guest-receipt-store', () => ({
-  GuestReceiptStore: {
-    getReceipt: jest.fn(),
-    getAllReceipts: jest.fn(),
-    saveReceipt: jest.fn().mockResolvedValue(undefined),
-  },
-}));
+jest.mock('../domains/order/guest-receipt-store', () => {
+  const getReceipt = jest.fn();
+  return {
+    GuestReceiptStore: {
+      getReceipt,
+      getReceiptForSession: jest.fn((orderId: string) => getReceipt(orderId)),
+      getAllReceipts: jest.fn(),
+      getVisibleReceiptsForSession: jest.fn(),
+      saveReceipt: jest.fn().mockResolvedValue(undefined),
+    },
+  };
+});
 
 function findByTestId(node: any, testID: string): any {
   if (!node) return null;

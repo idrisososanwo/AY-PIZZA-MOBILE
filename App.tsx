@@ -58,7 +58,15 @@ import { FontFamilies, Palette, Radius, Shadows, Spacing, Typography } from './s
 import { AYIcon } from './src/components/ui';
 import { isProductDirectAddEligible } from './src/domains/catalog/catalog-repository';
 import { initializeCustomizerState, toCartItem } from './src/domains/customizer/customizer-engine';
-import { GuestReceiptStore, GuestReceiptRecord } from './src/domains/order/guest-receipt-store';
+import {
+  GuestReceiptStore,
+  GuestReceiptRecord,
+  ReceiptOwnershipMetadata,
+  ReceiptOwnershipScope,
+  buildReceiptSessionContext,
+  filterReceiptsForSession,
+  validateReceiptOwnership,
+} from './src/domains/order/guest-receipt-store';
 import {
   fetchAuthenticatedRole,
   fetchCurrentCustomerProfile,
@@ -270,6 +278,8 @@ function CustomerAppContent() {
     orderId: string;
     orderNumber: string;
     receiptToken: string;
+    ownershipScope?: ReceiptOwnershipScope;
+    ownerCustomerId?: string | null;
     amount: number;
     amountInKobo: number;
     email: string;
@@ -365,8 +375,8 @@ function CustomerAppContent() {
 
     loadCatalog();
 
-    // Load recent guest orders
-    GuestReceiptStore.getAllReceipts().then((records: GuestReceiptRecord[]) => {
+    // Load session-scoped receipts on mount (fail-closed for legacy/cross-session records)
+    GuestReceiptStore.getVisibleReceiptsForSession(null).then((records: GuestReceiptRecord[]) => {
       if (isMounted) setGuestOrders(records);
     });
 
@@ -527,6 +537,23 @@ function CustomerAppContent() {
     }
   };
 
+  // Synchronously drop stale cross-session receipts & reload when customer identity changes
+  const activeCustomerId = customerProfile?.id ?? null;
+  const activeReceiptSession = buildReceiptSessionContext(activeCustomerId);
+  const visibleGuestOrders = filterReceiptsForSession(guestOrders, activeReceiptSession);
+
+  useEffect(() => {
+    let isCancelled = false;
+    GuestReceiptStore.getVisibleReceiptsForSession(activeCustomerId).then((records) => {
+      if (!isCancelled) {
+        setGuestOrders(records);
+      }
+    });
+    return () => {
+      isCancelled = true;
+    };
+  }, [activeCustomerId]);
+
   const handleProceedToPayment = (orderParams: {
     orderId: string;
     orderNumber: string;
@@ -546,6 +573,8 @@ function CustomerAppContent() {
     orderNumber: string;
     paymentReference: string;
     receiptToken?: string;
+    ownershipScope?: ReceiptOwnershipScope;
+    ownerCustomerId?: string | null;
   }): Promise<boolean> => {
     // 1. Guard against missing or invalid order identifiers
     if (!result || !result.orderId || typeof result.orderId !== 'string' || result.orderId.trim() === '') {
@@ -565,28 +594,41 @@ function CustomerAppContent() {
     trackingTransitioningOrderIdRef.current = result.orderId;
 
     try {
-      // 3. Resolve active receipt token
+      // 3. Resolve active receipt token and captured/existing ownership (never from post-await customerProfile)
       let activeReceiptToken = result.receiptToken || paystackParams?.receiptToken || '';
-      if (!activeReceiptToken) {
-        const stored = await GuestReceiptStore.getReceipt(result.orderId);
-        if (stored?.receiptToken) {
-          activeReceiptToken = stored.receiptToken;
-        }
+      const existingRecord = await GuestReceiptStore.getReceipt(result.orderId);
+      if (!activeReceiptToken && existingRecord?.receiptToken) {
+        activeReceiptToken = existingRecord.receiptToken;
       }
 
-      // 4. Persist confirmed guest receipt in hardware-backed SecureStore immediately
-      if (activeReceiptToken) {
-        await GuestReceiptStore.saveReceipt(
-          result.orderId,
-          result.orderNumber,
-          activeReceiptToken
-        );
-      }
+      let verifiedOwnership: ReceiptOwnershipMetadata | null =
+        validateReceiptOwnership({
+          ownershipScope: result.ownershipScope ?? paystackParams?.ownershipScope,
+          ownerCustomerId:
+            result.ownershipScope !== undefined
+              ? result.ownerCustomerId
+              : paystackParams?.ownerCustomerId,
+        }) ||
+        validateReceiptOwnership({
+          ownershipScope: existingRecord?.ownershipScope,
+          ownerCustomerId: existingRecord?.ownerCustomerId,
+        });
 
-      // 5. Authoritative Order Validation: Confirm genuine paid status before clearing cart or tracking
+      // 4. Authoritative Order Validation: Confirm genuine paid status before clearing cart or tracking
       try {
         const authRes = await orderService.getOrderReceipt(result.orderId, activeReceiptToken);
         if (authRes.success && authRes.order) {
+          if (!verifiedOwnership) {
+            if (typeof authRes.order.customerId === 'string' && authRes.order.customerId.trim().length > 0) {
+              verifiedOwnership = {
+                ownershipScope: 'authenticated',
+                ownerCustomerId: authRes.order.customerId.trim(),
+              };
+            } else if (authRes.order.customerId === null) {
+              verifiedOwnership = { ownershipScope: 'guest', ownerCustomerId: null };
+            }
+          }
+
           if (!isPaidOrderStatus(authRes.order.status)) {
             console.warn('[handlePaymentSuccess] Order in database is not yet paid:', authRes.order.status);
             showToast('Payment processing... Please wait a moment.');
@@ -595,6 +637,16 @@ function CustomerAppContent() {
         }
       } catch {
         // Offline fallback: allow proceeding if authoritative edge verification already succeeded
+      }
+
+      // 5. Persist confirmed receipt in hardware-backed SecureStore ONLY when ownership is verified
+      if (activeReceiptToken && verifiedOwnership) {
+        await GuestReceiptStore.saveReceipt(
+          result.orderId,
+          result.orderNumber,
+          activeReceiptToken,
+          verifiedOwnership
+        );
       }
 
       // 6. Close checkout/payment overlays & clear cart before opening tracking
@@ -612,7 +664,7 @@ function CustomerAppContent() {
       });
 
       showToast(`Payment verified! Order #${result.orderNumber} confirmed! 🍕`);
-      GuestReceiptStore.getAllReceipts().then(setGuestOrders);
+      GuestReceiptStore.getVisibleReceiptsForSession(activeCustomerId).then(setGuestOrders);
       return true;
     } finally {
       if (trackingTransitioningOrderIdRef.current === result.orderId) {
@@ -748,7 +800,7 @@ function CustomerAppContent() {
     setRecoveryErrorBanner(null);
     setAuthModalVisible(false);
     setAuthModalMode('signin');
-    const remainingReceipts = await GuestReceiptStore.getAllReceipts();
+    const remainingReceipts = await GuestReceiptStore.getVisibleReceiptsForSession(null);
     setGuestOrders(remainingReceipts);
     await refreshCustomer();
   }, [refreshCustomer]);
@@ -763,6 +815,8 @@ function CustomerAppContent() {
           text: 'Sign Out',
           style: 'destructive',
           onPress: async () => {
+            setSelectedOrderForTracking(null);
+            setGuestOrders((prev) => filterReceiptsForSession(prev, buildReceiptSessionContext(null)));
             await notificationService.deactivateCurrentToken('User Logged Out');
             await signOutUser();
             await refreshCustomer();
@@ -956,7 +1010,7 @@ function CustomerAppContent() {
               allProducts={products}
               fulfillmentType={cartState.fulfillmentType}
               selectedLandmark={cartState.selectedLandmark}
-              activeOrders={guestOrders}
+              activeOrders={visibleGuestOrders}
               selectedCategorySlug={selectedCategorySlug}
               onSelectCategory={(slug) => {
                 handleSelectCategory(slug);
@@ -1062,7 +1116,7 @@ function CustomerAppContent() {
               setIsCartOpen(false);
               setActiveTab(tab);
             }}
-            activeOrdersCount={guestOrders.length}
+            activeOrdersCount={visibleGuestOrders.length}
           />
         )}
 
@@ -1166,7 +1220,7 @@ function CustomerAppContent() {
           }}
           onSignOut={handleDrawerSignOut}
           onOpenKitchenDisplay={() => setIsKitchenMode(true)}
-          activeOrdersCount={guestOrders.length}
+          activeOrdersCount={visibleGuestOrders.length}
         />
 
         {/* 2. GLOBAL SAVED ADDRESSES MODAL (Accessible from Drawer) */}

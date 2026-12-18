@@ -273,7 +273,8 @@ describe('Phase 5.4.2 — Cart Layout & Order Tracking Resilience', () => {
       await GuestReceiptStore.saveReceipt(
         'ord-recover-123',
         'AYP-20261104-REC',
-        'super-secret-token-xyz'
+        'super-secret-token-xyz',
+        { ownershipScope: 'guest', ownerCustomerId: null }
       );
 
       (supabase.rpc as jest.Mock).mockResolvedValue({

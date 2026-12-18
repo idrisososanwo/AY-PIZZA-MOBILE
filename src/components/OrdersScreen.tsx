@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   StyleSheet,
   View,
@@ -12,7 +12,11 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors } from '../constants/colors';
 import { Palette, Radius, Shadows, Spacing, Typography, FontFamilies } from '../theme';
-import { GuestReceiptStore, GuestReceiptRecord } from '../domains/order/guest-receipt-store';
+import {
+  GuestReceiptStore,
+  GuestReceiptRecord,
+  buildReceiptSessionContext,
+} from '../domains/order/guest-receipt-store';
 import { Order, OrderStatus } from '../types/order';
 import { orderService } from '../domains/order/order-service';
 import { cartStore } from '../domains/cart/cart-store';
@@ -49,6 +53,7 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({
   const [loading, setLoading] = useState(true);
   const [orderEntries, setOrderEntries] = useState<UnifiedOrderEntry[]>([]);
   const [fetchedOrders, setFetchedOrders] = useState<Map<string, Order>>(new Map());
+  const [loadedSessionUserId, setLoadedSessionUserId] = useState<string | null>(() => userId ?? null);
   const [selectedOrderForTracking, setSelectedOrderForTracking] = useState<{
     orderId: string;
     receiptToken: string;
@@ -65,15 +70,22 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({
   } | null>(null);
   const [isCancelling, setIsCancelling] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const loadRequestIdRef = useRef(0);
 
   const loadOrders = useCallback(async () => {
+    const requestId = ++loadRequestIdRef.current;
+    const targetUserId = userId ?? null;
+
     try {
-      setLoading(true);
-      const guestReceipts: GuestReceiptRecord[] = await GuestReceiptStore.getAllReceipts();
+      const sessionContext = buildReceiptSessionContext(targetUserId);
+      const guestReceipts: GuestReceiptRecord[] =
+        await GuestReceiptStore.getVisibleReceiptsForSession(sessionContext);
+      if (requestId !== loadRequestIdRef.current) return;
+
       const orderMap = new Map<string, Order>();
       const entryMap = new Map<string, UnifiedOrderEntry>();
 
-      // Register guest receipts
+      // Register session-scoped receipts
       for (const rec of guestReceipts) {
         entryMap.set(rec.orderId, {
           orderId: rec.orderId,
@@ -87,6 +99,7 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({
       if (userId) {
         try {
           const custRes = await orderService.getCustomerOrders(userId);
+          if (requestId !== loadRequestIdRef.current) return;
           if (custRes.success && custRes.orders) {
             for (const order of custRes.orders) {
               orderMap.set(order.id, order);
@@ -105,7 +118,7 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({
         }
       }
 
-      // Fetch verified order details for up to 10 guest receipts not yet loaded
+      // Fetch verified order details for up to 10 session-scoped receipts not yet loaded
       const pendingGuestReceipts = guestReceipts
         .filter((rec) => !orderMap.has(rec.orderId))
         .slice(0, 10);
@@ -122,6 +135,7 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({
       });
 
       await Promise.all(promises);
+      if (requestId !== loadRequestIdRef.current) return;
 
       // Sort unified entries by timestamp descending
       const sortedEntries = Array.from(entryMap.values()).sort(
@@ -130,14 +144,21 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({
 
       setOrderEntries(sortedEntries);
       setFetchedOrders(orderMap);
+      setLoadedSessionUserId(targetUserId);
     } finally {
-      setLoading(false);
+      if (requestId === loadRequestIdRef.current) {
+        setLoading(false);
+      }
     }
   }, [userId]);
 
   useEffect(() => {
-    loadOrders();
+    void loadOrders();
   }, [loadOrders]);
+
+  const isSessionSynced = loadedSessionUserId === (userId ?? null);
+  const visibleOrderEntries = isSessionSynced ? orderEntries : [];
+  const visibleFetchedOrders = isSessionSynced ? fetchedOrders : new Map<string, Order>();
 
   const handleRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -146,25 +167,25 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({
   }, [loadOrders]);
 
   // Group into Active, Completed, Cancelled
-  const activeEntries = orderEntries.filter((rec) => {
-    const order = fetchedOrders.get(rec.orderId);
+  const activeEntries = visibleOrderEntries.filter((rec) => {
+    const order = visibleFetchedOrders.get(rec.orderId);
     if (!order) return true; // Default to active if still loading
     return order.status !== 'DELIVERED' && order.status !== 'CANCELLED' && order.status !== 'REFUNDED';
   });
 
-  const completedEntries = orderEntries.filter((rec) => {
-    const order = fetchedOrders.get(rec.orderId);
+  const completedEntries = visibleOrderEntries.filter((rec) => {
+    const order = visibleFetchedOrders.get(rec.orderId);
     return order?.status === 'DELIVERED';
   });
 
-  const cancelledEntries = orderEntries.filter((rec) => {
-    const order = fetchedOrders.get(rec.orderId);
+  const cancelledEntries = visibleOrderEntries.filter((rec) => {
+    const order = visibleFetchedOrders.get(rec.orderId);
     return order?.status === 'CANCELLED' || order?.status === 'REFUNDED';
   });
 
   const displayList =
     activeTab === 'all'
-      ? orderEntries
+      ? visibleOrderEntries
       : activeTab === 'active'
       ? activeEntries
       : activeTab === 'completed'
@@ -226,7 +247,7 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({
 
   const handleViewReceipt = async (rec: UnifiedOrderEntry) => {
     const token = rec.receiptToken || '';
-    const existing = fetchedOrders.get(rec.orderId);
+    const existing = visibleFetchedOrders.get(rec.orderId);
     if (existing) {
       setSelectedReceiptOrder({ order: existing, receiptToken: token });
       return;
@@ -332,7 +353,7 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({
   };
 
   const filterTabs: { key: OrdersFilterTab; label: string; count: number }[] = [
-    { key: 'all', label: 'All', count: orderEntries.length },
+    { key: 'all', label: 'All', count: visibleOrderEntries.length },
     { key: 'active', label: 'Active', count: activeEntries.length },
     { key: 'completed', label: 'Completed', count: completedEntries.length },
     { key: 'cancelled', label: 'Cancelled', count: cancelledEntries.length },
@@ -349,7 +370,7 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({
           </View>
           <View style={styles.headerCountPill}>
             <Text style={styles.headerCountText}>
-              {orderEntries.length} {orderEntries.length === 1 ? 'Order' : 'Orders'}
+              {visibleOrderEntries.length} {visibleOrderEntries.length === 1 ? 'Order' : 'Orders'}
             </Text>
           </View>
         </View>
@@ -445,7 +466,7 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({
         ) : (
           /* ORDERS LIST */
           displayList.map((rec) => {
-            const order = fetchedOrders.get(rec.orderId);
+            const order = visibleFetchedOrders.get(rec.orderId);
             const badge = getStatusBadge(order?.status);
             const paymentStatusText = getPaymentStatusText(order);
             const isCardCancelled = order?.status === 'CANCELLED' || order?.status === 'REFUNDED';

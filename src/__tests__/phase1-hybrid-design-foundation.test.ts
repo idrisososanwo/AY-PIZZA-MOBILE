@@ -335,10 +335,17 @@ jest.mock('../domains/auth/auth-service', () => ({
 }));
 
 jest.mock('../domains/order/guest-receipt-store', () => ({
+  buildReceiptSessionContext: jest.fn((userId?: string | null) =>
+    userId ? { mode: 'authenticated', customerId: userId } : { mode: 'guest', customerId: null }
+  ),
+  filterReceiptsForSession: jest.fn((records: any[]) => records || []),
+  validateReceiptOwnership: jest.fn(() => null),
   GuestReceiptStore: {
     getAllReceipts: jest.fn(async () => []),
+    getVisibleReceiptsForSession: jest.fn(async () => []),
     getReceipt: jest.fn(async () => null),
-    saveReceipt: jest.fn(async () => {}),
+    getReceiptForSession: jest.fn(async () => null),
+    saveReceipt: jest.fn(async () => true),
   },
 }));
 

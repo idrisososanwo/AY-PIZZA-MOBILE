@@ -452,8 +452,22 @@ describe('Phase 5 — Post-Purchase Redesign & Regression Suite', () => {
 
     beforeEach(() => {
       jest.spyOn(GuestReceiptStore, 'getAllReceipts').mockResolvedValue([
-        { orderId: 'ord-act', orderNumber: 'AY-ACT1', savedAt: '2026-12-07T10:04:00.000Z', receiptToken: 'tok-act' },
-        { orderId: 'ord-can', orderNumber: 'AY-CAN4', savedAt: '2026-12-07T08:00:00.000Z', receiptToken: 'tok-can' },
+        {
+          orderId: 'ord-act',
+          orderNumber: 'AY-ACT1',
+          savedAt: '2026-12-07T10:04:00.000Z',
+          receiptToken: 'tok-act',
+          ownershipScope: 'authenticated',
+          ownerCustomerId: 'user-1',
+        },
+        {
+          orderId: 'ord-can',
+          orderNumber: 'AY-CAN4',
+          savedAt: '2026-12-07T08:00:00.000Z',
+          receiptToken: 'tok-can',
+          ownershipScope: 'authenticated',
+          ownerCustomerId: 'user-1',
+        },
       ]);
       jest.spyOn(orderService, 'getCustomerOrders').mockResolvedValue({
         success: true,

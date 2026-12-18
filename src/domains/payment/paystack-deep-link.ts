@@ -16,10 +16,15 @@
  */
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { supabase } from '../../config/supabase';
 import { paymentService } from './payment-service';
 import { orderService } from '../order/order-service';
 import { isPaidOrderStatus } from '../order/order-status';
-import { GuestReceiptStore } from '../order/guest-receipt-store';
+import {
+  GuestReceiptStore,
+  ReceiptOwnershipScope,
+  validateReceiptOwnership,
+} from '../order/guest-receipt-store';
 
 export const PAYSTACK_CALLBACK_HOST = 'payment-callback';
 export const PENDING_PAYSTACK_CONTEXT_KEY = 'ay_pizza_pending_paystack_ctx_v1';
@@ -42,6 +47,8 @@ export interface PendingPaystackContext {
   orderNumber: string;
   reference: string;
   savedAt: number;
+  ownershipScope: ReceiptOwnershipScope;
+  ownerCustomerId: string | null;
 }
 
 export interface ExternalPaystackRecoveryOutcome {
@@ -52,6 +59,8 @@ export interface ExternalPaystackRecoveryOutcome {
     | 'ALREADY_COMPLETED'
     | 'DELEGATED_TO_ACTIVE_CHECKOUT'
     | 'NO_PENDING_CONTEXT'
+    | 'SESSION_UNAVAILABLE'
+    | 'OWNERSHIP_MISMATCH'
     | 'REFERENCE_MISMATCH'
     | 'MISSING_RECEIPT_TOKEN'
     | 'VERIFIED_PAID'
@@ -63,6 +72,26 @@ export interface ExternalPaystackRecoveryOutcome {
   reference?: string;
   receiptToken?: string;
   message?: string;
+}
+
+/**
+ * Checks whether a validated PendingPaystackContext belongs strictly to the active session.
+ */
+export function doesPendingContextMatchSession(
+  pending: PendingPaystackContext | null | undefined,
+  activeUserId: string | null
+): boolean {
+  if (!pending) return false;
+  const valid = validateReceiptOwnership({
+    ownershipScope: pending.ownershipScope,
+    ownerCustomerId: pending.ownerCustomerId,
+  });
+  if (!valid) return false;
+
+  if (valid.ownershipScope === 'guest') {
+    return activeUserId === null;
+  }
+  return typeof activeUserId === 'string' && activeUserId.trim() === valid.ownerCustomerId;
 }
 
 function sanitizeReference(rawRef: string | null | undefined): string | null {
@@ -136,6 +165,8 @@ export async function savePendingPaymentContext(ctx: {
   orderId: string;
   orderNumber: string;
   reference: string;
+  ownershipScope?: ReceiptOwnershipScope;
+  ownerCustomerId?: string | null;
 }): Promise<{ success: boolean; error?: string }> {
   const orderId = ctx.orderId?.trim();
   const reference = ctx.reference?.trim();
@@ -145,12 +176,24 @@ export async function savePendingPaymentContext(ctx: {
       error: 'Missing order ID or payment reference required for recovery context.',
     };
   }
+  const validOwnership = validateReceiptOwnership({
+    ownershipScope: ctx.ownershipScope,
+    ownerCustomerId: ctx.ownerCustomerId,
+  });
+  if (!validOwnership) {
+    return {
+      success: false,
+      error: 'Missing or invalid checkout ownership metadata for payment recovery context.',
+    };
+  }
   try {
     const payload: PendingPaystackContext = {
       orderId,
       orderNumber: (ctx.orderNumber || '').trim(),
       reference,
       savedAt: Date.now(),
+      ownershipScope: validOwnership.ownershipScope,
+      ownerCustomerId: validOwnership.ownerCustomerId,
     };
     await AsyncStorage.setItem(PENDING_PAYSTACK_CONTEXT_KEY, JSON.stringify(payload));
     return { success: true };
@@ -170,6 +213,8 @@ export async function prepareExternalBrowserPaymentHandoff(ctx: {
   orderId?: string | null;
   orderNumber?: string | null;
   reference?: string | null;
+  ownershipScope?: ReceiptOwnershipScope;
+  ownerCustomerId?: string | null;
 }): Promise<{ allowed: boolean; error?: string }> {
   if (!ctx.orderId?.trim() || !ctx.reference?.trim()) {
     return {
@@ -179,10 +224,24 @@ export async function prepareExternalBrowserPaymentHandoff(ctx: {
     };
   }
 
+  const validOwnership = validateReceiptOwnership({
+    ownershipScope: ctx.ownershipScope,
+    ownerCustomerId: ctx.ownerCustomerId,
+  });
+  if (!validOwnership) {
+    return {
+      allowed: false,
+      error:
+        'Could not verify checkout ownership before opening external browser. Please complete payment inside the in-app Paystack view.',
+    };
+  }
+
   const saveRes = await savePendingPaymentContext({
     orderId: ctx.orderId,
     orderNumber: ctx.orderNumber || '',
     reference: ctx.reference,
+    ownershipScope: validOwnership.ownershipScope,
+    ownerCustomerId: validOwnership.ownerCustomerId,
   });
 
   if (!saveRes.success) {
@@ -209,11 +268,21 @@ export async function getPendingPaymentContext(): Promise<PendingPaystackContext
       await AsyncStorage.removeItem(PENDING_PAYSTACK_CONTEXT_KEY).catch(() => {});
       return null;
     }
+    const validOwnership = validateReceiptOwnership({
+      ownershipScope: parsed.ownershipScope,
+      ownerCustomerId: parsed.ownerCustomerId,
+    });
+    if (!validOwnership) {
+      // Legacy or malformed pending context: fail closed without deleting
+      return null;
+    }
     return {
       orderId: parsed.orderId,
       orderNumber: parsed.orderNumber || '',
       reference: parsed.reference,
       savedAt: parsed.savedAt,
+      ownershipScope: validOwnership.ownershipScope,
+      ownerCustomerId: validOwnership.ownerCustomerId,
     };
   } catch {
     return null;
@@ -317,6 +386,8 @@ export async function handleExternalPaystackCallbackUrl(params: {
     orderNumber: string;
     paymentReference: string;
     receiptToken?: string;
+    ownershipScope?: ReceiptOwnershipScope;
+    ownerCustomerId?: string | null;
   }) => Promise<boolean>;
 }): Promise<ExternalPaystackRecoveryOutcome> {
   const parsed = parsePaystackCallbackUrl(params.rawUrl);
@@ -349,6 +420,38 @@ export async function handleExternalPaystackCallbackUrl(params: {
       return { handled: false, reason: 'NO_PENDING_CONTEXT' };
     }
 
+    // 2a. Resolve current session and verify pending context belongs to the active session
+    let activeUserId: string | null = null;
+    try {
+      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+      if (sessionError) {
+        params.deduplicator.forget?.(parsed.dedupeKey);
+        return {
+          handled: false,
+          reason: 'SESSION_UNAVAILABLE',
+          orderId: pending.orderId,
+        };
+      }
+      activeUserId = sessionData?.session?.user?.id ?? null;
+    } catch {
+      params.deduplicator.forget?.(parsed.dedupeKey);
+      return {
+        handled: false,
+        reason: 'SESSION_UNAVAILABLE',
+        orderId: pending.orderId,
+      };
+    }
+
+    if (!doesPendingContextMatchSession(pending, activeUserId)) {
+      // Mismatched session: fail closed without clearing pending context or marking terminal
+      params.deduplicator.forget?.(parsed.dedupeKey);
+      return {
+        handled: false,
+        reason: 'OWNERSHIP_MISMATCH',
+        orderId: pending.orderId,
+      };
+    }
+
     if (params.isOrderAlreadyCompleted(pending.orderId)) {
       params.deduplicator.markTerminal?.(parsed.dedupeKey);
       await clearPendingPaymentContext();
@@ -369,7 +472,7 @@ export async function handleExternalPaystackCallbackUrl(params: {
       };
     }
 
-    const storedReceipt = await GuestReceiptStore.getReceipt(pending.orderId);
+    const storedReceipt = await GuestReceiptStore.getReceiptForSession(pending.orderId, activeUserId);
     const receiptToken = storedReceipt?.receiptToken || '';
     if (!receiptToken) {
       params.deduplicator.forget?.(parsed.dedupeKey);
@@ -399,6 +502,8 @@ export async function handleExternalPaystackCallbackUrl(params: {
         orderNumber: pending.orderNumber || storedReceipt?.orderNumber || '',
         paymentReference: verifyResult.paymentReference || effectiveReference,
         receiptToken,
+        ownershipScope: pending.ownershipScope,
+        ownerCustomerId: pending.ownerCustomerId,
       });
 
       if (finalized) {
@@ -433,6 +538,8 @@ export async function handleExternalPaystackCallbackUrl(params: {
           orderNumber: orderRes.order.orderNumber || pending.orderNumber,
           paymentReference: orderRes.order.paymentReference || effectiveReference,
           receiptToken,
+          ownershipScope: pending.ownershipScope,
+          ownerCustomerId: pending.ownerCustomerId,
         });
         if (finalized) {
           params.deduplicator.markTerminal?.(parsed.dedupeKey);

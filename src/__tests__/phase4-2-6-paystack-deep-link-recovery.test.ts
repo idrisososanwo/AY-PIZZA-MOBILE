@@ -81,11 +81,13 @@ describe('Phase 4.2.6 — Paystack Deep-Link Recovery', () => {
 
   describe('2. Cold-Start & Server-Authoritative Settlement', () => {
     it('verifies valid callback via server-authoritative API and confirms order once', async () => {
-      await GuestReceiptStore.saveReceipt('ord-426-1', 'AYP-4261', 'rcpt_secret_426');
+      await GuestReceiptStore.saveReceipt('ord-426-1', 'AYP-4261', 'rcpt_secret_426', { ownershipScope: 'guest', ownerCustomerId: null });
       await savePendingPaymentContext({
         orderId: 'ord-426-1',
         orderNumber: 'AYP-4261',
         reference: 'ay_ref_4261',
+        ownershipScope: 'guest',
+        ownerCustomerId: null,
       });
 
       const verifySpy = jest
@@ -115,11 +117,13 @@ describe('Phase 4.2.6 — Paystack Deep-Link Recovery', () => {
     });
 
     it('never marks order paid from spoofed callback query parameters when server reports FAILED', async () => {
-      await GuestReceiptStore.saveReceipt('ord-426-2', 'AYP-4262', 'rcpt_secret_4262');
+      await GuestReceiptStore.saveReceipt('ord-426-2', 'AYP-4262', 'rcpt_secret_4262', { ownershipScope: 'guest', ownerCustomerId: null });
       await savePendingPaymentContext({
         orderId: 'ord-426-2',
         orderNumber: 'AYP-4262',
         reference: 'ay_ref_4262',
+        ownershipScope: 'guest',
+        ownerCustomerId: null,
       });
 
       jest.spyOn(paymentService, 'verifyPayment').mockResolvedValueOnce({
@@ -149,11 +153,13 @@ describe('Phase 4.2.6 — Paystack Deep-Link Recovery', () => {
     });
 
     it('handles pending settlement cleanly without false success and retains pending context', async () => {
-      await GuestReceiptStore.saveReceipt('ord-426-3', 'AYP-4263', 'rcpt_secret_4263');
+      await GuestReceiptStore.saveReceipt('ord-426-3', 'AYP-4263', 'rcpt_secret_4263', { ownershipScope: 'guest', ownerCustomerId: null });
       await savePendingPaymentContext({
         orderId: 'ord-426-3',
         orderNumber: 'AYP-4263',
         reference: 'ay_ref_4263',
+        ownershipScope: 'guest',
+        ownerCustomerId: null,
       });
 
       jest.spyOn(paymentService, 'verifyPayment').mockResolvedValueOnce({
@@ -183,11 +189,13 @@ describe('Phase 4.2.6 — Paystack Deep-Link Recovery', () => {
     });
 
     it('rejects mismatched callback reference and never calls verifyPayment for wrong order', async () => {
-      await GuestReceiptStore.saveReceipt('ord-426-4', 'AYP-4264', 'rcpt_4264');
+      await GuestReceiptStore.saveReceipt('ord-426-4', 'AYP-4264', 'rcpt_4264', { ownershipScope: 'guest', ownerCustomerId: null });
       await savePendingPaymentContext({
         orderId: 'ord-426-4',
         orderNumber: 'AYP-4264',
         reference: 'ay_ref_expected',
+        ownershipScope: 'guest',
+        ownerCustomerId: null,
       });
 
       const verifySpy = jest.spyOn(paymentService, 'verifyPayment');
@@ -206,11 +214,13 @@ describe('Phase 4.2.6 — Paystack Deep-Link Recovery', () => {
     });
 
     it('handles network interruption safely as ambiguous without marking paid', async () => {
-      await GuestReceiptStore.saveReceipt('ord-426-net', 'AYP-426N', 'rcpt_net');
+      await GuestReceiptStore.saveReceipt('ord-426-net', 'AYP-426N', 'rcpt_net', { ownershipScope: 'guest', ownerCustomerId: null });
       await savePendingPaymentContext({
         orderId: 'ord-426-net',
         orderNumber: 'AYP-426N',
         reference: 'ay_ref_net',
+        ownershipScope: 'guest',
+        ownerCustomerId: null,
       });
 
       jest.spyOn(paymentService, 'verifyPayment').mockRejectedValueOnce(new Error('Network down'));
@@ -254,11 +264,13 @@ describe('Phase 4.2.6 — Paystack Deep-Link Recovery', () => {
     });
 
     it('deduplicates repeated callbacks (e.g. cold-start getInitialURL followed by url event)', async () => {
-      await GuestReceiptStore.saveReceipt('ord-426-dup', 'AYP-426D', 'rcpt_dup');
+      await GuestReceiptStore.saveReceipt('ord-426-dup', 'AYP-426D', 'rcpt_dup', { ownershipScope: 'guest', ownerCustomerId: null });
       await savePendingPaymentContext({
         orderId: 'ord-426-dup',
         orderNumber: 'AYP-426D',
         reference: 'ay_ref_dup',
+        ownershipScope: 'guest',
+        ownerCustomerId: null,
       });
 
       const deduplicator = createPaystackCallbackDeduplicator();
@@ -295,11 +307,13 @@ describe('Phase 4.2.6 — Paystack Deep-Link Recovery', () => {
     });
 
     it('prevents duplicate processing if WebView already completed the order before OS callback arrives', async () => {
-      await GuestReceiptStore.saveReceipt('ord-426-wv', 'AYP-426W', 'rcpt_wv');
+      await GuestReceiptStore.saveReceipt('ord-426-wv', 'AYP-426W', 'rcpt_wv', { ownershipScope: 'guest', ownerCustomerId: null });
       await savePendingPaymentContext({
         orderId: 'ord-426-wv',
         orderNumber: 'AYP-426W',
         reference: 'ay_ref_wv',
+        ownershipScope: 'guest',
+        ownerCustomerId: null,
       });
 
       const verifySpy = jest.spyOn(paymentService, 'verifyPayment');
@@ -335,6 +349,8 @@ describe('Phase 4.2.6 — Paystack Deep-Link Recovery', () => {
         orderId: 'ord-clean',
         orderNumber: 'AYP-CLN',
         reference: 'ay_clean',
+        ownershipScope: 'guest',
+        ownerCustomerId: null,
       });
       await clearPendingPaymentContext();
       expect(await getPendingPaymentContext()).toBeNull();
@@ -370,11 +386,13 @@ describe('Phase 4.2.6 — Paystack Deep-Link Recovery', () => {
     });
 
     it('allows immediate callback retry after transient failure or PENDING_SETTLEMENT while blocking duplicates once paid (P426-2)', async () => {
-      await GuestReceiptStore.saveReceipt('ord-426-retry', 'AYP-426R', 'rcpt_retry');
+      await GuestReceiptStore.saveReceipt('ord-426-retry', 'AYP-426R', 'rcpt_retry', { ownershipScope: 'guest', ownerCustomerId: null });
       await savePendingPaymentContext({
         orderId: 'ord-426-retry',
         orderNumber: 'AYP-426R',
         reference: 'ay_ref_retry',
+        ownershipScope: 'guest',
+        ownerCustomerId: null,
       });
 
       const deduplicator = createPaystackCallbackDeduplicator();
@@ -430,6 +448,8 @@ describe('Phase 4.2.6 — Paystack Deep-Link Recovery', () => {
         orderId: 'ord-handoff-ok',
         orderNumber: 'AYP-OK',
         reference: 'ref-ok',
+        ownershipScope: 'guest',
+        ownerCustomerId: null,
       });
       expect(okSave).toEqual({ success: true });
 
@@ -437,6 +457,8 @@ describe('Phase 4.2.6 — Paystack Deep-Link Recovery', () => {
         orderId: 'ord-handoff-ok',
         orderNumber: 'AYP-OK',
         reference: 'ref-ok',
+        ownershipScope: 'guest',
+        ownerCustomerId: null,
       });
       expect(okHandoff).toEqual({ allowed: true });
 
@@ -448,6 +470,8 @@ describe('Phase 4.2.6 — Paystack Deep-Link Recovery', () => {
         orderId: 'ord-handoff-fail',
         orderNumber: 'AYP-FAIL',
         reference: 'ref-fail',
+        ownershipScope: 'guest',
+        ownerCustomerId: null,
       });
       expect(failSave.success).toBe(false);
       expect(failSave.error).toContain('SQLITE_FULL');
@@ -459,6 +483,8 @@ describe('Phase 4.2.6 — Paystack Deep-Link Recovery', () => {
         orderId: 'ord-handoff-fail',
         orderNumber: 'AYP-FAIL',
         reference: 'ref-fail',
+        ownershipScope: 'guest',
+        ownerCustomerId: null,
       });
       expect(blockedHandoff.allowed).toBe(false);
       expect(blockedHandoff.error).toContain('AsyncStorage write denied');

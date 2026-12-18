@@ -35,6 +35,7 @@ import { orderService } from '../order/order-service';
 import { isPaidOrderStatus } from '../order/order-status';
 import {
   clearPendingPaymentContext,
+  doesPendingContextMatchSession,
   getPendingPaymentContext,
   PENDING_PAYSTACK_CONTEXT_KEY,
   type PendingPaystackContext,
@@ -200,13 +201,41 @@ export async function clearAccountDeletionProgress(): Promise<void> {
   }
 }
 
+async function resolveCleanupCustomerId(explicitUserId?: string | null): Promise<string | null> {
+  if (typeof explicitUserId === 'string' && explicitUserId.trim().length > 0) {
+    return explicitUserId.trim();
+  }
+  try {
+    const { data, error } = await supabase.auth.getSession();
+    if (error) return null;
+    const sessionUserId = data?.session?.user?.id;
+    return typeof sessionUserId === 'string' && sessionUserId.trim().length > 0
+      ? sessionUserId.trim()
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Inspects local Customer data that will be immediately erased on account deletion (P428-3).
+ * Scoped strictly to the deleting customer's authenticated receipts and pending payment context.
  */
-export async function inspectCustomerLocalDataImpact(): Promise<LocalDataCleanupImpact> {
+export async function inspectCustomerLocalDataImpact(
+  userId?: string | null
+): Promise<LocalDataCleanupImpact> {
+  const targetUserId = await resolveCleanupCustomerId(userId);
   const [receipts, pendingPaymentContext, savedAddressesRaw] = await Promise.all([
-    GuestReceiptStore.getAllReceipts().catch(() => []),
-    getPendingPaymentContext().catch(() => null),
+    targetUserId
+      ? GuestReceiptStore.getVisibleReceiptsForSession(targetUserId).catch(() => [])
+      : Promise.resolve([]),
+    targetUserId
+      ? getPendingPaymentContext()
+          .then((pending) =>
+            pending && doesPendingContextMatchSession(pending, targetUserId) ? pending : null
+          )
+          .catch(() => null)
+      : Promise.resolve(null),
     AsyncStorage.getItem(GUEST_ADDRESSES_STORAGE_KEY).catch(() => null),
   ]);
 
@@ -229,16 +258,27 @@ export async function inspectCustomerLocalDataImpact(): Promise<LocalDataCleanup
 }
 
 /**
- * Verifies any pending external Paystack transaction before destructive local cleanup (P428-3).
- * Never discards unresolved payment context without explicit user consent.
+ * Verifies any pending external Paystack transaction owned by the deleting customer
+ * before destructive local cleanup (P428-3).
+ * Never inspects, verifies, or clears another customer's or a guest's pending payment.
  */
-export async function verifyPendingPaymentBeforeAccountDeletion(): Promise<PendingPaymentPrecheckResult> {
-  const pending = await getPendingPaymentContext();
-  if (!pending) {
+export async function verifyPendingPaymentBeforeAccountDeletion(
+  userId?: string | null
+): Promise<PendingPaymentPrecheckResult> {
+  const targetUserId = await resolveCleanupCustomerId(userId);
+  if (!targetUserId) {
     return { hasPendingPayment: false, resolved: true, status: 'NONE', pendingPaymentContext: null };
   }
 
-  const storedReceipt = await GuestReceiptStore.getReceipt(pending.orderId).catch(() => null);
+  const pending = await getPendingPaymentContext();
+  if (!pending || !doesPendingContextMatchSession(pending, targetUserId)) {
+    return { hasPendingPayment: false, resolved: true, status: 'NONE', pendingPaymentContext: null };
+  }
+
+  const storedReceipt = await GuestReceiptStore.getReceiptForSession(
+    pending.orderId,
+    targetUserId
+  ).catch(() => null);
   const receiptToken = storedReceipt?.receiptToken || '';
   if (!receiptToken) {
     return {
@@ -310,6 +350,7 @@ export async function verifyPendingPaymentBeforeAccountDeletion(): Promise<Pendi
  */
 export async function clearCustomerLocalDataOnAccountDeletion(options?: {
   progress?: AccountDeletionProgressState | null;
+  userId?: string | null;
 }): Promise<LocalDataCleanupResult> {
   if (isOperationsApp()) {
     return {
@@ -337,6 +378,10 @@ export async function clearCustomerLocalDataOnAccountDeletion(options?: {
   // Always re-run ALL mutable non-auth destructive cleanups on retries so newly recreated data
   // (e.g. cart items, addresses, receipts, pending payments added after an earlier failure) is never skipped.
 
+  const targetUserId = await resolveCleanupCustomerId(
+    options?.progress?.userId ?? options?.userId ?? null
+  );
+
   // 1. Clear in-memory and AsyncStorage cart state
   let cartCleared = false;
   try {
@@ -350,11 +395,19 @@ export async function clearCustomerLocalDataOnAccountDeletion(options?: {
     failedSteps.push(`cart:${err?.message || 'cart cleanup threw'}`);
   }
 
-  // 2. Clear pending external Paystack correlation metadata
+  // 2. Clear pending external Paystack correlation metadata ONLY if owned by the deleting customer
   let pendingPaymentCleared = false;
   try {
-    await AsyncStorage.removeItem(PENDING_PAYSTACK_CONTEXT_KEY);
-    pendingPaymentCleared = true;
+    const pending = await getPendingPaymentContext();
+    if (!pending) {
+      pendingPaymentCleared = true;
+    } else if (targetUserId && doesPendingContextMatchSession(pending, targetUserId)) {
+      await AsyncStorage.removeItem(PENDING_PAYSTACK_CONTEXT_KEY);
+      pendingPaymentCleared = true;
+    } else {
+      // Pending context belongs to a different customer or guest: preserve it untouched
+      pendingPaymentCleared = true;
+    }
   } catch (err: any) {
     failedSteps.push(`pendingPayment:${err?.message || 'AsyncStorage removal failed'}`);
   }
@@ -368,17 +421,21 @@ export async function clearCustomerLocalDataOnAccountDeletion(options?: {
     failedSteps.push(`guestAddresses:${err?.message || 'AsyncStorage removal failed'}`);
   }
 
-  // 4. Clear all hardware-backed SecureStore guest receipt credentials
+  // 4. Clear ONLY the deleting customer's SecureStore receipt credentials (preserve guest & other customers)
   let guestReceiptsCleared = false;
-  try {
-    const cleared = await GuestReceiptStore.clearAllReceipts();
-    if (cleared) {
-      guestReceiptsCleared = true;
-    } else {
-      failedSteps.push('guestReceipts:SecureStore cleanup failed');
+  if (!targetUserId) {
+    failedSteps.push('guestReceipts:Missing customer ID for scoped receipt cleanup');
+  } else {
+    try {
+      const cleared = await GuestReceiptStore.clearReceiptsForCustomer(targetUserId);
+      if (cleared) {
+        guestReceiptsCleared = true;
+      } else {
+        failedSteps.push('guestReceipts:SecureStore cleanup failed');
+      }
+    } catch (err: any) {
+      failedSteps.push(`guestReceipts:${err?.message || 'SecureStore cleanup threw'}`);
     }
-  } catch (err: any) {
-    failedSteps.push(`guestReceipts:${err?.message || 'SecureStore cleanup threw'}`);
   }
 
   // 5. Deactivate push token (server RPC best-effort) and remove local cached push token
@@ -521,7 +578,7 @@ export async function requestAccountDeletionWithCleanup(
   }
 
   if (!alreadyAccepted && !options?.allowDiscardUnresolvedPayment) {
-    const paymentPrecheck = await verifyPendingPaymentBeforeAccountDeletion();
+    const paymentPrecheck = await verifyPendingPaymentBeforeAccountDeletion(userId);
     if (paymentPrecheck.hasPendingPayment && !paymentPrecheck.resolved) {
       return {
         success: false,
@@ -590,7 +647,7 @@ export async function requestAccountDeletionWithCleanup(
     }
   }
 
-  const cleanup = await clearCustomerLocalDataOnAccountDeletion({ progress: progressState });
+  const cleanup = await clearCustomerLocalDataOnAccountDeletion({ progress: progressState, userId });
   if (!cleanup.success) {
     return {
       success: false,

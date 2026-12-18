@@ -23,6 +23,7 @@ export interface AuthoritativeOrderResult {
   orderId: string;
   orderNumber: string;
   receiptToken: string;
+  customerId?: string | null;
   subtotal: number;
   deliveryFee: number;
   total: number;
@@ -242,6 +243,7 @@ export class OrderService {
           orderId: data.order_id,
           orderNumber: data.order_number,
           receiptToken: data.receipt_token,
+          ...(data.customer_id !== undefined ? { customerId: data.customer_id ?? null } : {}),
           subtotal: serverSubtotal,
           deliveryFee: serverDeliveryFee,
           total: serverTotal,
@@ -337,11 +339,18 @@ export class OrderService {
     }
 
     let effectiveToken = receiptToken ? receiptToken.trim() : '';
+    let activeUserId: string | null = null;
+    try {
+      const { data } = await supabase.auth.getSession();
+      activeUserId = data?.session?.user?.id ?? null;
+    } catch {
+      activeUserId = null;
+    }
 
-    // If receiptToken is missing, attempt recovery from hardware-backed SecureStore
+    // If receiptToken is missing, attempt session-scoped recovery from hardware-backed SecureStore
     if (!effectiveToken) {
       try {
-        const stored = await GuestReceiptStore.getReceipt(orderId);
+        const stored = await GuestReceiptStore.getReceiptForSession(orderId, activeUserId);
         if (stored?.receiptToken) {
           effectiveToken = stored.receiptToken.trim();
         }
@@ -351,15 +360,8 @@ export class OrderService {
     }
 
     // If still no token, verify whether caller is an authenticated user
-    if (!effectiveToken) {
-      try {
-        const { data } = await supabase.auth.getSession();
-        if (!data?.session?.user?.id) {
-          return { success: false, error: 'Order ID and Receipt Token are required.' };
-        }
-      } catch {
-        return { success: false, error: 'Order ID and Receipt Token are required.' };
-      }
+    if (!effectiveToken && !activeUserId) {
+      return { success: false, error: 'Order ID and Receipt Token are required.' };
     }
 
     try {
@@ -405,9 +407,17 @@ export class OrderService {
     }
 
     let effectiveToken = receiptToken ? receiptToken.trim() : '';
+    let activeUserId: string | null = null;
+    try {
+      const { data } = await supabase.auth.getSession();
+      activeUserId = data?.session?.user?.id ?? null;
+    } catch {
+      activeUserId = null;
+    }
+
     if (!effectiveToken) {
       try {
-        const stored = await GuestReceiptStore.getReceipt(orderId);
+        const stored = await GuestReceiptStore.getReceiptForSession(orderId, activeUserId);
         if (stored?.receiptToken) {
           effectiveToken = stored.receiptToken.trim();
         }
@@ -416,15 +426,8 @@ export class OrderService {
       }
     }
 
-    if (!effectiveToken) {
-      try {
-        const { data } = await supabase.auth.getSession();
-        if (!data?.session?.user?.id) {
-          return { success: false, code: 'UNAUTHORIZED', error: 'Authorization required.' };
-        }
-      } catch {
-        return { success: false, code: 'UNAUTHORIZED', error: 'Authorization required.' };
-      }
+    if (!effectiveToken && !activeUserId) {
+      return { success: false, code: 'UNAUTHORIZED', error: 'Authorization required.' };
     }
 
     try {
@@ -512,8 +515,16 @@ export class OrderService {
 
     let effectiveToken = receiptToken ? receiptToken.trim() : '';
     if (!effectiveToken) {
+      let activeUserId: string | null = null;
       try {
-        const stored = await GuestReceiptStore.getReceipt(orderId);
+        const { data } = await supabase.auth.getSession();
+        activeUserId = data?.session?.user?.id ?? null;
+      } catch {
+        activeUserId = null;
+      }
+
+      try {
+        const stored = await GuestReceiptStore.getReceiptForSession(orderId, activeUserId);
         if (stored?.receiptToken) {
           effectiveToken = stored.receiptToken.trim();
         }

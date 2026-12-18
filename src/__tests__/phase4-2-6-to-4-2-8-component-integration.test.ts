@@ -393,6 +393,11 @@ describe('FA-01 — Mounted Component Integration Tests (AuthModal, CheckoutModa
       const onClose = jest.fn();
       const onRecoveryAbandoned = jest.fn();
 
+      (supabase.auth.getSession as jest.Mock).mockResolvedValue({
+        data: { session: { user: { id: 'cust-1' } } },
+        error: null,
+      });
+
       const tree = mountElement(
         React.createElement(AuthModal, {
           visible: true,
@@ -440,6 +445,11 @@ describe('FA-01 — Mounted Component Integration Tests (AuthModal, CheckoutModa
       const onClose = jest.fn();
       const onRecoveryCompleted = jest.fn();
       const onRecoveryAbandoned = jest.fn();
+
+      (supabase.auth.getSession as jest.Mock).mockResolvedValue({
+        data: { session: { user: { id: 'cust-1' } } },
+        error: null,
+      });
 
       const tree = mountElement(
         React.createElement(AuthModal, {
@@ -491,6 +501,11 @@ describe('FA-01 — Mounted Component Integration Tests (AuthModal, CheckoutModa
       const onClose = jest.fn();
       const onRecoveryAbandoned = jest.fn();
 
+      (supabase.auth.getSession as jest.Mock).mockResolvedValue({
+        data: { session: { user: { id: 'cust-1' } } },
+        error: null,
+      });
+
       const tree = mountElement(
         React.createElement(AuthModal, {
           visible: true,
@@ -519,6 +534,11 @@ describe('FA-01 — Mounted Component Integration Tests (AuthModal, CheckoutModa
 
     it('invokes onRecoveryAbandoned when switching from active recovery back to Sign In via "Back to Sign In"', async () => {
       const onRecoveryAbandoned = jest.fn();
+      (supabase.auth.getSession as jest.Mock).mockResolvedValue({
+        data: { session: { user: { id: 'cust-1' } } },
+        error: null,
+      });
+
       const tree = mountElement(
         React.createElement(AuthModal, {
           visible: true,
@@ -588,6 +608,11 @@ describe('FA-01 — Mounted Component Integration Tests (AuthModal, CheckoutModa
         });
       };
 
+      (supabase.auth.getSession as jest.Mock).mockResolvedValue({
+        data: { session: { user: { id: 'cust-1' } } },
+        error: null,
+      });
+
       const tree = mountElement(React.createElement(Harness));
 
       (React as any).act(() => {
@@ -651,6 +676,11 @@ describe('FA-01 — Mounted Component Integration Tests (AuthModal, CheckoutModa
           ...props,
         });
 
+      (supabase.auth.getSession as jest.Mock).mockResolvedValue({
+        data: { session: { user: { id: 'cust-1' } } },
+        error: null,
+      });
+
       const tree = mountElement(buildModal());
       expect(tree.findByTestId('recovery-error-banner')).not.toBeNull();
 
@@ -710,6 +740,11 @@ describe('FA-01 — Mounted Component Integration Tests (AuthModal, CheckoutModa
 
       const onClose = jest.fn();
       const onRecoveryCompleted = jest.fn();
+      (supabase.auth.getSession as jest.Mock).mockResolvedValue({
+        data: { session: { user: { id: 'cust-1' } } },
+        error: null,
+      });
+
       const tree = mountElement(
         React.createElement(AuthModal, {
           visible: true,
@@ -743,6 +778,11 @@ describe('FA-01 — Mounted Component Integration Tests (AuthModal, CheckoutModa
 
     it('preserves forgot-password email submission and notifies onRecoveryRequested cleanly', async () => {
       const onRecoveryRequested = jest.fn();
+      (supabase.auth.getSession as jest.Mock).mockResolvedValue({
+        data: { session: { user: { id: 'cust-1' } } },
+        error: null,
+      });
+
       const tree = mountElement(
         React.createElement(AuthModal, {
           visible: true,
@@ -828,6 +868,11 @@ describe('FA-01 — Mounted Component Integration Tests (AuthModal, CheckoutModa
 
       const onActivePaymentContextChange = jest.fn();
 
+      (supabase.auth.getSession as jest.Mock).mockResolvedValue({
+        data: { session: { user: { id: 'cust-1' } } },
+        error: null,
+      });
+
       const tree = mountElement(
         React.createElement(CheckoutModal, {
           visible: true,
@@ -908,12 +953,20 @@ describe('FA-01 — Mounted Component Integration Tests (AuthModal, CheckoutModa
 
   describe('3. AccountDeletionModal — Confirmation Gating, Unresolved Payment Decision, Checkpoint Failure & Retry UI', () => {
     it('enforces destructive checkbox confirmation, unresolved payment Alert prompt, retry UI on SecureStore failure, and hides retry notice when checkpoint fails', async () => {
-      await GuestReceiptStore.saveReceipt('ord-del-1', 'AYP-DEL1', 'rcpt-del-1');
-      await GuestReceiptStore.saveReceipt('ord-del-2', 'AYP-DEL2', 'rcpt-del-2');
+      await GuestReceiptStore.saveReceipt('ord-del-1', 'AYP-DEL1', 'rcpt-del-1', {
+        ownershipScope: 'authenticated',
+        ownerCustomerId: 'usr-del-ui',
+      });
+      await GuestReceiptStore.saveReceipt('ord-del-2', 'AYP-DEL2', 'rcpt-del-2', {
+        ownershipScope: 'authenticated',
+        ownerCustomerId: 'usr-del-ui',
+      });
       await savePendingPaymentContext({
         orderId: 'ord-del-1',
         orderNumber: 'AYP-DEL1',
         reference: 'ref_del_1',
+        ownershipScope: 'authenticated',
+        ownerCustomerId: 'usr-del-ui',
       });
 
       jest.spyOn(orderService, 'getOrderReceipt').mockResolvedValue({
@@ -928,6 +981,11 @@ describe('FA-01 — Mounted Component Integration Tests (AuthModal, CheckoutModa
 
       const onSuccess = jest.fn();
       const onClose = jest.fn();
+
+      (supabase.auth.getSession as jest.Mock).mockResolvedValue({
+        data: { session: { user: { id: 'cust-1' } } },
+        error: null,
+      });
 
       const tree = mountElement(
         React.createElement(AccountDeletionModal, {
@@ -971,7 +1029,7 @@ describe('FA-01 — Mounted Component Integration Tests (AuthModal, CheckoutModa
       const deletionSpy = jest
         .spyOn(customerService, 'requestAccountDeletion')
         .mockResolvedValue({ success: true });
-      jest.spyOn(GuestReceiptStore, 'clearAllReceipts').mockResolvedValueOnce(false);
+      jest.spyOn(GuestReceiptStore, 'clearReceiptsForCustomer').mockResolvedValueOnce(false);
 
       await (React as any).act(async () => {
         discardAction.onPress();
