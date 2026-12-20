@@ -189,10 +189,18 @@ export class CustomerService {
     try {
       // If marking as default, unset other defaults first
       if (input.isDefault) {
-        await (supabase
-          .from('customer_addresses') as any)
-          .update({ is_default: false })
-          .eq('customer_id', userId);
+        const { error: unsetError } =
+          (await (supabase
+            .from('customer_addresses') as any)
+            .update({ is_default: false })
+            .eq('customer_id', userId)) || {};
+
+        if (unsetError) {
+          return {
+            success: false,
+            error: unsetError.message || 'Failed to update existing default address.',
+          };
+        }
       }
 
       const { data, error } = await (supabase
@@ -281,10 +289,18 @@ export class CustomerService {
 
     try {
       if (updates.isDefault) {
-        await (supabase
-          .from('customer_addresses') as any)
-          .update({ is_default: false })
-          .eq('customer_id', userId);
+        const { error: unsetError } =
+          (await (supabase
+            .from('customer_addresses') as any)
+            .update({ is_default: false })
+            .eq('customer_id', userId)) || {};
+
+        if (unsetError) {
+          return {
+            success: false,
+            error: unsetError.message || 'Failed to update existing default address.',
+          };
+        }
       }
 
       const payload: Record<string, any> = {
@@ -354,10 +370,18 @@ export class CustomerService {
 
     try {
       // 1. Unset all defaults
-      await (supabase
-        .from('customer_addresses') as any)
-        .update({ is_default: false })
-        .eq('customer_id', userId);
+      const { error: unsetError } =
+        (await (supabase
+          .from('customer_addresses') as any)
+          .update({ is_default: false })
+          .eq('customer_id', userId)) || {};
+
+      if (unsetError) {
+        return {
+          success: false,
+          error: unsetError.message || 'Failed to clear existing default address.',
+        };
+      }
 
       // 2. Set this one as default
       const { error } = await (supabase

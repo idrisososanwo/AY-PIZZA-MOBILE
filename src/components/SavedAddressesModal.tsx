@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   StyleSheet,
   View,
@@ -62,47 +62,115 @@ export const SavedAddressesModal: React.FC<SavedAddressesModalProps> = ({
   const [coords, setCoords] = useState<Coordinates | null>(null);
   const [isDefault, setIsDefault] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [mutatingAddressId, setMutatingAddressId] = useState<string | null>(null);
+  const savingRef = useRef(false);
+  const mutatingRef = useRef(false);
   const [locating, setLocating] = useState(false);
   const [locationAssistNote, setLocationAssistNote] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState(false);
+  const [trackedUserId, setTrackedUserId] = useState(userId);
+  const requestIdRef = useRef(0);
+  const isMountedRef = useRef(true);
+  const activeUserIdRef = useRef(userId);
+
+  if (trackedUserId !== userId) {
+    setTrackedUserId(userId);
+    setAddresses([]);
+    setLoadError(false);
+    setErrorMsg(null);
+    setIsEditing(false);
+    setEditingAddressId(null);
+    setLoading(true);
+  }
+
+  useEffect(() => {
+    activeUserIdRef.current = userId;
+    requestIdRef.current += 1;
+  }, [userId]);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      requestIdRef.current += 1;
+    };
+  }, []);
 
   const loadData = useCallback(async () => {
+    const targetUserId = userId;
+    if (!isMountedRef.current || activeUserIdRef.current !== targetUserId) {
+      return;
+    }
+
+    const requestId = ++requestIdRef.current;
+    const isRequestCurrent = () =>
+      isMountedRef.current &&
+      requestId === requestIdRef.current &&
+      activeUserIdRef.current === targetUserId;
+
     try {
       setLoading(true);
+      setLoadError(false);
+      setErrorMsg(null);
       await deliveryPricingEngine.initialize();
+      if (!isRequestCurrent()) return;
+
       const activeLms = deliveryPricingEngine.getActiveLandmarks();
       setLandmarks(activeLms);
       if (activeLms.length > 0) {
         setSelectedLandmark((prev) => prev || activeLms[0]);
       }
 
-      if (userId) {
-        const res = await customerService.getAddresses(userId);
+      if (targetUserId) {
+        const res = await customerService.getAddresses(targetUserId);
+        if (!isRequestCurrent()) return;
         if (res.success) {
           setAddresses(res.addresses);
+        } else {
+          setLoadError(true);
+          setErrorMsg(res.error || 'Could not load your saved addresses. Please try again.');
         }
       } else {
         try {
           const raw = await AsyncStorage.getItem(GUEST_ADDRESSES_STORAGE_KEY);
+          if (!isRequestCurrent()) return;
           if (raw) {
             const parsed = JSON.parse(raw);
             setAddresses(Array.isArray(parsed) ? parsed : []);
           } else {
             setAddresses([]);
           }
-        } catch {
+        } catch (err: any) {
+          if (!isRequestCurrent()) return;
           setAddresses([]);
+          setLoadError(true);
+          setErrorMsg(err?.message || 'Could not load guest addresses from device storage.');
         }
       }
+    } catch (err: any) {
+      if (!isRequestCurrent()) return;
+      setLoadError(true);
+      setErrorMsg(err?.message || 'Could not load your saved addresses. Please try again.');
     } finally {
-      setLoading(false);
+      if (isRequestCurrent()) {
+        setLoading(false);
+      }
     }
   }, [userId]);
 
   useEffect(() => {
-    if (visible) {
-      loadData();
-    }
+    if (!visible) return;
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active) {
+        return loadData();
+      }
+      return undefined;
+    });
+    return () => {
+      active = false;
+    };
   }, [visible, loadData]);
 
   const openAddForm = () => {
@@ -182,6 +250,10 @@ export const SavedAddressesModal: React.FC<SavedAddressesModalProps> = ({
   };
 
   const handleSaveAddress = async () => {
+    if (savingRef.current || mutatingRef.current || saving || mutatingAddressId) {
+      return;
+    }
+
     if (!estateOrHostel.trim() && !roomOrPlot.trim() && !streetAddress.trim()) {
       setErrorMsg('Please specify your hostel/estate name and room or building details.');
       return;
@@ -205,6 +277,7 @@ export const SavedAddressesModal: React.FC<SavedAddressesModalProps> = ({
     const composedDetailed = addressParts.join(', ');
 
     try {
+      savingRef.current = true;
       setSaving(true);
       setErrorMsg(null);
 
@@ -289,11 +362,16 @@ export const SavedAddressesModal: React.FC<SavedAddressesModalProps> = ({
         }
       }
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
 
   const handleDelete = (addr: CustomerAddress) => {
+    if (savingRef.current || mutatingRef.current || saving || mutatingAddressId) {
+      return;
+    }
+
     Alert.alert(
       'Delete Address',
       `Are you sure you want to delete "${addr.title || addr.detailedAddress}"?`,
@@ -303,14 +381,32 @@ export const SavedAddressesModal: React.FC<SavedAddressesModalProps> = ({
           text: 'Delete',
           style: 'destructive',
           onPress: async () => {
-            if (userId) {
-              await customerService.deleteAddress(userId, addr.id);
-            } else {
-              const updated = addresses.filter((a) => a.id !== addr.id);
-              await AsyncStorage.setItem(GUEST_ADDRESSES_STORAGE_KEY, JSON.stringify(updated));
-              setAddresses(updated);
+            if (savingRef.current || mutatingRef.current || saving || mutatingAddressId) {
+              return;
             }
-            await loadData();
+            try {
+              mutatingRef.current = true;
+              setMutatingAddressId(addr.id);
+              setErrorMsg(null);
+              if (userId) {
+                const res = await customerService.deleteAddress(userId, addr.id);
+                if (!res.success) {
+                  setErrorMsg(res.error || 'Failed to delete address. Please try again.');
+                  return;
+                }
+                await loadData();
+              } else {
+                const updated = addresses.filter((a) => a.id !== addr.id);
+                await AsyncStorage.setItem(GUEST_ADDRESSES_STORAGE_KEY, JSON.stringify(updated));
+                setAddresses(updated);
+                await loadData();
+              }
+            } catch (err: any) {
+              setErrorMsg(err?.message || 'Failed to delete address. Please try again.');
+            } finally {
+              mutatingRef.current = false;
+              setMutatingAddressId(null);
+            }
           },
         },
       ]
@@ -318,17 +414,36 @@ export const SavedAddressesModal: React.FC<SavedAddressesModalProps> = ({
   };
 
   const handleSetDefault = async (addrId: string) => {
-    if (userId) {
-      await customerService.setDefaultAddress(userId, addrId);
-    } else {
-      const updated = addresses.map((a) => ({
-        ...a,
-        isDefault: a.id === addrId,
-      }));
-      await AsyncStorage.setItem(GUEST_ADDRESSES_STORAGE_KEY, JSON.stringify(updated));
-      setAddresses(updated);
+    if (savingRef.current || mutatingRef.current || saving || mutatingAddressId) {
+      return;
     }
-    await loadData();
+
+    try {
+      mutatingRef.current = true;
+      setMutatingAddressId(addrId);
+      setErrorMsg(null);
+      if (userId) {
+        const res = await customerService.setDefaultAddress(userId, addrId);
+        if (!res.success) {
+          setErrorMsg(res.error || 'Failed to set default address. Please try again.');
+          return;
+        }
+        await loadData();
+      } else {
+        const updated = addresses.map((a) => ({
+          ...a,
+          isDefault: a.id === addrId,
+        }));
+        await AsyncStorage.setItem(GUEST_ADDRESSES_STORAGE_KEY, JSON.stringify(updated));
+        setAddresses(updated);
+        await loadData();
+      }
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Failed to set default address. Please try again.');
+    } finally {
+      mutatingRef.current = false;
+      setMutatingAddressId(null);
+    }
   };
 
   const filteredLandmarks = landmarks.filter((lm) =>
@@ -379,6 +494,7 @@ export const SavedAddressesModal: React.FC<SavedAddressesModalProps> = ({
               <AYModalCloseButton
                 onPress={() => {
                   if (isEditing) {
+                    setErrorMsg(null);
                     setIsEditing(false);
                   } else {
                     onClose();
@@ -604,29 +720,45 @@ export const SavedAddressesModal: React.FC<SavedAddressesModalProps> = ({
                   <ActivityIndicator size="large" color={Palette.primaryRed} />
                   <Text style={styles.loadingText}>Loading saved addresses...</Text>
                 </View>
-              ) : addresses.length === 0 ? (
-                <View style={styles.emptyBox}>
-                  {!userId && (
+              ) : (
+                <>
+                  {errorMsg && (
                     <AYStatusBanner
-                      variant="warning"
-                      icon="info"
-                      message="Guest Addresses: Saved on this device. Sign in from Account to sync across devices."
+                      variant="error"
+                      message={errorMsg}
+                      actionLabel={loadError ? 'Retry' : undefined}
+                      onActionPress={loadError ? () => { void loadData(); } : undefined}
                       style={styles.statusBannerSpacing}
+                      testID="saved-addresses-error-banner"
                     />
                   )}
-                  <View style={styles.emptyIconCircle}>
-                    <AYIcon name="location_on" size={28} color={Palette.primaryRed} />
-                  </View>
-                  <Text style={styles.emptyTitle}>No saved addresses yet</Text>
-                  <Text style={styles.emptySubtitle}>
-                    Save your hostel room or UNILAG location for instant 1-touch checkout.
-                  </Text>
-                  <TouchableOpacity style={styles.addBtn} onPress={openAddForm} activeOpacity={0.85}>
-                    <AYIcon name="add" size={16} color="#FFFFFF" strokeWidth={2.4} />
-                    <Text style={styles.addBtnText}>Add New Address</Text>
-                  </TouchableOpacity>
-                </View>
-              ) : (
+                  {addresses.length === 0 ? (
+                    <View style={styles.emptyBox}>
+                      {!userId && (
+                        <AYStatusBanner
+                          variant="warning"
+                          icon="info"
+                          message="Guest Addresses: Saved on this device. Sign in from Account to sync across devices."
+                          style={styles.statusBannerSpacing}
+                        />
+                      )}
+                      <View style={styles.emptyIconCircle}>
+                        <AYIcon name="location_on" size={28} color={Palette.primaryRed} />
+                      </View>
+                      <Text style={styles.emptyTitle}>
+                        {loadError ? 'Unable to load saved addresses' : 'No saved addresses yet'}
+                      </Text>
+                      <Text style={styles.emptySubtitle}>
+                        {loadError
+                          ? 'Please retry loading your addresses or add a new delivery location.'
+                          : 'Save your hostel room or UNILAG location for instant 1-touch checkout.'}
+                      </Text>
+                      <TouchableOpacity style={styles.addBtn} onPress={openAddForm} activeOpacity={0.85}>
+                        <AYIcon name="add" size={16} color="#FFFFFF" strokeWidth={2.4} />
+                        <Text style={styles.addBtnText}>Add New Address</Text>
+                      </TouchableOpacity>
+                    </View>
+                  ) : (
                 <View style={{ paddingBottom: 20 }}>
                   {!userId && (
                     <AYStatusBanner
@@ -687,10 +819,12 @@ export const SavedAddressesModal: React.FC<SavedAddressesModalProps> = ({
                             style={[
                               styles.defaultSelectCircleBtn,
                               addr.isDefault && styles.defaultSelectCircleBtnActive,
+                              Boolean(mutatingAddressId) && styles.btnDisabled,
                             ]}
                             onPress={() => {
                               if (!addr.isDefault) handleSetDefault(addr.id);
                             }}
+                            disabled={Boolean(mutatingAddressId)}
                             activeOpacity={0.8}
                             accessibilityRole="button"
                             accessibilityLabel={
@@ -735,8 +869,9 @@ export const SavedAddressesModal: React.FC<SavedAddressesModalProps> = ({
                             </TouchableOpacity>
                           )}
                           <TouchableOpacity
-                            style={styles.editBtn}
+                            style={[styles.editBtn, Boolean(mutatingAddressId) && styles.btnDisabled]}
                             onPress={() => openEditForm(addr)}
+                            disabled={Boolean(mutatingAddressId)}
                             activeOpacity={0.8}
                             hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
                           >
@@ -745,8 +880,9 @@ export const SavedAddressesModal: React.FC<SavedAddressesModalProps> = ({
                           </TouchableOpacity>
                           {!addr.isDefault && (
                             <TouchableOpacity
-                              style={styles.defaultBtn}
+                              style={[styles.defaultBtn, Boolean(mutatingAddressId) && styles.btnDisabled]}
                               onPress={() => handleSetDefault(addr.id)}
+                              disabled={Boolean(mutatingAddressId)}
                               activeOpacity={0.8}
                               hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
                             >
@@ -754,8 +890,9 @@ export const SavedAddressesModal: React.FC<SavedAddressesModalProps> = ({
                             </TouchableOpacity>
                           )}
                           <TouchableOpacity
-                            style={styles.deleteBtn}
+                            style={[styles.deleteBtn, Boolean(mutatingAddressId) && styles.btnDisabled]}
                             onPress={() => handleDelete(addr)}
+                            disabled={Boolean(mutatingAddressId)}
                             activeOpacity={0.8}
                             hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
                           >
@@ -767,6 +904,8 @@ export const SavedAddressesModal: React.FC<SavedAddressesModalProps> = ({
                     );
                   })}
                 </View>
+              )}
+                </>
               )}
             </ScrollView>
           )}
