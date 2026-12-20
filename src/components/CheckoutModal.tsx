@@ -776,6 +776,14 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     await performAuthoritativeVerify({ silent: false });
   }, [performAuthoritativeVerify]);
 
+  // Customer tapped Paystack's in-page "Cancel Payment" (redirected to aypizza://payment-cancel)
+  const handlePaystackWebViewCancel = useCallback(() => {
+    setIsWebViewVisible(false);
+    setAmbiguousPaymentNotice(
+      'Payment was cancelled. Your order is preserved — tap "Pay with Paystack" to retry.'
+    );
+  }, []);
+
   // Internal Staging QA Simulation Pathway
   const handleSimulateStagingPayment = async () => {
     if (!createdOrderParams || isSimulatingStaging) return;
@@ -1922,6 +1930,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
             isVerifying={isVerifyingPayment}
             onCallbackDetected={handleCheckPaymentStatus}
             onOpenInBrowserFallback={handleOpenPaystackInBrowserFallback}
+            onCancel={handlePaystackWebViewCancel}
             onClose={() => setIsWebViewVisible(false)}
           />
         </View>

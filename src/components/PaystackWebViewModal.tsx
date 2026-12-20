@@ -27,9 +27,11 @@ type WebViewHttpErrorEvent = Parameters<NonNullable<WebViewProps['onHttpError']>
 type WebViewProgressEvent = Parameters<NonNullable<WebViewProps['onLoadProgress']>>[0];
 
 export const PAYSTACK_CALLBACK_PREFIX = 'aypizza://payment-callback';
+export const PAYSTACK_CANCEL_PREFIX = 'aypizza://payment-cancel';
 
 export type WebViewNavigationDecision =
   | { action: 'CALLBACK'; url: string }
+  | { action: 'CANCEL'; url: string }
   | { action: 'OPEN_EXTERNAL_TEL'; url: string }
   | { action: 'ALLOW_IN_WEBVIEW'; url: string }
   | { action: 'BLOCK'; url: string; reason: string };
@@ -74,6 +76,15 @@ export function classifyWebViewNavigation(rawUrl?: string | null): WebViewNaviga
     lower.startsWith(`${PAYSTACK_CALLBACK_PREFIX}#`)
   ) {
     return { action: 'CALLBACK', url };
+  }
+
+  if (
+    lower === PAYSTACK_CANCEL_PREFIX ||
+    lower.startsWith(`${PAYSTACK_CANCEL_PREFIX}?`) ||
+    lower.startsWith(`${PAYSTACK_CANCEL_PREFIX}/`) ||
+    lower.startsWith(`${PAYSTACK_CANCEL_PREFIX}#`)
+  ) {
+    return { action: 'CANCEL', url };
   }
 
   if (lower.startsWith('tel:')) {
@@ -138,6 +149,7 @@ export interface PaystackWebViewModalProps {
   isVerifying?: boolean;
   onCallbackDetected: () => void | Promise<void>;
   onOpenInBrowserFallback: (url: string) => void | Promise<void>;
+  onCancel?: () => void;
   onClose: () => void;
   onBlockedNavigation?: (url: string, reason: string) => void;
 }
@@ -161,12 +173,14 @@ export const PaystackWebViewModal: React.FC<PaystackWebViewModalProps> = ({
   isVerifying = false,
   onCallbackDetected,
   onOpenInBrowserFallback,
+  onCancel,
   onClose,
   onBlockedNavigation,
 }) => {
   const insets = useSafeAreaInsets();
   const webViewRef = useRef<WebViewRefHandle | null>(null);
   const callbackTriggeredRef = useRef(false);
+  const cancelTriggeredRef = useRef(false);
 
   const [isWebViewLoading, setIsWebViewLoading] = useState(true);
   const [loadProgress, setLoadProgress] = useState(0);
@@ -191,6 +205,23 @@ export const PaystackWebViewModal: React.FC<PaystackWebViewModalProps> = ({
     resetSessionState();
     onClose();
   }, [resetSessionState, onClose]);
+
+  useEffect(() => {
+    if (visible) {
+      cancelTriggeredRef.current = false;
+    }
+  }, [visible, authorizationUrl]);
+
+  const handleCancelRedirect = useCallback(() => {
+    if (cancelTriggeredRef.current) return;
+    resetSessionState();
+    cancelTriggeredRef.current = true;
+    if (onCancel) {
+      onCancel();
+    } else {
+      onClose();
+    }
+  }, [resetSessionState, onCancel, onClose]);
 
   const triggerAuthoritativeVerification = useCallback(() => {
     if (callbackTriggeredRef.current) return;
@@ -222,6 +253,9 @@ export const PaystackWebViewModal: React.FC<PaystackWebViewModalProps> = ({
         case 'CALLBACK':
           triggerAuthoritativeVerification();
           return false;
+        case 'CANCEL':
+          handleCancelRedirect();
+          return false;
         case 'OPEN_EXTERNAL_TEL':
           void handleDialerHandoff(decision.url);
           return false;
@@ -233,7 +267,7 @@ export const PaystackWebViewModal: React.FC<PaystackWebViewModalProps> = ({
           return false;
       }
     },
-    [triggerAuthoritativeVerification, handleDialerHandoff, onBlockedNavigation]
+    [triggerAuthoritativeVerification, handleCancelRedirect, handleDialerHandoff, onBlockedNavigation]
   );
 
   const handleShouldStartLoadWithRequest = useCallback(
@@ -252,10 +286,12 @@ export const PaystackWebViewModal: React.FC<PaystackWebViewModalProps> = ({
         const decision = classifyWebViewNavigation(navState.url);
         if (decision.action === 'CALLBACK') {
           triggerAuthoritativeVerification();
+        } else if (decision.action === 'CANCEL') {
+          handleCancelRedirect();
         }
       }
     },
-    [triggerAuthoritativeVerification]
+    [triggerAuthoritativeVerification, handleCancelRedirect]
   );
 
   const handleOpenWindow = useCallback(
@@ -268,6 +304,10 @@ export const PaystackWebViewModal: React.FC<PaystackWebViewModalProps> = ({
         triggerAuthoritativeVerification();
         return;
       }
+      if (decision.action === 'CANCEL') {
+        handleCancelRedirect();
+        return;
+      }
       if (decision.action === 'OPEN_EXTERNAL_TEL') {
         void handleDialerHandoff(decision.url);
         return;
@@ -278,7 +318,7 @@ export const PaystackWebViewModal: React.FC<PaystackWebViewModalProps> = ({
       }
       onBlockedNavigation?.(decision.url, decision.action === 'BLOCK' ? decision.reason : 'Blocked popup');
     },
-    [triggerAuthoritativeVerification, handleDialerHandoff, onBlockedNavigation]
+    [triggerAuthoritativeVerification, handleCancelRedirect, handleDialerHandoff, onBlockedNavigation]
   );
 
   const handleMessage = useCallback(

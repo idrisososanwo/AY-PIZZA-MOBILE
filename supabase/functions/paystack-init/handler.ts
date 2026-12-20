@@ -391,6 +391,7 @@ export function createPaystackInitHandler(deps: PaystackInitHandlerDeps) {
               guest_name: reservation.guest_name,
               guest_phone: reservation.guest_phone,
               transaction_id: reservation.transaction_id,
+              cancel_action: 'aypizza://payment-cancel',
             },
           }),
         });

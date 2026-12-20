@@ -949,6 +949,83 @@ describe('FA-01 — Mounted Component Integration Tests (AuthModal, CheckoutModa
 
       tree.unmount();
     });
+
+    it('cancelling PaystackWebViewModal returns to Stage 3, preserves order and cart, skips verification/settlement, and allows retry without duplicate order', async () => {
+      jest.spyOn(orderService, 'createAuthoritativeOrder').mockResolvedValue({
+        success: true,
+        orderId: 'ord-cancel-retry-1',
+        orderNumber: 'AYP-CR-01',
+        receiptToken: 'rcpt-cr-01',
+        total: 8500,
+        totalInKobo: 850000,
+      } as any);
+      jest.spyOn(paymentService, 'initializePayment').mockResolvedValue({
+        success: true,
+        authorizationUrl: 'https://checkout.paystack.com/pay/ref_cr_01',
+        reference: 'ref_cr_01',
+      } as any);
+      (supabase.auth.getSession as jest.Mock).mockResolvedValue({
+        data: { session: { user: { id: 'cust-cr-1' } } },
+        error: null,
+      });
+      const verifySpy = jest.spyOn(paymentService, 'verifyPayment');
+      const onPaymentSuccess = jest.fn();
+      const onClose = jest.fn();
+
+      const tree = mountElement(
+        React.createElement(CheckoutModal, {
+          visible: true,
+          cartState: sampleCartState,
+          customerProfile: {
+            id: 'cust-cr-1',
+            fullName: 'Adebayo Idris',
+            phone: '08123456789',
+            email: 'ade@unilag.edu.ng',
+            role: 'customer',
+          } as any,
+          onClose,
+          onPaymentSuccess,
+        })
+      );
+
+      await (React as any).act(async () => {
+        await tree.getProps(tree.findByTestId('btn-proceed-to-payment')).onPress();
+      });
+      await flushMicrotasks();
+
+      expect(orderService.createAuthoritativeOrder).toHaveBeenCalledTimes(1);
+      expect(tree.findByTestId('checkout-stage-3')).not.toBeNull();
+
+      // Open PaystackWebViewModal
+      (React as any).act(() => {
+        tree.getProps(tree.findByTestId('btn-paystack-launch')).onPress();
+      });
+      expect(mockWebViewLastProps.current?.visible).toBe(true);
+
+      // Customer taps Paystack's Cancel Payment -> invokes onCancel
+      (React as any).act(() => {
+        mockWebViewLastProps.current.onCancel();
+      });
+
+      // WebView closes while CheckoutModal stays on Stage 3 with preserved order
+      expect(mockWebViewLastProps.current?.visible).toBe(false);
+      expect(tree.findByTestId('checkout-stage-3')).not.toBeNull();
+      expect(onClose).not.toHaveBeenCalled();
+      expect(onPaymentSuccess).not.toHaveBeenCalled();
+      expect(verifySpy).not.toHaveBeenCalled();
+      expect(tree.getText(tree.findByTestId('ambiguous-payment-banner'))).toContain(
+        'Payment was cancelled'
+      );
+
+      // Retrying "Pay with Paystack" reopens the WebView without creating a duplicate order
+      (React as any).act(() => {
+        tree.getProps(tree.findByTestId('btn-paystack-launch')).onPress();
+      });
+      expect(mockWebViewLastProps.current?.visible).toBe(true);
+      expect(orderService.createAuthoritativeOrder).toHaveBeenCalledTimes(1);
+
+      tree.unmount();
+    });
   });
 
   describe('3. AccountDeletionModal — Confirmation Gating, Unresolved Payment Decision, Checkpoint Failure & Retry UI', () => {
