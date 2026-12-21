@@ -8,6 +8,7 @@ import { Alert, BackHandler, Linking } from 'react-native';
 import {
   PaystackWebViewModal,
   PAYSTACK_CANCEL_PREFIX,
+  PAYSTACK_CANCEL_HTTPS_PREFIX,
   isValidInitialPaystackUrl,
   classifyWebViewNavigation,
 } from '../components/PaystackWebViewModal';
@@ -409,10 +410,22 @@ describe('Phase 4.1.2: In-App Paystack WebView Checkout', () => {
   });
 
   // =========================================================================
-  // 5. PAYSTACK CANCEL-RETURN REDIRECT (aypizza://payment-cancel)
+  // 5. PAYSTACK CANCEL-RETURN REDIRECT (HTTPS & CUSTOM SCHEME)
   // =========================================================================
-  describe('5. Paystack Cancel-Return Redirect (aypizza://payment-cancel)', () => {
-    it('classifies aypizza://payment-cancel as CANCEL and keeps it distinct from CALLBACK', () => {
+  describe('5. Paystack Cancel-Return Redirect (HTTPS & Custom Scheme)', () => {
+    it('classifies https://aypizza.ng/payment-cancel and aypizza://payment-cancel (plus query/hash) as CANCEL and distinct from CALLBACK', () => {
+      expect(classifyWebViewNavigation(PAYSTACK_CANCEL_HTTPS_PREFIX)).toEqual({
+        action: 'CANCEL',
+        url: PAYSTACK_CANCEL_HTTPS_PREFIX,
+      });
+      expect(classifyWebViewNavigation('https://aypizza.ng/payment-cancel?reference=ref_123')).toEqual({
+        action: 'CANCEL',
+        url: 'https://aypizza.ng/payment-cancel?reference=ref_123',
+      });
+      expect(classifyWebViewNavigation('https://aypizza.ng/payment-cancel#cancelled')).toEqual({
+        action: 'CANCEL',
+        url: 'https://aypizza.ng/payment-cancel#cancelled',
+      });
       expect(classifyWebViewNavigation(PAYSTACK_CANCEL_PREFIX)).toEqual({
         action: 'CANCEL',
         url: PAYSTACK_CANCEL_PREFIX,
@@ -421,10 +434,11 @@ describe('Phase 4.1.2: In-App Paystack WebView Checkout', () => {
         action: 'CANCEL',
         url: 'aypizza://payment-cancel?trxref=ref_123',
       });
+      expect(classifyWebViewNavigation('https://aypizza.ng/menu').action).toBe('ALLOW_IN_WEBVIEW');
       expect(classifyWebViewNavigation('aypizza://payment-callback').action).toBe('CALLBACK');
     });
 
-    it('intercepts aypizza://payment-cancel before load, invokes onCancel once, and never triggers verification', () => {
+    it('intercepts https://aypizza.ng/payment-cancel before load, invokes onCancel once, and never triggers verification', () => {
       const stateValues: any[] = [];
       let stateIdx = 0;
       jest.spyOn(React, 'useRef').mockImplementation(((init: any) => ({ current: init })) as any);
@@ -457,15 +471,16 @@ describe('Phase 4.1.2: In-App Paystack WebView Checkout', () => {
 
       const webView = findByTestId(tree, 'paystack-webview');
       expect(webView).not.toBeNull();
+      expect(webView.props.injectedJavaScriptBeforeContentLoaded).toContain('PAYSTACK_WINDOW_CLOSE');
 
-      // Intercept in onShouldStartLoadWithRequest -> returns false (never loads custom scheme)
+      // Intercept in onShouldStartLoadWithRequest -> returns false (never loads destination)
       const shouldLoad = webView.props.onShouldStartLoadWithRequest({
-        url: 'aypizza://payment-cancel',
+        url: 'https://aypizza.ng/payment-cancel?reference=ref_123',
       });
       expect(shouldLoad).toBe(false);
 
       // Subsequent onNavigationStateChange for same cancel URL is deduplicated
-      webView.props.onNavigationStateChange({ url: 'aypizza://payment-cancel' });
+      webView.props.onNavigationStateChange({ url: 'https://aypizza.ng/payment-cancel?reference=ref_123' });
 
       expect(onCancel).toHaveBeenCalledTimes(1);
       expect(onClose).not.toHaveBeenCalled();
@@ -473,13 +488,53 @@ describe('Phase 4.1.2: In-App Paystack WebView Checkout', () => {
       expect(verifySpy).not.toHaveBeenCalled();
     });
 
-    it('includes metadata.cancel_action = aypizza://payment-cancel in paystack-init handler', () => {
+    it('routes PAYSTACK_WINDOW_CLOSE bridge message to cancellation without calling verifyPayment', () => {
+      const stateValues: any[] = [];
+      let stateIdx = 0;
+      jest.spyOn(React, 'useRef').mockImplementation(((init: any) => ({ current: init })) as any);
+      jest.spyOn(React, 'useState').mockImplementation(((init: any) => {
+        const idx = stateIdx++;
+        if (stateValues[idx] === undefined) {
+          stateValues[idx] = typeof init === 'function' ? init() : init;
+        }
+        return [stateValues[idx], jest.fn()];
+      }) as any);
+      jest.spyOn(React, 'useEffect').mockImplementation(jest.fn());
+      jest.spyOn(React, 'useCallback').mockImplementation(((fn: any) => fn) as any);
+
+      const onCallbackDetected = jest.fn();
+      const onCancel = jest.fn();
+      const verifySpy = jest.spyOn(paymentService, 'verifyPayment');
+
+      const tree = PaystackWebViewModal({
+        visible: true,
+        authorizationUrl: validPaystackUrl,
+        orderNumber: 'AYP-CLOSE-BRIDGE',
+        amount: 6500,
+        isVerifying: false,
+        onCallbackDetected,
+        onOpenInBrowserFallback: jest.fn(),
+        onCancel,
+        onClose: jest.fn(),
+      });
+
+      const webView = findByTestId(tree, 'paystack-webview');
+      webView.props.onMessage({
+        nativeEvent: { data: JSON.stringify({ type: 'PAYSTACK_WINDOW_CLOSE' }) },
+      });
+
+      expect(onCancel).toHaveBeenCalledTimes(1);
+      expect(onCallbackDetected).not.toHaveBeenCalled();
+      expect(verifySpy).not.toHaveBeenCalled();
+    });
+
+    it('includes metadata.cancel_action = https://aypizza.ng/payment-cancel in paystack-init handler', () => {
       const handlerSource = fs.readFileSync(
         path.resolve(__dirname, '../../supabase/functions/paystack-init/handler.ts'),
         'utf-8'
       );
       expect(handlerSource).toContain("callback_url: 'aypizza://payment-callback'");
-      expect(handlerSource).toContain("cancel_action: 'aypizza://payment-cancel'");
+      expect(handlerSource).toContain("cancel_action: 'https://aypizza.ng/payment-cancel'");
     });
   });
 });

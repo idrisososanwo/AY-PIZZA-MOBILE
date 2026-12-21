@@ -8,6 +8,7 @@ import {
   ActivityIndicator,
   Alert,
   RefreshControl,
+  Linking,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors } from '../constants/colors';
@@ -19,11 +20,14 @@ import {
 } from '../domains/order/guest-receipt-store';
 import { Order, OrderStatus } from '../types/order';
 import { orderService } from '../domains/order/order-service';
+import { paymentService } from '../domains/payment/payment-service';
+import { prepareExternalBrowserPaymentHandoff } from '../domains/payment/paystack-deep-link';
 import { cartStore } from '../domains/cart/cart-store';
 import { Product } from '../types/catalog';
 import { OrderTrackingModal } from './OrderTrackingModal';
 import { OrderReceiptModal } from './OrderReceiptModal';
 import { CancelOrderConfirmationModal } from './CancelOrderConfirmationModal';
+import { PaystackWebViewModal } from './PaystackWebViewModal';
 import { AYIcon, AYIconName } from './ui';
 
 interface OrdersScreenProps {
@@ -67,10 +71,22 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({
     orderNumber: string;
     orderTotal: number;
     receiptToken: string;
+    expectedStatus?: OrderStatus;
   } | null>(null);
   const [isCancelling, setIsCancelling] = useState(false);
+  const [pendingActionOrderId, setPendingActionOrderId] = useState<string | null>(null);
+  const [pendingPaymentSession, setPendingPaymentSession] = useState<{
+    orderId: string;
+    orderNumber: string;
+    amount: number;
+    receiptToken: string;
+    authorizationUrl: string;
+    paymentReference: string;
+  } | null>(null);
+  const [isVerifyingPendingPayment, setIsVerifyingPendingPayment] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const loadRequestIdRef = useRef(0);
+  const pendingActionInFlightRef = useRef(false);
 
   const loadOrders = useCallback(async () => {
     const requestId = ++loadRequestIdRef.current;
@@ -319,6 +335,8 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({
     switch (status) {
       case 'CONFIRMED':
         return { label: 'Confirmed', bg: Palette.amberSoft, text: Palette.tertiaryText, icon: 'check_circle' };
+      case 'PENDING_PAYMENT':
+        return { label: 'Awaiting Payment', bg: Palette.amberSoft, text: Palette.tertiaryText, icon: 'hourglass_top' };
       case 'ACCEPTED':
         return { label: 'Kitchen Accepted', bg: Palette.primaryRedSoft, text: Palette.primaryRed, icon: 'inventory_2' };
       case 'PREPARING':
@@ -363,6 +381,170 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({
     }
     return 'Payment Pending';
   };
+
+  const handleCompletePendingPayment = useCallback(
+    async (rec: UnifiedOrderEntry, order?: Order) => {
+      if (pendingActionInFlightRef.current) return;
+      if (!order) {
+        Alert.alert('Order Loading', 'Please wait a moment for order details to finish loading.');
+        return;
+      }
+      pendingActionInFlightRef.current = true;
+      setPendingActionOrderId(rec.orderId);
+      const token = rec.receiptToken || '';
+
+      try {
+        const initRes = await paymentService.initializePayment({
+          orderId: rec.orderId,
+          orderNumber: rec.orderNumber,
+          amount: order.total,
+          amountInKobo: Math.round(order.total * 100),
+          email: order.guestEmail || 'customer@aypizza.ng',
+          receiptToken: token,
+          customerName: order.guestName || undefined,
+          customerPhone: order.guestPhone || undefined,
+        });
+
+        if ((initRes as any).isSettled) {
+          await loadOrders();
+          Alert.alert(
+            'Payment Confirmed',
+            `Payment for Order #${rec.orderNumber} is already confirmed.`
+          );
+          return;
+        }
+
+        if (initRes.success && initRes.authorizationUrl) {
+          setPendingPaymentSession({
+            orderId: rec.orderId,
+            orderNumber: rec.orderNumber,
+            amount: order.total,
+            receiptToken: token,
+            authorizationUrl: initRes.authorizationUrl,
+            paymentReference: initRes.reference || order.paymentReference || '',
+          });
+        } else {
+          await loadOrders();
+          Alert.alert(
+            'Unable to Resume Payment',
+            initRes.error ||
+              'Could not initialize a Paystack payment session for this order. Please tap Check Status or try again.'
+          );
+        }
+      } catch (err: any) {
+        Alert.alert(
+          'Payment Initialization Error',
+          err?.message || 'Network error starting Paystack payment. Your order is preserved.'
+        );
+      } finally {
+        pendingActionInFlightRef.current = false;
+        setPendingActionOrderId(null);
+      }
+    },
+    [loadOrders]
+  );
+
+  const handleCheckPendingPaymentStatus = useCallback(
+    async (rec: UnifiedOrderEntry, order?: Order) => {
+      if (pendingActionInFlightRef.current) return;
+      const effectiveRef = order?.paymentReference?.trim() || '';
+      if (!effectiveRef) {
+        Alert.alert(
+          'Payment Not Started',
+          'No Paystack reference is recorded yet for this order. Tap "Complete Payment" to pay.'
+        );
+        return;
+      }
+
+      pendingActionInFlightRef.current = true;
+      setPendingActionOrderId(rec.orderId);
+      const token = rec.receiptToken || '';
+
+      try {
+        const verifyRes = await paymentService.verifyPayment(effectiveRef, rec.orderId, token);
+        await loadOrders();
+
+        if (verifyRes.success) {
+          Alert.alert(
+            'Payment Confirmed',
+            `Payment for Order #${rec.orderNumber} has been verified and confirmed.`
+          );
+        } else if (verifyRes.outcome === 'FAILED') {
+          Alert.alert(
+            'Payment Not Completed',
+            verifyRes.error ||
+              'The previous payment attempt was not completed. Tap "Complete Payment" to retry.'
+          );
+        } else {
+          Alert.alert(
+            'Payment Pending',
+            verifyRes.error ||
+              'Payment is still pending or awaiting confirmation from Paystack. Your order is preserved — tap Check Status again shortly or Complete Payment.'
+          );
+        }
+      } catch (err: any) {
+        Alert.alert(
+          'Verification Interrupted',
+          err?.message ||
+            'Could not reach the payment verification service. Your order is preserved — please try Check Status again.'
+        );
+      } finally {
+        pendingActionInFlightRef.current = false;
+        setPendingActionOrderId(null);
+      }
+    },
+    [loadOrders]
+  );
+
+  const handleInitiateUnpaidCancellation = useCallback(
+    async (rec: UnifiedOrderEntry, order?: Order) => {
+      if (pendingActionInFlightRef.current) return;
+      const token = rec.receiptToken || '';
+      const effectiveRef = order?.paymentReference?.trim() || '';
+
+      if (effectiveRef) {
+        pendingActionInFlightRef.current = true;
+        setPendingActionOrderId(rec.orderId);
+        try {
+          const verifyRes = await paymentService.verifyPayment(effectiveRef, rec.orderId, token);
+          if (verifyRes.success) {
+            await loadOrders();
+            Alert.alert(
+              'Payment Already Confirmed',
+              `Payment for Order #${rec.orderNumber} succeeded! Your order is now confirmed.`
+            );
+            return;
+          }
+          if (verifyRes.outcome === 'UNKNOWN') {
+            await loadOrders();
+            Alert.alert(
+              'Verification Required',
+              'Unable to confirm payment status right now. Your order was not cancelled — please tap Check Status again shortly.'
+            );
+            return;
+          }
+        } catch {
+          Alert.alert(
+            'Verification Required',
+            'Network error checking payment status. Your order was not cancelled.'
+          );
+          return;
+        } finally {
+          pendingActionInFlightRef.current = false;
+          setPendingActionOrderId(null);
+        }
+      }
+
+      setCancellingOrder({
+        orderId: rec.orderId,
+        orderNumber: rec.orderNumber,
+        orderTotal: order?.total ?? 0,
+        receiptToken: token,
+        expectedStatus: 'PENDING_PAYMENT',
+      });
+    },
+    [loadOrders]
+  );
 
   const filterTabs: { key: OrdersFilterTab; label: string; count: number }[] = [
     { key: 'all', label: 'All', count: visibleOrderEntries.length },
@@ -483,7 +665,9 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({
             const paymentStatusText = getPaymentStatusText(order);
             const isCardCancelled = order?.status === 'CANCELLED' || order?.status === 'REFUNDED';
             const isCardCompleted = order?.status === 'DELIVERED';
-            const isCardActive = !isCardCancelled && !isCardCompleted;
+            const isCardPendingPayment = order?.status === 'PENDING_PAYMENT';
+            const isCardActive = !isCardCancelled && !isCardCompleted && !isCardPendingPayment;
+            const isBusyOrderAction = pendingActionOrderId === rec.orderId;
 
             return (
               <View
@@ -593,6 +777,50 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({
                 )}
 
                 {/* Actions */}
+                {isCardPendingPayment ? (
+                  <View style={styles.pendingActionsGroup} testID={`order-pending-actions-${rec.orderId}`}>
+                    <View style={styles.orderFooterActions}>
+                      <TouchableOpacity
+                        style={[styles.completePaymentBtn, isBusyOrderAction && styles.btnDisabled]}
+                        onPress={() => void handleCompletePendingPayment(rec, order)}
+                        disabled={isBusyOrderAction}
+                        activeOpacity={0.85}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Complete payment for order ${rec.orderNumber}`}
+                        testID={`order-complete-payment-btn-${rec.orderId}`}
+                      >
+                        <AYIcon name="lock" size={14} color="#FFFFFF" />
+                        <Text style={styles.completePaymentBtnText}>Complete Payment</Text>
+                      </TouchableOpacity>
+
+                      <TouchableOpacity
+                        style={[styles.checkStatusBtn, isBusyOrderAction && styles.btnDisabled]}
+                        onPress={() => void handleCheckPendingPaymentStatus(rec, order)}
+                        disabled={isBusyOrderAction}
+                        activeOpacity={0.8}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Check payment status for order ${rec.orderNumber}`}
+                        testID={`order-check-status-btn-${rec.orderId}`}
+                      >
+                        <AYIcon name="sync" size={14} color={Palette.chocolateBrown} />
+                        <Text style={styles.checkStatusBtnText}>Check Status</Text>
+                      </TouchableOpacity>
+                    </View>
+
+                    <TouchableOpacity
+                      style={[styles.cancelOrderBtn, isBusyOrderAction && styles.btnDisabled]}
+                      onPress={() => void handleInitiateUnpaidCancellation(rec, order)}
+                      disabled={isBusyOrderAction}
+                      activeOpacity={0.8}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Cancel unpaid order ${rec.orderNumber}`}
+                      testID={`order-cancel-unpaid-btn-${rec.orderId}`}
+                    >
+                      <AYIcon name="close" size={14} color={Palette.statusDanger} />
+                      <Text style={styles.cancelOrderBtnText}>Cancel Unpaid Order</Text>
+                    </TouchableOpacity>
+                  </View>
+                ) : (
                 <View style={styles.orderFooterActions}>
                   <TouchableOpacity
                     style={styles.detailsBtn}
@@ -639,6 +867,7 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({
                     </TouchableOpacity>
                   ) : null}
                 </View>
+                )}
 
                 {/* Cancel Order (Eligible strictly while in CONFIRMED pre-kitchen acceptance status) */}
                 {(activeTab === 'active' || activeTab === 'all') &&
@@ -743,25 +972,134 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({
               const res = await orderService.cancelOrderByCustomer(
                 cancellingOrder.orderId,
                 cancellingOrder.receiptToken,
-                reason
+                reason,
+                cancellingOrder.expectedStatus
               );
               if (res.success) {
+                const isUnpaidCancelled =
+                  res.refundStatus === 'NOT_APPLICABLE' ||
+                  cancellingOrder.expectedStatus === 'PENDING_PAYMENT';
                 setCancellingOrder(null);
                 setSelectedReceiptOrder(null);
                 await loadOrders();
                 Alert.alert(
                   'Order Cancelled',
-                  'Your order has been cancelled successfully. If payment was completed, a refund has been flagged for manager review.'
+                  isUnpaidCancelled
+                    ? 'Your unpaid order has been cancelled.'
+                    : 'Your order has been cancelled successfully. If payment was completed, a refund has been flagged for manager review.'
                 );
               } else {
-                Alert.alert('Cannot Cancel Order', res.error || 'The kitchen may have already accepted your order.');
-                await loadOrders();
+                if (res.code === 'ORDER_STATUS_CHANGED') {
+                  setCancellingOrder(null);
+                  await loadOrders();
+                  Alert.alert(
+                    'Order Status Updated',
+                    res.error ||
+                      'Your order status has changed (for example, payment was confirmed). Please review the updated order.'
+                  );
+                } else if (
+                  res.code === 'PAYMENT_VERIFICATION_REQUIRED' ||
+                  res.code === 'PAYMENT_IN_PROGRESS'
+                ) {
+                  await loadOrders();
+                  Alert.alert(
+                    'Payment Verification Required',
+                    res.error ||
+                      'A payment attempt is currently in progress or requires verification. Tap Check Status before cancelling.'
+                  );
+                } else if (res.code === 'UNAUTHORIZED') {
+                  Alert.alert(
+                    'Unauthorized',
+                    res.error || 'You do not have permission to cancel this order.'
+                  );
+                } else {
+                  Alert.alert('Cannot Cancel Order', res.error || 'The kitchen may have already accepted your order.');
+                  await loadOrders();
+                }
               }
             } catch (err: any) {
               Alert.alert('Error', err?.message || 'Failed to cancel order.');
             } finally {
               setIsCancelling(false);
             }
+          }}
+        />
+      )}
+
+      {/* Resume Payment WebView Modal for PENDING_PAYMENT orders */}
+      {isSessionSynced && pendingPaymentSession && (
+        <PaystackWebViewModal
+          visible={Boolean(pendingPaymentSession)}
+          authorizationUrl={pendingPaymentSession.authorizationUrl}
+          orderNumber={pendingPaymentSession.orderNumber}
+          amount={pendingPaymentSession.amount}
+          isVerifying={isVerifyingPendingPayment}
+          onCallbackDetected={async () => {
+            const session = pendingPaymentSession;
+            if (!session || isVerifyingPendingPayment) return;
+            setIsVerifyingPendingPayment(true);
+            try {
+              const verifyRes = await paymentService.verifyPayment(
+                session.paymentReference,
+                session.orderId,
+                session.receiptToken
+              );
+              setPendingPaymentSession(null);
+              await loadOrders();
+              if (verifyRes.success) {
+                Alert.alert(
+                  'Payment Confirmed',
+                  `Payment for Order #${session.orderNumber} is verified and confirmed.`
+                );
+              } else {
+                Alert.alert(
+                  verifyRes.outcome === 'FAILED' ? 'Payment Not Completed' : 'Payment Pending',
+                  verifyRes.error ||
+                    'Payment has not settled yet. Your order is preserved — tap Check Status or Complete Payment.'
+                );
+              }
+            } catch {
+              setPendingPaymentSession(null);
+              Alert.alert(
+                'Verification Interrupted',
+                'Could not reach Paystack verification. Your order is preserved — tap Check Status to re-check.'
+              );
+            } finally {
+              setIsVerifyingPendingPayment(false);
+            }
+          }}
+          onOpenInBrowserFallback={async (targetUrl) => {
+            const session = pendingPaymentSession;
+            if (!session) return;
+            const ownership = buildReceiptSessionContext(userId ?? null);
+            const handoff = await prepareExternalBrowserPaymentHandoff({
+              orderId: session.orderId,
+              orderNumber: session.orderNumber,
+              reference: session.paymentReference,
+              ownershipScope: ownership.mode,
+              ownerCustomerId: ownership.mode === 'authenticated' ? ownership.customerId : null,
+            });
+            if (!handoff.allowed) {
+              Alert.alert(
+                'External Browser Checkout Blocked',
+                'Could not save local payment recovery context before leaving the app.'
+              );
+              return;
+            }
+            setPendingPaymentSession(null);
+            await Linking.openURL(targetUrl);
+          }}
+          onCancel={() => {
+            const orderNumber = pendingPaymentSession.orderNumber;
+            setPendingPaymentSession(null);
+            void loadOrders();
+            Alert.alert(
+              'Payment Cancelled',
+              `Payment for Order #${orderNumber} was cancelled. Your order is preserved — tap "Complete Payment" when ready to retry.`
+            );
+          }}
+          onClose={() => {
+            setPendingPaymentSession(null);
           }}
         />
       )}
@@ -1124,5 +1462,48 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
     color: Palette.statusDanger,
+  },
+  pendingActionsGroup: {
+    marginTop: 4,
+  },
+  completePaymentBtn: {
+    flex: 1.2,
+    flexDirection: 'row',
+    gap: 6,
+    backgroundColor: Palette.primaryRed,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    minHeight: 44,
+    justifyContent: 'center',
+    borderRadius: Radius.sm,
+    alignItems: 'center',
+    ...Shadows.subtle,
+  },
+  completePaymentBtnText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  checkStatusBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    gap: 6,
+    backgroundColor: Palette.canvasCream,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    minHeight: 44,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderRadius: Radius.sm,
+    borderWidth: 1,
+    borderColor: Palette.hairlineWarm,
+  },
+  checkStatusBtnText: {
+    color: Palette.chocolateBrown,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  btnDisabled: {
+    opacity: 0.55,
   },
 });

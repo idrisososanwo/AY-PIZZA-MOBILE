@@ -28,6 +28,17 @@ type WebViewProgressEvent = Parameters<NonNullable<WebViewProps['onLoadProgress'
 
 export const PAYSTACK_CALLBACK_PREFIX = 'aypizza://payment-callback';
 export const PAYSTACK_CANCEL_PREFIX = 'aypizza://payment-cancel';
+export const PAYSTACK_CANCEL_HTTPS_PREFIX = 'https://aypizza.ng/payment-cancel';
+const PAYSTACK_CANCEL_HTTPS_WWW_PREFIX = 'https://www.aypizza.ng/payment-cancel';
+
+function matchesUrlPrefix(lowerUrl: string, prefix: string): boolean {
+  return (
+    lowerUrl === prefix ||
+    lowerUrl.startsWith(`${prefix}?`) ||
+    lowerUrl.startsWith(`${prefix}/`) ||
+    lowerUrl.startsWith(`${prefix}#`)
+  );
+}
 
 export type WebViewNavigationDecision =
   | { action: 'CALLBACK'; url: string }
@@ -69,20 +80,14 @@ export function classifyWebViewNavigation(rawUrl?: string | null): WebViewNaviga
   const url = rawUrl.trim();
   const lower = url.toLowerCase();
 
-  if (
-    lower === PAYSTACK_CALLBACK_PREFIX ||
-    lower.startsWith(`${PAYSTACK_CALLBACK_PREFIX}?`) ||
-    lower.startsWith(`${PAYSTACK_CALLBACK_PREFIX}/`) ||
-    lower.startsWith(`${PAYSTACK_CALLBACK_PREFIX}#`)
-  ) {
+  if (matchesUrlPrefix(lower, PAYSTACK_CALLBACK_PREFIX)) {
     return { action: 'CALLBACK', url };
   }
 
   if (
-    lower === PAYSTACK_CANCEL_PREFIX ||
-    lower.startsWith(`${PAYSTACK_CANCEL_PREFIX}?`) ||
-    lower.startsWith(`${PAYSTACK_CANCEL_PREFIX}/`) ||
-    lower.startsWith(`${PAYSTACK_CANCEL_PREFIX}#`)
+    matchesUrlPrefix(lower, PAYSTACK_CANCEL_HTTPS_PREFIX) ||
+    matchesUrlPrefix(lower, PAYSTACK_CANCEL_HTTPS_WWW_PREFIX) ||
+    matchesUrlPrefix(lower, PAYSTACK_CANCEL_PREFIX)
   ) {
     return { action: 'CANCEL', url };
   }
@@ -326,14 +331,14 @@ export const PaystackWebViewModal: React.FC<PaystackWebViewModalProps> = ({
       try {
         const payload = JSON.parse(event?.nativeEvent?.data || '{}');
         if (payload?.type === 'PAYSTACK_WINDOW_CLOSE') {
-          // Never treat window close as payment success — always ask server verification
-          triggerAuthoritativeVerification();
+          // Never treat window close as payment success or trigger verifyPayment solely on close
+          handleCancelRedirect();
         }
       } catch {
         // Ignore untrusted or non-JSON messages; never trust client WebView messages as confirmation
       }
     },
-    [triggerAuthoritativeVerification]
+    [handleCancelRedirect]
   );
 
   const handleRequestClose = useCallback(() => {
@@ -512,6 +517,7 @@ export const PaystackWebViewModal: React.FC<PaystackWebViewModalProps> = ({
               thirdPartyCookiesEnabled
               sharedCookiesEnabled
               setSupportMultipleWindows={false}
+              injectedJavaScriptBeforeContentLoaded={WINDOW_BRIDGE_SCRIPT}
               injectedJavaScript={WINDOW_BRIDGE_SCRIPT}
               onShouldStartLoadWithRequest={handleShouldStartLoadWithRequest}
               onNavigationStateChange={handleNavigationStateChange}

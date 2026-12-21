@@ -40,6 +40,7 @@ export interface CancelOrderResult {
   orderId?: string;
   orderNumber?: string;
   status?: OrderStatus;
+  currentStatus?: OrderStatus;
   refundStatus?: string;
   cancelledAt?: string;
   error?: string;
@@ -507,7 +508,8 @@ export class OrderService {
   async cancelOrderByCustomer(
     orderId: string,
     receiptToken?: string,
-    reason?: string
+    reason?: string,
+    expectedStatus?: OrderStatus
   ): Promise<CancelOrderResult> {
     if (!orderId) {
       return { success: false, error: 'Order ID is required.' };
@@ -534,11 +536,16 @@ export class OrderService {
     }
 
     try {
-      const { data, error } = await (supabase.rpc as any)('cancel_order_by_customer', {
+      const rpcParams: Record<string, unknown> = {
         p_order_id: orderId,
         p_receipt_token: effectiveToken || null,
         p_reason: reason || null,
-      });
+      };
+      if (expectedStatus) {
+        rpcParams.p_expected_status = expectedStatus;
+      }
+
+      const { data, error } = await (supabase.rpc as any)('cancel_order_by_customer', rpcParams);
 
       if (error) {
         if (
@@ -570,6 +577,7 @@ export class OrderService {
         return {
           success: false,
           code: data.code,
+          currentStatus: data.current_status,
           error: data.message || 'Could not cancel order.',
         };
       }
